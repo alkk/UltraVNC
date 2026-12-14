@@ -1,24 +1,35 @@
-# Cross-compile UltraVNC Server (winvnc.exe) for 64-bit Windows with mingw-w64.
+# Build UltraVNC Server for 64-bit Windows with mingw-w64 GCC.
 #
+# macOS (cross-compile):
 #   brew install mingw-w64 cmake nasm
 #   make -j
 #
+# Windows, MSYS2 UCRT64 shell:
+#   pacman -S make git mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-nasm
+#   make -j
+#
 # Third-party libraries are downloaded and built as static libraries under
-# $(BUILD)/deps on the first run. The result is a single static executable:
-# $(BUILD)/winvnc.exe
+# $(BUILD)/deps-* on the first run. Results in $(BUILD), with the third-party
+# and GCC runtimes linked in: winvnc.exe, vnchooks.dll, setpasswd.exe, setcad.exe
 
 HOST    ?= x86_64-w64-mingw32
 BUILD   ?= build/mingw64
 DL      ?= build/dl
 
-CC      := $(HOST)-gcc
-CXX     := $(HOST)-g++
-WINDRES := $(HOST)-windres
-AR      := $(HOST)-ar
+# MSYS2 installs the native toolchain without the target prefix.
+CROSS   ?= $(if $(shell command -v $(HOST)-windres),$(HOST)-)
+CC      := $(CROSS)gcc
+CXX     := $(CROSS)g++
+WINDRES := $(CROSS)windres
 
-DEPS    := $(abspath $(BUILD)/deps)
-DEPSRC  := $(BUILD)/deps-src
-STAMP   := $(DEPS)/.stamp
+ifdef MSYSTEM
+CMAKE_GEN := MSYS Makefiles
+native     = $(shell cygpath -m $(1))
+else
+CMAKE_GEN := Unix Makefiles
+native     = $(1)
+endif
+SHA256SUM := $(if $(shell command -v sha256sum),sha256sum,shasum -a 256)
 
 ZLIB_VER      := 1.3.1
 ZLIB_SHA      := 9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23
@@ -39,17 +50,14 @@ MINIZIP_VER   := 4.0.10
 MINIZIP_SHA   := c362e35ee973fa7be58cc5e38a4a6c23cc8f7e652555daf4f115a9eb2d3a6be7
 MINIZIP_URL   := https://github.com/zlib-ng/minizip-ng/archive/refs/tags/$(MINIZIP_VER).tar.gz
 
-CMAKE_CROSS := \
+CMAKE_COMMON := \
 	-DCMAKE_SYSTEM_NAME=Windows \
 	-DCMAKE_SYSTEM_PROCESSOR=AMD64 \
 	-DCMAKE_C_COMPILER=$(CC) \
 	-DCMAKE_CXX_COMPILER=$(CXX) \
 	-DCMAKE_RC_COMPILER=$(WINDRES) \
 	-DCMAKE_BUILD_TYPE=Release \
-	-DCMAKE_INSTALL_PREFIX=$(DEPS) \
 	-DCMAKE_INSTALL_LIBDIR=lib \
-	-DCMAKE_PREFIX_PATH=$(DEPS) \
-	-DCMAKE_FIND_ROOT_PATH=$(DEPS) \
 	-DCMAKE_FIND_ROOT_PATH_MODE_PROGRAM=NEVER \
 	-DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY \
 	-DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY \
@@ -58,50 +66,76 @@ CMAKE_CROSS := \
 	-DBUILD_SHARED_LIBS=OFF \
 	-DBUILD_TESTING=OFF
 
+ZSTD_OPTS    := -DZSTD_BUILD_PROGRAMS=OFF -DZSTD_BUILD_SHARED=OFF -DZSTD_BUILD_STATIC=ON \
+                -DZSTD_BUILD_TESTS=OFF -DZSTD_MULTITHREAD_SUPPORT=OFF
+JPEG_OPTS    := -DENABLE_SHARED=OFF -DENABLE_STATIC=ON -DWITH_TURBOJPEG=OFF -DWITH_TOOLS=OFF \
+                -DWITH_TESTS=OFF -DCMAKE_ASM_NASM_COMPILER=nasm
+XZ_OPTS      := -DXZ_NLS=OFF -DXZ_DOC=OFF -DXZ_TOOL_XZ=OFF -DXZ_TOOL_XZDEC=OFF -DXZ_TOOL_LZMADEC=OFF \
+                -DXZ_TOOL_LZMAINFO=OFF -DXZ_TOOL_SCRIPTS=OFF -DXZ_TOOL_SYMLINKS=OFF -DXZ_TOOL_SYMLINKS_LZMA=OFF
+SODIUM_OPTS  := --host=$(HOST) --disable-shared --enable-static --disable-dependency-tracking
+MINIZIP_OPTS := -DMZ_COMPAT=OFF -DMZ_FETCH_LIBS=OFF -DMZ_ZLIB=ON -DMZ_BZIP2=OFF -DMZ_LZMA=OFF \
+                -DMZ_ZSTD=OFF -DMZ_OPENSSL=OFF -DMZ_LIBBSD=OFF -DMZ_ICONV=OFF
+
+# The libraries go to a directory named after everything that affects them, so
+# changing a version, an option or the compiler builds a fresh set.
+DEPS_CONFIG := $(ZLIB_SHA) $(ZSTD_SHA) $(JPEG_SHA) $(XZ_SHA) $(SODIUM_SHA) $(MINIZIP_SHA) \
+               $(CMAKE_COMMON) $(ZSTD_OPTS) $(JPEG_OPTS) $(XZ_OPTS) $(SODIUM_OPTS) $(MINIZIP_OPTS) \
+               $(shell $(CC) -dumpfullversion 2>/dev/null)
+DEPS_ID := $(shell printf '%s' '$(DEPS_CONFIG)' | $(SHA256SUM) | cut -c1-12)
+DEPS    := $(abspath $(BUILD)/deps-$(DEPS_ID))
+NDEPS   := $(call native,$(DEPS))
+DEPSRC  := $(BUILD)/deps-src
+STAMP   := $(DEPS)/.stamp
+
+CMAKE_CROSS := $(CMAKE_COMMON) \
+	-DCMAKE_INSTALL_PREFIX=$(NDEPS) \
+	-DCMAKE_PREFIX_PATH=$(NDEPS) \
+	-DCMAKE_FIND_ROOT_PATH=$(NDEPS)
+
 # $(call fetch,name,url,sha256) -> unpacked source in $(DEPSRC)/name
 define fetch
 	@mkdir -p $(DL) $(DEPSRC)
 	@test -f $(DL)/$(notdir $(2)) || curl -fL -o $(DL)/$(notdir $(2)).part $(2)
 	@test ! -f $(DL)/$(notdir $(2)).part || mv $(DL)/$(notdir $(2)).part $(DL)/$(notdir $(2))
-	@echo "$(3)  $(DL)/$(notdir $(2))" | shasum -a 256 -c -
+	@echo "$(3)  $(DL)/$(notdir $(2))" | $(SHA256SUM) -c -
 	rm -rf $(DEPSRC)/$(1) && mkdir -p $(DEPSRC)/$(1)
 	tar -xzf $(DL)/$(notdir $(2)) -C $(DEPSRC)/$(1) --strip-components=1
 endef
 
 # $(call cmake_dep,name,source subdir,options)
 define cmake_dep
-	cmake -S $(DEPSRC)/$(1)/$(2) -B $(DEPSRC)/$(1)/_build -G "Unix Makefiles" $(CMAKE_CROSS) $(3)
+	cmake -S $(DEPSRC)/$(1)/$(2) -B $(DEPSRC)/$(1)/_build -G "$(CMAKE_GEN)" $(CMAKE_CROSS) $(3)
 	cmake --build $(DEPSRC)/$(1)/_build -j
 	cmake --install $(DEPSRC)/$(1)/_build
 endef
 
 $(DEPS)/lib/libz.a:
 	$(call fetch,zlib,$(ZLIB_URL),$(ZLIB_SHA))
-	$(MAKE) -C $(DEPSRC)/zlib -f win32/Makefile.gcc PREFIX=$(HOST)- libz.a
+	$(MAKE) -C $(DEPSRC)/zlib -f win32/Makefile.gcc PREFIX=$(CROSS) libz.a
 	mkdir -p $(DEPS)/include $(DEPS)/lib
 	cp $(DEPSRC)/zlib/zlib.h $(DEPSRC)/zlib/zconf.h $(DEPS)/include/
 	cp $(DEPSRC)/zlib/libz.a $(DEPS)/lib/
 
 $(DEPS)/lib/libzstd.a:
 	$(call fetch,zstd,$(ZSTD_URL),$(ZSTD_SHA))
-	$(call cmake_dep,zstd,build/cmake,-DZSTD_BUILD_PROGRAMS=OFF -DZSTD_BUILD_SHARED=OFF -DZSTD_BUILD_STATIC=ON -DZSTD_BUILD_TESTS=OFF -DZSTD_MULTITHREAD_SUPPORT=OFF)
+	$(call cmake_dep,zstd,build/cmake,$(ZSTD_OPTS))
 
 $(DEPS)/lib/libjpeg.a:
 	$(call fetch,jpeg,$(JPEG_URL),$(JPEG_SHA))
-	$(call cmake_dep,jpeg,,-DENABLE_SHARED=OFF -DENABLE_STATIC=ON -DWITH_TURBOJPEG=OFF -DWITH_TOOLS=OFF -DWITH_TESTS=OFF -DCMAKE_ASM_NASM_COMPILER=nasm)
+	$(call cmake_dep,jpeg,,$(JPEG_OPTS))
 
 $(DEPS)/lib/liblzma.a:
 	$(call fetch,xz,$(XZ_URL),$(XZ_SHA))
-	$(call cmake_dep,xz,,-DXZ_NLS=OFF -DXZ_DOC=OFF -DXZ_TOOL_XZ=OFF -DXZ_TOOL_XZDEC=OFF -DXZ_TOOL_LZMADEC=OFF -DXZ_TOOL_LZMAINFO=OFF -DXZ_TOOL_SCRIPTS=OFF -DXZ_TOOL_SYMLINKS=OFF -DXZ_TOOL_SYMLINKS_LZMA=OFF)
+	$(call cmake_dep,xz,,$(XZ_OPTS))
 
 $(DEPS)/lib/libsodium.a:
 	$(call fetch,sodium,$(SODIUM_URL),$(SODIUM_SHA))
-	cd $(DEPSRC)/sodium && ./configure --host=$(HOST) --prefix=$(DEPS) --disable-shared --enable-static --disable-dependency-tracking
+	cd $(DEPSRC)/sodium && ./configure --prefix=$(DEPS) $(SODIUM_OPTS)
 	$(MAKE) -C $(DEPSRC)/sodium install
 
 $(DEPS)/lib/libminizip-ng.a: $(DEPS)/lib/libz.a
 	$(call fetch,minizip,$(MINIZIP_URL),$(MINIZIP_SHA))
-	$(call cmake_dep,minizip,,-DMZ_COMPAT=OFF -DMZ_FETCH_LIBS=OFF -DMZ_ZLIB=ON -DMZ_BZIP2=OFF -DMZ_LZMA=OFF -DMZ_ZSTD=OFF -DMZ_OPENSSL=OFF -DMZ_LIBBSD=OFF -DMZ_ICONV=OFF -DZLIB_ROOT=$(DEPS))
+	$(call cmake_dep,minizip,,$(MINIZIP_OPTS) -DZLIB_ROOT=$(NDEPS))
 
 DEP_LIBS := minizip-ng jpeg zstd lzma sodium z
 
@@ -151,18 +185,24 @@ SERVER_SRC := \
 		vnctimedmsgbox.cpp vsocket.cpp winvnc.cpp)
 
 OBJDIR      := $(BUILD)/obj
-SERVER_OBJ  := $(patsubst %,$(OBJDIR)/%.o,$(SERVER_SRC))
+obj          = $(patsubst %,$(OBJDIR)/%.o,$(1))
+SERVER_OBJ  := $(call obj,$(SERVER_SRC))
 BUILDTIME_O := $(OBJDIR)/winvnc/winvnc/buildtime.cpp.o
 RES_O       := $(OBJDIR)/winvnc/winvnc/winvnc.rc.o
 
-DEFINES  := -DNDEBUG -D__x86__ -D__WIN32__ -DWIN32 -D_WINDOWS -DXMD_H -D_WINSTATIC \
+HOOKS_OBJ     := $(call obj,winvnc/vnchooks/VNCHooks.cpp winvnc/vnchooks/vnchooks.rc)
+SETPASSWD_OBJ := $(call obj,$(addprefix setpasswd/setpasswd/,inifile.cpp setpasswd.cpp stdafx.cpp setpasswd.rc))
+SETCAD_OBJ    := $(call obj,$(addprefix setcad/setcad/,setcad.cpp stdafx.cpp setcad.rc))
+ALL_OBJ       := $(SERVER_OBJ) $(BUILDTIME_O) $(HOOKS_OBJ) $(SETPASSWD_OBJ) $(SETCAD_OBJ)
+
+DEFINES  := -DNDEBUG -D__WIN32__ -DWIN32 -D_WINDOWS -DXMD_H -D_WINSTATIC \
             -D_X64 -D_XZ -D_RDPMODE -D_VCPKG -DLZMA_API_STATIC -DSODIUM_STATIC
-INCLUDES := -I. -Iwinvnc -Iomnithread -I$(DEPS)/include
+INCLUDES := -I. -Iwinvnc -Iomnithread -I$(NDEPS)/include
 WARN     := -w
 CFLAGS   ?= -O2
 CXXFLAGS ?= -O2
-ALL_CFLAGS   := $(CFLAGS) $(WARN) $(DEFINES) $(INCLUDES) -MMD -MP
-ALL_CXXFLAGS := $(CXXFLAGS) -std=gnu++17 -fpermissive $(WARN) $(DEFINES) $(INCLUDES) -MMD -MP
+ALL_CFLAGS    = $(CFLAGS) $(WARN) $(DEFINES) $(INCLUDES) -MMD -MP
+ALL_CXXFLAGS  = $(CXXFLAGS) -std=gnu++17 -fpermissive $(WARN) $(DEFINES) $(INCLUDES) -MMD -MP
 
 LDFLAGS ?= -s
 SYSLIBS := -lws2_32 -lwinmm -lversion -lwtsapi32 -luserenv -ld3d11 -ldxgi -lbcrypt \
@@ -170,23 +210,39 @@ SYSLIBS := -lws2_32 -lwinmm -lversion -lwtsapi32 -luserenv -ld3d11 -ldxgi -lbcry
            -liphlpapi -lshlwapi -lnetapi32 -lole32 -loleaut32 -luuid -lgdi32 \
            -luser32 -ladvapi32 -lshell32
 
-.PHONY: all server deps clean distclean FORCE
-.DEFAULT_GOAL := server
+BINARIES := $(addprefix $(BUILD)/,winvnc.exe vnchooks.dll setpasswd.exe setcad.exe)
 
-all server: $(BUILD)/winvnc.exe
+.PHONY: all server deps clean distclean FORCE
+.DELETE_ON_ERROR:
+.DEFAULT_GOAL := all
+
+all: $(BINARIES)
+server: $(BUILD)/winvnc.exe
 
 $(BUILD)/winvnc.exe: $(SERVER_OBJ) $(BUILDTIME_O) $(RES_O)
-	$(CXX) -mwindows -static -o $@ $^ $(LDFLAGS) -L$(DEPS)/lib $(addprefix -l,$(DEP_LIBS)) $(SYSLIBS)
+	$(CXX) -mwindows -static -o $@ $^ $(LDFLAGS) -L$(NDEPS)/lib $(addprefix -l,$(DEP_LIBS)) $(SYSLIBS)
 
-$(OBJDIR)/%.c.o: %.c | $(STAMP)
+$(HOOKS_OBJ): DEFINES := -DNDEBUG -D__WIN32__ -DWIN32 -D_WINDOWS -D_USRDLL -DVNCHOOKS_EXPORTS
+$(BUILD)/vnchooks.dll: $(HOOKS_OBJ)
+	$(CXX) -shared -static -o $@ $^ $(LDFLAGS) -lgdi32 -luser32 -ladvapi32
+
+$(SETPASSWD_OBJ): DEFINES := -DNDEBUG -DWIN32 -D_CONSOLE
+$(BUILD)/setpasswd.exe: $(SETPASSWD_OBJ)
+	$(CXX) -static -o $@ $^ $(LDFLAGS) -lbcrypt -lshell32 -ladvapi32
+
+$(SETCAD_OBJ): DEFINES := -DNDEBUG -DWIN32 -D_CONSOLE -DUNICODE -D_UNICODE
+$(BUILD)/setcad.exe: $(SETCAD_OBJ)
+	$(CXX) -municode -static -o $@ $^ $(LDFLAGS) -ladvapi32
+
+$(OBJDIR)/%.c.o: %.c $(STAMP)
 	@mkdir -p $(dir $@)
 	$(CC) $(ALL_CFLAGS) -c $< -o $@
 
-$(OBJDIR)/%.cpp.o: %.cpp | $(STAMP)
+$(OBJDIR)/%.cpp.o: %.cpp $(STAMP)
 	@mkdir -p $(dir $@)
 	$(CXX) $(ALL_CXXFLAGS) -c $< -o $@
 
-$(OBJDIR)/%.cxx.o: %.cxx | $(STAMP)
+$(OBJDIR)/%.cxx.o: %.cxx $(STAMP)
 	@mkdir -p $(dir $@)
 	$(CXX) $(ALL_CXXFLAGS) -c $< -o $@
 
@@ -200,14 +256,17 @@ NOVNC := 3rdparty/noVNC/core/base64.js
 $(NOVNC):
 	git submodule update --init 3rdparty/noVNC
 
-$(RES_O): winvnc/winvnc/winvnc.rc | $(NOVNC)
+$(RES_O): | $(NOVNC)
+
+# windres resolves paths in a .rc file against the current directory.
+$(OBJDIR)/%.rc.o: %.rc
 	@mkdir -p $(dir $@)
 	cd $(dir $<) && $(WINDRES) -DNDEBUG -D_X64 -O coff $(notdir $<) -o $(abspath $@)
 
 clean:
-	rm -rf $(OBJDIR) $(BUILD)/winvnc.exe
+	rm -rf $(OBJDIR) $(BINARIES)
 
 distclean:
 	rm -rf $(BUILD) $(DL)
 
--include $(SERVER_OBJ:.o=.d)
+-include $(ALL_OBJ:.o=.d)
