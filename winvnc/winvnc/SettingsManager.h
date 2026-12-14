@@ -46,6 +46,12 @@ public:
 	void setSecondary(BOOL value) { m_pref_Secondary = value;};
 	BOOL getEnableBlankMonitor() { return m_pref_EnableBlankMonitor; };
 	BOOL getBlankInputsOnly() { return m_pref_BlankInputsOnly; };
+	const char* getBlankLogo() { return m_pref_BlankLogo; };
+	const char* getBlankText() { return m_pref_BlankText; };
+	COLORREF getBlankBackground() { return m_pref_BlankBackground; };
+	COLORREF getBlankTextColor() { return m_pref_BlankTextColor; };
+	const char* getBlankFont() { return m_pref_BlankFont; };
+	int getBlankFontSize() { return m_pref_BlankFontSize; };
 	int getDefaultScale() { return m_pref_DefaultScale; };
 	UINT getQuerySetting() { return m_pref_QuerySetting; };
 	UINT getQueryTimeout() { return m_pref_QueryTimeout; };
@@ -344,6 +350,12 @@ private:
 	char m_pref_FileTransferRoot[MAX_PATH * 4];
 	BOOL m_pref_EnableBlankMonitor;
 	BOOL m_pref_BlankInputsOnly;
+	char m_pref_BlankLogo[MAX_PATH * 4];
+	char m_pref_BlankText[4096];
+	COLORREF m_pref_BlankBackground;
+	COLORREF m_pref_BlankTextColor;
+	char m_pref_BlankFont[LF_FACESIZE];
+	int m_pref_BlankFontSize;
 	int  m_pref_DefaultScale;
 	BOOL m_pref_RequireMSLogon;
 	BOOL m_pref_RequireMSLogonIII;  // Enforce only MS-Logon III (no legacy II)

@@ -19,7 +19,7 @@ private:
 	static HBITMAP DoGetBkGndBitmap2(IN CONST UINT uBmpResId);
 	static BOOL DoSDKEraseBkGnd2(IN CONST HDC hDC, IN CONST COLORREF crBkGndFill);
 	static LRESULT CALLBACK WndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
-	static bool create_black_window(void);
+	static HWND create_black_window(void);
 	static LRESULT CALLBACK WndBorderProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
 	static bool create_border_window(RECT rect);
 	static DWORD WINAPI BorderWindow(LPVOID lpParam);

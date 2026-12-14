@@ -29,6 +29,91 @@
 SettingsManager* SettingsManager::s_instance = NULL;
 SettingsManager* settings = nullptr;
 
+namespace {
+	const COLORREF kDefaultBlankBackground = RGB(0xFF, 0xFF, 0xFF);
+	const COLORREF kDefaultBlankTextColor = RGB(0x1F, 0x2A, 0x5C);
+
+	int HexDigit(char value)
+	{
+		if (value >= '0' && value <= '9')
+			return value - '0';
+		if (value >= 'a' && value <= 'f')
+			return value - 'a' + 10;
+		if (value >= 'A' && value <= 'F')
+			return value - 'A' + 10;
+		return -1;
+	}
+
+	COLORREF ParseBlankColor(const char* value, COLORREF defaultValue)
+	{
+		if (strlen(value) != 6)
+			return defaultValue;
+
+		int digits[6];
+		for (int index = 0; index < 6; index++) {
+			digits[index] = HexDigit(value[index]);
+			if (digits[index] < 0)
+				return defaultValue;
+		}
+
+		return RGB(
+			(digits[0] << 4) | digits[1],
+			(digits[2] << 4) | digits[3],
+			(digits[4] << 4) | digits[5]);
+	}
+
+	bool IsAbsoluteBlankLogo(const char* path)
+	{
+		const bool hasDriveLetter =
+			((path[0] >= 'A' && path[0] <= 'Z') ||
+			 (path[0] >= 'a' && path[0] <= 'z')) &&
+			path[1] == ':';
+		return hasDriveLetter || path[0] == '\\' || path[0] == '/';
+	}
+
+	void ResolveBlankLogo(const char* iniPath, const char* logoPath,
+		char* resolvedPath, size_t resolvedPathSize)
+	{
+		resolvedPath[0] = '\0';
+		if (logoPath[0] == '\0')
+			return;
+
+		if (IsAbsoluteBlankLogo(logoPath)) {
+			strncpy_s(resolvedPath, resolvedPathSize, logoPath, _TRUNCATE);
+			return;
+		}
+
+		char fullIniPath[MAX_PATH * 4] = {};
+		char* fileName = NULL;
+		DWORD pathLength = GetFullPathNameA(iniPath, sizeof(fullIniPath), fullIniPath, &fileName);
+		if (pathLength == 0 || pathLength >= sizeof(fullIniPath) || fileName == NULL)
+			return;
+
+		*fileName = '\0';
+		if (strlen(fullIniPath) + strlen(logoPath) >= resolvedPathSize)
+			return;
+
+		strcpy_s(resolvedPath, resolvedPathSize, fullIniPath);
+		strcat_s(resolvedPath, resolvedPathSize, logoPath);
+	}
+
+	void ExpandBlankTextNewlines(char* value)
+	{
+		char* source = value;
+		char* destination = value;
+		while (*source != '\0') {
+			if (source[0] == '\\' && source[1] == 'n') {
+				*destination++ = '\n';
+				source += 2;
+			}
+			else {
+				*destination++ = *source++;
+			}
+		}
+		*destination = '\0';
+	}
+}
+
 bool SettingsManager::isPasswdSet() const
 {
     return !vncPasswdIsEmpty(m_pref_passwd);
@@ -206,6 +291,12 @@ void SettingsManager::setDefaults()
 	memset(reinterpret_cast<void*>(m_pref_FileTransferRoot), 0, sizeof(m_pref_FileTransferRoot));
 	m_pref_EnableBlankMonitor = TRUE;
 	m_pref_BlankInputsOnly = FALSE;
+	m_pref_BlankLogo[0] = '\0';
+	m_pref_BlankText[0] = '\0';
+	m_pref_BlankBackground = kDefaultBlankBackground;
+	m_pref_BlankTextColor = kDefaultBlankTextColor;
+	strcpy_s(m_pref_BlankFont, "Segoe UI");
+	m_pref_BlankFontSize = 0;
 	m_pref_QueryIfNoLogon = 1;
 	m_pref_DefaultScale = 1;
 	m_pref_RequireMSLogon = false;
@@ -338,6 +429,27 @@ void SettingsManager::load()
 	m_pref_FTUserImpersonation = iniFile.ReadInt("admin", "FTUserImpersonation", m_pref_FTUserImpersonation); // sf@2005
 	iniFile.ReadString("admin", "FileTransferRoot", m_pref_FileTransferRoot, sizeof(m_pref_FileTransferRoot));
 	m_pref_EnableBlankMonitor = iniFile.ReadInt("admin", "BlankMonitorEnabled", m_pref_EnableBlankMonitor);
+	char blankLogo[sizeof(m_pref_BlankLogo)] = {};
+	iniFile.ReadString("admin", "BlankLogo", blankLogo, sizeof(blankLogo));
+	ResolveBlankLogo(iniFile.strIniFile, blankLogo, m_pref_BlankLogo, sizeof(m_pref_BlankLogo));
+
+	char blankText[sizeof(m_pref_BlankText)] = {};
+	iniFile.ReadString("admin", "BlankText", blankText, sizeof(blankText));
+	ExpandBlankTextNewlines(blankText);
+	strcpy_s(m_pref_BlankText, blankText);
+
+	char blankBackground[16] = {};
+	iniFile.ReadString("admin", "BlankBackground", blankBackground, sizeof(blankBackground));
+	m_pref_BlankBackground = ParseBlankColor(blankBackground, kDefaultBlankBackground);
+
+	char blankTextColor[16] = {};
+	iniFile.ReadString("admin", "BlankTextColor", blankTextColor, sizeof(blankTextColor));
+	m_pref_BlankTextColor = ParseBlankColor(blankTextColor, kDefaultBlankTextColor);
+
+	char blankFont[sizeof(m_pref_BlankFont)] = {};
+	iniFile.ReadString("admin", "BlankFont", blankFont, sizeof(blankFont));
+	strcpy_s(m_pref_BlankFont, blankFont[0] == '\0' ? "Segoe UI" : blankFont);
+	m_pref_BlankFontSize = iniFile.ReadInt("admin", "BlankFontSize", 0);
 	m_pref_BlankInputsOnly = iniFile.ReadInt("admin", "BlankInputsOnly", m_pref_BlankInputsOnly); //PGM
 	m_pref_DefaultScale = iniFile.ReadInt("admin", "DefaultScale", m_pref_DefaultScale);
 	m_pref_UseDSMPlugin = iniFile.ReadInt("admin", "UseDSMPlugin", m_pref_UseDSMPlugin);

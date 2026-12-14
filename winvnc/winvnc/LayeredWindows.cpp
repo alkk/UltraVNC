@@ -25,6 +25,11 @@
 #include "vncdesktopthread.h"
 #include "vncOSVersion.h"
 #include "LayeredWindows.h"
+#include "SettingsManager.h"
+#include <wincodec.h>
+#include <algorithm>
+
+#pragma comment(lib, "windowscodecs.lib")
 
 HWND LayeredWindows::hwnd;
 HINSTANCE LayeredWindows::hInst;
@@ -119,6 +124,250 @@ BOOL LayeredWindows::DoSDKEraseBkGnd2(IN CONST HDC hDC, IN CONST COLORREF crBkGn
     return TRUE;
 }
 
+namespace {
+
+struct BlankLayout {
+    bool enabled;
+    char logo[MAX_PATH * 4];
+    char text[4096];
+    COLORREF background;
+    COLORREF textColor;
+    char font[LF_FACESIZE];
+    int fontSize;
+    bool useLogo;
+};
+
+thread_local BlankLayout blankLayout;
+
+INIT_ONCE blankLogoOnce = INIT_ONCE_STATIC_INIT;
+HBITMAP blankLogo = NULL;
+char blankLogoPath[MAX_PATH * 4];
+int blankLogoWidth = 0;
+int blankLogoHeight = 0;
+
+HRESULT DecodeLogoFile(const char* path)
+{
+    wchar_t widePath[MAX_PATH * 4];
+    if (MultiByteToWideChar(CP_ACP, 0, path, -1, widePath, ARRAYSIZE(widePath)) == 0)
+        return HRESULT_FROM_WIN32(GetLastError());
+
+    IWICImagingFactory* factory = NULL;
+    IWICBitmapDecoder* decoder = NULL;
+    IWICBitmapFrameDecode* frame = NULL;
+    IWICFormatConverter* converter = NULL;
+    HBITMAP bitmap = NULL;
+    void* bits = NULL;
+    UINT width = 0;
+    UINT height = 0;
+
+    // Named v1 explicitly: with _WIN32_WINNT 0x0602 the Windows SDK maps CLSID_WICImagingFactory to v2, mingw to v1.
+    HRESULT hr = CoCreateInstance(CLSID_WICImagingFactory1, NULL, CLSCTX_INPROC_SERVER,
+        IID_IWICImagingFactory, reinterpret_cast<void**>(&factory));
+    if (SUCCEEDED(hr))
+        hr = factory->CreateDecoderFromFilename(widePath, NULL, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &decoder);
+    if (SUCCEEDED(hr))
+        hr = decoder->GetFrame(0, &frame);
+    if (SUCCEEDED(hr))
+        hr = factory->CreateFormatConverter(&converter);
+    if (SUCCEEDED(hr))
+        hr = converter->Initialize(frame, GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, NULL, 0.0, WICBitmapPaletteTypeCustom);
+    if (SUCCEEDED(hr))
+        hr = converter->GetSize(&width, &height);
+    if (SUCCEEDED(hr) && (width == 0 || height == 0))
+        hr = E_INVALIDARG;
+    if (SUCCEEDED(hr) && (width > INT_MAX || height > INT_MAX || width > UINT_MAX / 4 || height > UINT_MAX / (width * 4)))
+        hr = HRESULT_FROM_WIN32(ERROR_ARITHMETIC_OVERFLOW);
+    if (SUCCEEDED(hr)) {
+        BITMAPINFO bmi = {};
+        bmi.bmiHeader.biSize = sizeof(bmi.bmiHeader);
+        bmi.bmiHeader.biWidth = static_cast<LONG>(width);
+        bmi.bmiHeader.biHeight = -static_cast<LONG>(height);
+        bmi.bmiHeader.biPlanes = 1;
+        bmi.bmiHeader.biBitCount = 32;
+        bmi.bmiHeader.biCompression = BI_RGB;
+        bitmap = CreateDIBSection(NULL, &bmi, DIB_RGB_COLORS, &bits, NULL, 0);
+        if (bitmap == NULL)
+            hr = E_OUTOFMEMORY;
+    }
+    if (SUCCEEDED(hr))
+        hr = converter->CopyPixels(NULL, width * 4, width * 4 * height, static_cast<BYTE*>(bits));
+
+    if (converter) converter->Release();
+    if (frame) frame->Release();
+    if (decoder) decoder->Release();
+    if (factory) factory->Release();
+
+    if (FAILED(hr)) {
+        if (bitmap) DeleteObject(bitmap);
+        return hr;
+    }
+    blankLogo = bitmap;
+    blankLogoWidth = static_cast<int>(width);
+    blankLogoHeight = static_cast<int>(height);
+    return S_OK;
+}
+
+BOOL CALLBACK DecodeBlankLogo(PINIT_ONCE, PVOID path, PVOID*)
+{
+    strcpy_s(blankLogoPath, static_cast<const char*>(path));
+    HRESULT hr = DecodeLogoFile(static_cast<const char*>(path));
+    if (FAILED(hr))
+        vnclog.Print(LL_INTERR, VNCLOG("cannot load blank screen logo %s (0x%08lx)\n"), static_cast<const char*>(path), static_cast<unsigned long>(hr));
+    return TRUE;
+}
+
+void LoadBlankLayout()
+{
+    strcpy_s(blankLayout.logo, settings->getBlankLogo());
+    strcpy_s(blankLayout.text, settings->getBlankText());
+    blankLayout.background = settings->getBlankBackground();
+    blankLayout.textColor = settings->getBlankTextColor();
+    strcpy_s(blankLayout.font, settings->getBlankFont());
+    blankLayout.fontSize = settings->getBlankFontSize();
+    blankLayout.enabled = blankLayout.logo[0] != '\0' || blankLayout.text[0] != '\0';
+    blankLayout.useLogo = false;
+}
+
+bool LoadBlankLogo()
+{
+    if (blankLayout.logo[0] == '\0')
+        return false;
+
+    HRESULT hr = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    InitOnceExecuteOnce(&blankLogoOnce, DecodeBlankLogo, blankLayout.logo, NULL);
+    if (hr == S_OK || hr == S_FALSE)
+        CoUninitialize();
+
+    blankLayout.useLogo = blankLogo != NULL && strcmp(blankLogoPath, blankLayout.logo) == 0;
+    return blankLayout.useLogo;
+}
+
+struct PaintContext {
+    HDC hdc;
+    HDC logoDC;
+    POINT origin;
+};
+
+BOOL CALLBACK PaintBlankMonitor(HMONITOR, HDC, LPRECT monitorRect, LPARAM param)
+{
+    const PaintContext* context = reinterpret_cast<const PaintContext*>(param);
+    HDC hdc = context->hdc;
+    RECT monitor = *monitorRect;
+    OffsetRect(&monitor, -context->origin.x, -context->origin.y);
+    int monitorWidth = monitor.right - monitor.left;
+    int monitorHeight = monitor.bottom - monitor.top;
+
+    int fontHeight = blankLayout.fontSize > 0 ? blankLayout.fontSize : monitorHeight * 6 / 100;
+    HFONT font = CreateFontA(-fontHeight, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+        OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, blankLayout.font);
+    HGDIOBJ oldFont = SelectObject(hdc, font);
+
+    TEXTMETRICA metrics = {};
+    GetTextMetricsA(hdc, &metrics);
+
+    const bool hasText = blankLayout.text[0] != '\0';
+    int textWidth = monitorWidth * 90 / 100;
+    int textHeight = 0;
+    if (hasText) {
+        RECT measure = { 0, 0, textWidth, 0 };
+        DrawTextA(hdc, blankLayout.text, -1, &measure, DT_CALCRECT | DT_CENTER | DT_WORDBREAK | DT_NOPREFIX);
+        textHeight = measure.bottom - measure.top;
+    }
+
+    int gap = (context->logoDC != NULL && hasText) ? metrics.tmHeight : 0;
+    int logoWidth = 0;
+    int logoHeight = 0;
+    if (context->logoDC != NULL) {
+        int maxWidth = monitorWidth * 80 / 100;
+        int maxHeight = (std::min)(monitorHeight * 40 / 100, monitorHeight * 90 / 100 - textHeight - gap);
+        if (maxWidth > 0 && maxHeight > 0) {
+            logoWidth = blankLogoWidth;
+            logoHeight = blankLogoHeight;
+            if (logoWidth > maxWidth) {
+                logoHeight = MulDiv(logoHeight, maxWidth, logoWidth);
+                logoWidth = maxWidth;
+            }
+            if (logoHeight > maxHeight) {
+                logoWidth = MulDiv(logoWidth, maxHeight, logoHeight);
+                logoHeight = maxHeight;
+            }
+        }
+        if (logoWidth <= 0 || logoHeight <= 0) {
+            logoWidth = logoHeight = 0;
+            gap = 0;
+        }
+    }
+
+    int blockHeight = logoHeight + gap + textHeight;
+    int top = (std::max<LONG>)(monitor.top, monitor.top + (monitorHeight - blockHeight) / 2);
+
+    if (logoHeight > 0) {
+        BLENDFUNCTION blend = { AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
+        GdiAlphaBlend(hdc, monitor.left + (monitorWidth - logoWidth) / 2, top, logoWidth, logoHeight,
+            context->logoDC, 0, 0, blankLogoWidth, blankLogoHeight, blend);
+        top += logoHeight + gap;
+    }
+
+    if (hasText) {
+        RECT textRect;
+        textRect.left = monitor.left + (monitorWidth - textWidth) / 2;
+        textRect.right = textRect.left + textWidth;
+        textRect.top = top;
+        textRect.bottom = (std::min<LONG>)(top + textHeight, monitor.bottom);
+        SetBkMode(hdc, TRANSPARENT);
+        SetTextColor(hdc, blankLayout.textColor);
+        DrawTextA(hdc, blankLayout.text, -1, &textRect, DT_CENTER | DT_WORDBREAK | DT_NOPREFIX);
+    }
+
+    SelectObject(hdc, oldFont);
+    DeleteObject(font);
+    return TRUE;
+}
+
+void PaintBlankLayout(HWND hwnd)
+{
+    PAINTSTRUCT ps;
+    HDC hdc = BeginPaint(hwnd, &ps);
+
+    RECT client;
+    GetClientRect(hwnd, &client);
+    HBRUSH background = CreateSolidBrush(blankLayout.background);
+    FillRect(hdc, &client, background);
+    DeleteObject(background);
+
+    PaintContext context = {};
+    context.hdc = hdc;
+    ClientToScreen(hwnd, &context.origin);
+    HGDIOBJ oldLogo = NULL;
+    if (blankLayout.useLogo) {
+        context.logoDC = CreateCompatibleDC(hdc);
+        oldLogo = SelectObject(context.logoDC, blankLogo);
+        if (oldLogo == NULL) {
+            DeleteDC(context.logoDC);
+            context.logoDC = NULL;
+        }
+    }
+
+    EnumDisplayMonitors(NULL, NULL, PaintBlankMonitor, reinterpret_cast<LPARAM>(&context));
+
+    if (context.logoDC != NULL) {
+        SelectObject(context.logoDC, oldLogo);
+        DeleteDC(context.logoDC);
+    }
+    EndPaint(hwnd, &ps);
+}
+
+}
+
+static void cover_virtual_screen(HWND hwnd)
+{
+    int x = GetSystemMetrics(SM_XVIRTUALSCREEN);
+    int y = GetSystemMetrics(SM_YVIRTUALSCREEN);
+    int cx = GetSystemMetrics(SM_CXVIRTUALSCREEN);
+    int cy = GetSystemMetrics(SM_CYVIRTUALSCREEN);
+    SetWindowPos(hwnd, HWND_TOPMOST, x, y, cx, cy, SWP_FRAMECHANGED | SWP_NOACTIVATE);
+}
+
 LRESULT CALLBACK  LayeredWindows::WndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
     switch (uMsg) {
@@ -128,10 +377,21 @@ LRESULT CALLBACK  LayeredWindows::WndProc(HWND hwnd, UINT uMsg, WPARAM wParam, L
     case WM_TIMER:
         if (wParam == 100)
             SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-
+        break;
+    case WM_DISPLAYCHANGE:
+        cover_virtual_screen(hwnd);
+        InvalidateRect(hwnd, NULL, TRUE);
+        break;
     case WM_ERASEBKGND:
+        if (blankLayout.enabled)
+            return 1;
         DoSDKEraseBkGnd2((HDC)wParam, RGB(0, 0, 0));
         return true;
+    case WM_PAINT:
+        if (!blankLayout.enabled)
+            return DefWindowProc(hwnd, uMsg, wParam, lParam);
+        PaintBlankLayout(hwnd);
+        break;
     case WM_CTLCOLORSTATIC:
         SetBkMode((HDC)wParam, TRANSPARENT);
         return (LONG_PTR)GetStockObject(NULL_BRUSH);
@@ -145,7 +405,7 @@ LRESULT CALLBACK  LayeredWindows::WndProc(HWND hwnd, UINT uMsg, WPARAM wParam, L
     return 0;
 }
 
-bool LayeredWindows::create_black_window(void)
+HWND LayeredWindows::create_black_window(void)
 {
     WNDCLASSEX wndClass;
     ZeroMemory(&wndClass, sizeof(wndClass));
@@ -163,26 +423,13 @@ bool LayeredWindows::create_black_window(void)
     wndClass.lpszClassName = "blackscreen";
     RegisterClassEx(&wndClass);
 
-    RECT clientRect;
-    clientRect.left = 0;
-    clientRect.top = 0;
-    clientRect.right = GetSystemMetrics(SM_CXSCREEN);
-    clientRect.bottom = GetSystemMetrics(SM_CYSCREEN);
-
-    UINT x(GetSystemMetrics(SM_XVIRTUALSCREEN));
-    UINT y(GetSystemMetrics(SM_YVIRTUALSCREEN));
-    UINT cx(GetSystemMetrics(SM_CXVIRTUALSCREEN));
-    UINT cy(GetSystemMetrics(SM_CYVIRTUALSCREEN));
-
-    clientRect.left = x;
-    clientRect.top = y;
-    clientRect.right = x + cx;
-    clientRect.bottom = y + cy;
-
-    AdjustWindowRect(&clientRect, WS_CAPTION, FALSE);
-    hwnd = CreateWindowEx(WS_EX_TOOLWINDOW, "blackscreen", "blackscreen",
-        WS_POPUP | WS_CLIPSIBLINGS | WS_CLIPCHILDREN | WS_BORDER,
-        CW_USEDEFAULT, CW_USEDEFAULT, cx, cy, NULL, NULL, hInst, NULL);
+    HWND hwnd = CreateWindowEx(WS_EX_TOOLWINDOW, "blackscreen", "blackscreen",
+        WS_POPUP | WS_CLIPSIBLINGS | WS_CLIPCHILDREN,
+        GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN),
+        GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_CYVIRTUALSCREEN),
+        NULL, NULL, hInst, NULL);
+    if (hwnd == NULL)
+        return NULL;
     typedef DWORD(WINAPI* PSLWA)(HWND, DWORD, BYTE, DWORD);
 
     PSLWA pSetLayeredWindowAttributes = NULL;
@@ -211,10 +458,10 @@ bool LayeredWindows::create_black_window(void)
     }
     if (pSetLayeredWindowAttributes != NULL)
         pSetLayeredWindowAttributes(hwnd, RGB(255, 255, 255), 255, LWA_ALPHA);
-    SetWindowPos(hwnd, HWND_TOPMOST, x, y, cx, cy, SWP_FRAMECHANGED | SWP_NOACTIVATE);
+    cover_virtual_screen(hwnd);
     if (VNC_OSVersion::getInstance()->OS_WIN10_TRANS)
         SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
-    return true;
+    return hwnd;
 }
 
 DWORD WINAPI LayeredWindows::BlackWindow(LPVOID lpParam)
@@ -236,12 +483,17 @@ DWORD WINAPI LayeredWindows::BlackWindow(LPVOID lpParam)
         SetThreadDesktop(desktop);
     }
 
-    create_black_window();
-    MSG msg;
-    while (GetMessage(&msg, 0, 0, 0) != 0)
-    {
-        TranslateMessage(&msg);
-        DispatchMessage(&msg);
+    LoadBlankLayout();
+    HWND window = create_black_window();
+    if (window != NULL) {
+        if (LoadBlankLogo())
+            InvalidateRect(window, NULL, TRUE);
+        MSG msg;
+        while (GetMessage(&msg, 0, 0, 0) != 0)
+        {
+            TranslateMessage(&msg);
+            DispatchMessage(&msg);
+        }
     }
     vnclog.Print(LL_INTERR, VNCLOG("end BlackWindow \n"));
     SetThreadDesktop(old_desktop);

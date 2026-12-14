@@ -2507,7 +2507,7 @@ void vncDesktop::SetBlockInputState(bool newstate)
 		{
 			if ((blankmonitorstate == newstate) && (newstate == 1))
 			{
-				m_Black_window_active = layeredWindows->SetBlankMonitor(0, settings->getBlankInputsOnly(), m_Black_window_active, m_screen_in_powersave, m_hwnd);
+				m_Black_window_active = layeredWindows->SetBlankMonitor(0, settings->getEnableBlankMonitor(), m_Black_window_active, m_screen_in_powersave, m_hwnd);
 				UpdateCaptureROP();
 				blankmonitorstate = 0;
 			}
