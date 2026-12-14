@@ -502,7 +502,7 @@ bool SchannelTLS::Send(VSocket* sock, const char* buf, int len)
     while (offset < len)
     {
         // Max plaintext per record
-        int chunk = min(len - offset, (int)m_streamSizes.cbMaximumMessage);
+        int chunk = Min(len - offset, (int)m_streamSizes.cbMaximumMessage);
 
         std::vector<BYTE> msg(m_streamSizes.cbHeader + chunk + m_streamSizes.cbTrailer);
 
@@ -553,7 +553,7 @@ bool SchannelTLS::Recv(VSocket* sock, char* buf, int len, int* received)
     // Drain any already-decrypted plaintext first
     if (!m_plainBuf.empty())
     {
-        int take = min(len, (int)m_plainBuf.size());
+        int take = Min(len, (int)m_plainBuf.size());
         memcpy(buf, m_plainBuf.data(), take);
         m_plainBuf.erase(m_plainBuf.begin(), m_plainBuf.begin() + take);
         *received = take;
@@ -613,7 +613,7 @@ bool SchannelTLS::Recv(VSocket* sock, char* buf, int len, int* received)
                 // Return plaintext to caller
                 if (plain && plainLen > 0)
                 {
-                    int take = min(len, (int)plainLen);
+                    int take = Min(len, (int)plainLen);
                     memcpy(buf, plain, take);
                     *received = take;
                     // Buffer the rest

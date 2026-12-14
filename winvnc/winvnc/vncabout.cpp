@@ -16,6 +16,7 @@
 // Implementation of the About dialog!
 
 #include "stdhdrs.h"
+#include <cstring>
 #include "../common/Hyperlinks.h"
 #include "winvnc.h"
 #include "vncabout.h"

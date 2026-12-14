@@ -17,7 +17,11 @@
 #include "stdhdrs.h"
 bool G_USE_PIXEL=false;
 extern VNCLog vnclog;
+#ifdef _MSC_VER
 #define VNCLOG(s)	(__FUNCTION__ " : " s)
+#else
+#define VNCLOG(s)	"%s : " s, __FUNCTION__
+#endif
 
 struct _BMInfo {
 		BOOL			truecolour;

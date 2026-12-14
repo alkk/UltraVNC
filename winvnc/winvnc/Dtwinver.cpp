@@ -4108,10 +4108,10 @@ _Success_(return != FALSE) BOOL COSVersion::GetDeviceFamilyInfo(_Inout_ LPOS_VER
 
   //Patch up the underlying version info details from ullUAPInfo. This allows us to return true version information even if the process in 
   //which the DtWinVer code is running with OS Version compatibility mode shims applied.
-  lpVersionInformation->dwUnderlyingMajorVersion = (DWORD)((lpVersionInformation->ullUAPInfo & 0xFFFF000000000000ui64) >> 48);
-  lpVersionInformation->dwUnderlyingMinorVersion = (DWORD)((lpVersionInformation->ullUAPInfo & 0x0000FFFF00000000ui64) >> 32);
-  lpVersionInformation->dwUnderlyingBuildNumber = (DWORD)((lpVersionInformation->ullUAPInfo & 0x00000000FFFF0000ui64) >> 16);
-  lpVersionInformation->dwUBR = (DWORD)(lpVersionInformation->ullUAPInfo & 0x000000000000FFFFui64);
+  lpVersionInformation->dwUnderlyingMajorVersion = (DWORD)((lpVersionInformation->ullUAPInfo & 0xFFFF000000000000ULL) >> 48);
+  lpVersionInformation->dwUnderlyingMinorVersion = (DWORD)((lpVersionInformation->ullUAPInfo & 0x0000FFFF00000000ULL) >> 32);
+  lpVersionInformation->dwUnderlyingBuildNumber = (DWORD)((lpVersionInformation->ullUAPInfo & 0x00000000FFFF0000ULL) >> 16);
+  lpVersionInformation->dwUBR = (DWORD)(lpVersionInformation->ullUAPInfo & 0x000000000000FFFFULL);
 
   return TRUE;
 }

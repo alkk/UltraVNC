@@ -25,6 +25,7 @@
 #include "DlgChangePassword.h"
 #include "vncmenu.h"
 
+#include <cstring>
 #include <sstream>
 #include <vector>
 #include <string>

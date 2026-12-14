@@ -69,7 +69,11 @@
 #ifndef _VIEWER
 #include "../winvnc/winvnc/vnclog.h"
 extern VNCLog vnclog;
+#ifdef _MSC_VER
 #define VNCLOG(s)	(__FUNCTION__ " : " s)
+#else
+#define VNCLOG(s)	"%s : " s, __FUNCTION__
+#endif
 #endif
 
 //

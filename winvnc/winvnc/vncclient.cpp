@@ -7732,14 +7732,18 @@ bool vncClient::UnzipPossibleDirectory(LPSTR szFileName)
 		MultiByteToWideChar(cp, 0, szFileName, -1, szFileNameW, MAX_PATH * 4);
 		
 		bool bUnzipOk = false;
+#ifdef _MSC_VER
 		__try
+#endif
 		{
 			bUnzipOk = m_pZipUnZip->UnZipDirectory(szPathW, szFileNameW);
 		}
+#ifdef _MSC_VER
 		__except(EXCEPTION_EXECUTE_HANDLER)
 		{
 			bUnzipOk = false;
 		}
+#endif
 		{ WCHAR _dp[MAX_PATH * 4]; MakeLongPath(szFileName, _dp, MAX_PATH * 4); DeleteFileW(_dp); }
 
 
