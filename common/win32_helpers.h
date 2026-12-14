@@ -35,7 +35,7 @@ void SafeSetMsgResult(HWND hwnd, LPARAM result);
 // GWL_HINSTANCE
 HINSTANCE SafeGetWindowInstance(HWND hWnd);
 // GWL_WNDPROC
-LONG SafeGetWindowProc(HWND hWnd);
+LONG_PTR SafeGetWindowProc(HWND hWnd);
 void SafeSetWindowProc(HWND hWnd, LONG_PTR pWndProc);
 
 bool yesnoUVNCMessageBox(HINSTANCE hInst, HWND m_hWnd, char* szHeader, char* body, char* okStr, char* cancelStr, char* checkbox, BOOL& bCheckboxChecked);

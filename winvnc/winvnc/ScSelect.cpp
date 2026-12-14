@@ -177,7 +177,7 @@ namespace ScSelect {
 		temp2 = _strupr(temp1);
 		char* result = strstr(temp2, "[ENTERCODE]");
 		if (result != NULL) {
-			SendDlgItemMessage(hWnd, IDC_IDCODE, WM_GETTEXT, 150, (LONG)idStr);
+			SendDlgItemMessage(hWnd, IDC_IDCODE, WM_GETTEXT, 150, (LPARAM)idStr);
 			if (strlen(idStr) == 0) {
 				ExpandBox(hWnd, result != NULL);
 				return;
@@ -392,37 +392,37 @@ namespace ScSelect {
 					if (strncmp(myline, "[TEXTTOP]", strlen("[TEXTTOP]")) == 0) {
 						fgets(myline, sizeof(myline), fid);
 						toUnicode(TextTop, myline);
-						SendDlgItemMessageW(hWnd, IDC_TEXTTOP, WM_SETTEXT, 0, (LONG)TextTop);
+						SendDlgItemMessageW(hWnd, IDC_TEXTTOP, WM_SETTEXT, 0, (LPARAM)TextTop);
 					}
 
 					if (strncmp(myline, "[TEXTMIDDLE]", strlen("[TEXTMIDDLE]")) == 0) {
 						fgets(myline, sizeof(myline), fid);
 						toUnicode(TextMiddle, myline);
-						SendDlgItemMessageW(hWnd, IDC_TEXTMIDDLE, WM_SETTEXT, 0, (LONG)TextMiddle);
+						SendDlgItemMessageW(hWnd, IDC_TEXTMIDDLE, WM_SETTEXT, 0, (LPARAM)TextMiddle);
 					}
 
 					if (strncmp(myline, "[TEXTBOTTOM]", strlen("[TEXTBOTTOM]")) == 0) {
 						fgets(myline, sizeof(myline), fid);
 						toUnicode(TextBottom, myline);
-						SendDlgItemMessageW(hWnd, IDC_TEXTBOTTOM, WM_SETTEXT, 0, (LONG)TextBottom);
+						SendDlgItemMessageW(hWnd, IDC_TEXTBOTTOM, WM_SETTEXT, 0, (LPARAM)TextBottom);
 					}
 
 					if (strncmp(myline, "[TEXTRTOP]", strlen("[TEXTRTOP]")) == 0) {
 						fgets(myline, sizeof(myline), fid);
 						toUnicode(TextRTop, myline);
-						SendDlgItemMessageW(hWnd, IDC_TEXTRICHTTOP, WM_SETTEXT, 0, (LONG)TextRTop);
+						SendDlgItemMessageW(hWnd, IDC_TEXTRICHTTOP, WM_SETTEXT, 0, (LPARAM)TextRTop);
 					}
 
 					if (strncmp(myline, "[TEXTRBOTTOM]", strlen("[TEXTRBOTTOM]")) == 0) {
 						fgets(myline, sizeof(myline), fid);
 						toUnicode(TextRBottom, myline);
-						SendDlgItemMessageW(hWnd, IDC_TEXTRIGHTBOTTOM, WM_SETTEXT, 0, (LONG)TextRBottom);
+						SendDlgItemMessageW(hWnd, IDC_TEXTRIGHTBOTTOM, WM_SETTEXT, 0, (LPARAM)TextRBottom);
 					}
 
 					if (strncmp(myline, "[TEXTRMIDDLE]", strlen("[TEXTRMIDDLE]")) == 0) {
 						fgets(myline, sizeof(myline), fid);
 						toUnicode(TextRMiddle, myline);
-						SendDlgItemMessageW(hWnd, IDC_TEXTRIGHTMIDDLE, WM_SETTEXT, 0, (LONG)TextRMiddle);
+						SendDlgItemMessageW(hWnd, IDC_TEXTRIGHTMIDDLE, WM_SETTEXT, 0, (LPARAM)TextRMiddle);
 					}
 
 					if (strncmp(myline, "[TEXTBUTTON]", strlen("[TEXTBUTTON]")) == 0) {
@@ -430,19 +430,19 @@ namespace ScSelect {
 						toUnicode(TextButton, myline);
 						ShowWindow(GetDlgItem(hWnd, IDC_HELPWEB), SW_SHOW);
 						EnableWindow(GetDlgItem(hWnd, IDC_HELPWEB), true);
-						SendDlgItemMessageW(hWnd, IDC_HELPWEB, WM_SETTEXT, 0, (LONG)TextButton);
+						SendDlgItemMessageW(hWnd, IDC_HELPWEB, WM_SETTEXT, 0, (LPARAM)TextButton);
 					}
 
 					if (strncmp(myline, "[TEXTCLOSEBUTTON]", strlen("[TEXTCLOSEBUTTON]")) == 0) {
 						fgets(myline, sizeof(myline), fid);
 						toUnicode(TextCButton, myline);
-						SendDlgItemMessageW(hWnd, IDC_CLOSE, WM_SETTEXT, 0, (LONG)TextCButton);
+						SendDlgItemMessageW(hWnd, IDC_CLOSE, WM_SETTEXT, 0, (LPARAM)TextCButton);
 					}
 
 					if (strncmp(myline, "[TEXTCONNECTBUTTON]", strlen("[TEXTCONNECTBUTTON]")) == 0) {
 						fgets(myline, sizeof(myline), fid);
 						toUnicode(TextCButton, myline);
-						SendDlgItemMessageW(hWnd, IDC_CONNECT, WM_SETTEXT, 0, (LONG)TextCButton);
+						SendDlgItemMessageW(hWnd, IDC_CONNECT, WM_SETTEXT, 0, (LPARAM)TextCButton);
 					}
 
 					if (strncmp(myline, "[TITLE]", strlen("[TITLE]")) == 0) {
@@ -498,7 +498,7 @@ namespace ScSelect {
 						entercode = true;
 						fgets(myline, sizeof(myline), fid);
 						toUnicode(TextENTERCODE, myline);
-						SendDlgItemMessageW(hWnd, IDC_STATICIDCODE, WM_SETTEXT, 0, (LONG)TextENTERCODE);
+						SendDlgItemMessageW(hWnd, IDC_STATICIDCODE, WM_SETTEXT, 0, (LPARAM)TextENTERCODE);
 					}
 					if (strncmp(myline, "[WALLPAPER]", strlen("[WALLPAPER]")) == 0) {
 						g_wallpaper_enabled = true;

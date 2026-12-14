@@ -54,15 +54,13 @@ HINSTANCE SafeGetWindowInstance(HWND hWnd)
     return hInstance;
 }
 
-LONG SafeGetWindowProc(HWND hWnd)
+LONG_PTR SafeGetWindowProc(HWND hWnd)
 {
 #ifndef _X64
-    LONG pWndProc = GetWindowLong(hWnd, GWL_WNDPROC);
+    return GetWindowLong(hWnd, GWL_WNDPROC);
 #else
-    //TODO: get rid of LONG_PTR return warning for x64
-    LONG pWndProc = GetWindowLongPtr(hWnd, GWLP_WNDPROC);
+    return GetWindowLongPtr(hWnd, GWLP_WNDPROC);
 #endif
-    return pWndProc;
 }
 
 void SafeSetWindowProc(HWND hWnd, LONG_PTR pWndProc)

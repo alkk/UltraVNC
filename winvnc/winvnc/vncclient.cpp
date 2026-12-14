@@ -6770,7 +6770,7 @@ vncClient::SendCacheRectangles(const rfb::RectVector& rects)
 	rfb::RectVector::const_iterator i;
 
 	if (rects.size() == 0) return TRUE;
-	vnclog.Print(LL_INTINFO, VNCLOG("******** Sending %d Cache Rects \r\n"), rects.size());
+	vnclog.Print(LL_INTINFO, VNCLOG("******** Sending %d Cache Rects \r\n"), (int)rects.size());
 
 	// Work through the list of rectangles, sending each one
 	for (i = rects.begin(); i != rects.end(); i++)
@@ -7666,7 +7666,7 @@ bool vncClient::UnzipPossibleDirectory(LPSTR szFileName)
 		if (p != NULL) *p = '\0';
 
 		{ WCHAR _dbg2[MAX_PATH*4]; MultiByteToWideChar(CP_ACP,0,szDirName,-1,_dbg2,MAX_PATH*4);
-		  vnclog.Print(0, _T("  Hex dirname: %s\n"), _dbg2); }
+		  vnclog.Print(0, _T("  Hex dirname: %S\n"), _dbg2); }
 
 		// szDirName now contains either a hex-encoded UTF-8 dirname (new format)
 		// or an 8.3 short dirname (old format). Detect by checking if all chars are hex digits.
@@ -7689,7 +7689,7 @@ bool vncClient::UnzipPossibleDirectory(LPSTR szFileName)
 			}
 			szUtf8[nBytes] = '\0';
 			MultiByteToWideChar(CP_UTF8, 0, szUtf8, -1, szFinalDirNameW, MAX_PATH * 4);
-			vnclog.Print(0, _T("  Decoded dirname: %s\n"), szFinalDirNameW);
+			vnclog.Print(0, _T("  Decoded dirname: %S\n"), szFinalDirNameW);
 		}
 
 		// Security: the final folder name comes from the client. It must be a
@@ -7701,7 +7701,7 @@ bool vncClient::UnzipPossibleDirectory(LPSTR szFileName)
 		const WCHAR* szEffectiveNameW = (wcslen(szFinalDirNameW) > 0) ? szFinalDirNameW : szDirNameW2;
 		if (!helper::IsSafeFileNameW(szEffectiveNameW))
 		{
-			vnclog.Print(0, _T("  REJECTED unsafe dir name: %s\n"), szEffectiveNameW);
+			vnclog.Print(0, _T("  REJECTED unsafe dir name: %S\n"), szEffectiveNameW);
 			m_fFileDownloadError = true;
 			WCHAR szZipDelW[MAX_PATH * 4];
 			MakeLongPath(szFileName, szZipDelW, MAX_PATH * 4);
@@ -7832,7 +7832,7 @@ bool vncClient::MyGetFileSize(char* szFilePath, ULARGE_INTEGER* n2FileSize)
 #ifndef SC_20
 bool vncClient::DoFTUserImpersonation()
 {
-	vnclog.Print(LL_INTERR, VNCLOG("%%%%%%%%%%%%% vncClient::DoFTUserImpersonation - Call\n"));
+	vnclog.Print(LL_INTERR, VNCLOG("%%%%%%%%%%%%%% vncClient::DoFTUserImpersonation - Call\n"));
 	omni_mutex_lock l(GetUpdateLock(), 103);
 
 	if (m_fFTUserImpersonatedOk)
@@ -7843,20 +7843,20 @@ bool vncClient::DoFTUserImpersonation()
 	if (m_fFileSessionOpen && m_fFTUserImpersonatedOk)
 		return true;
 
-	vnclog.Print(LL_INTERR, VNCLOG("%%%%%%%%%%%%% vncClient::DoFTUserImpersonation - 1\n"));
+	vnclog.Print(LL_INTERR, VNCLOG("%%%%%%%%%%%%%% vncClient::DoFTUserImpersonation - 1\n"));
 	bool fUserOk = true;
 	bool impersonated = false;
 
 	if (processHelper::IsWSLocked())
 	{
 		m_fFTUserImpersonatedOk = false;
-		vnclog.Print(LL_INTERR, VNCLOG("%%%%%%%%%%%%% vncClient::DoFTUserImpersonation - WSLocked\n"));
+		vnclog.Print(LL_INTERR, VNCLOG("%%%%%%%%%%%%%% vncClient::DoFTUserImpersonation - WSLocked\n"));
 		return false;
 	}
 
 	char username[UNLEN + 1]{};
 	processHelper::CurrentUser((char*)&username, sizeof(username));
-	vnclog.Print(LL_INTERR, VNCLOG("%%%%%%%%%%%%% vncClient::DoFTUserImpersonation - currentUser = %s\n"), username);
+	vnclog.Print(LL_INTERR, VNCLOG("%%%%%%%%%%%%%% vncClient::DoFTUserImpersonation - currentUser = %s\n"), username);
 	if (strcmp(username, "") != 0)
 	{
 		if (!RevertToSelf()) {
@@ -7879,17 +7879,17 @@ bool vncClient::DoFTUserImpersonation()
 		}
 
 		if (!m_hPToken) {
-			vnclog.Print(LL_INTERR, VNCLOG("%%%%%%%%%%%%% vncClient::DoFTUserImpersonation - OpenProcessToken Error\n"));
+			vnclog.Print(LL_INTERR, VNCLOG("%%%%%%%%%%%%%% vncClient::DoFTUserImpersonation - OpenProcessToken Error\n"));
 			fUserOk = false;
 		}
 		else {
 			impersonated = ImpersonateLoggedOnUser(m_hPToken) != FALSE;
 			if (!impersonated)
 			{
-				vnclog.Print(LL_INTERR, VNCLOG("%%%%%%%%%%%%% vncClient::DoFTUserImpersonation - ImpersonateLoggedOnUser Failed\n"));
+				vnclog.Print(LL_INTERR, VNCLOG("%%%%%%%%%%%%%% vncClient::DoFTUserImpersonation - ImpersonateLoggedOnUser Failed\n"));
 				fUserOk = false;
 			}
-			vnclog.Print(LL_INTERR, VNCLOG("%%%%%%%%%%%%% vncClient::DoFTUserImpersonation - thread = %d\n"), GetCurrentThreadId());
+			vnclog.Print(LL_INTERR, VNCLOG("%%%%%%%%%%%%%% vncClient::DoFTUserImpersonation - thread = %d\n"), GetCurrentThreadId());
 
 			ExpandEnvironmentStringsForUser(m_hPToken, "%TEMP%", m_szTempDir, MAX_PATH);
 			strcat_s(m_szTempDir, "\\");
@@ -7914,7 +7914,7 @@ bool vncClient::DoFTUserImpersonation()
 
 void vncClient::UndoFTUserImpersonation()
 {
-	//vnclog.Print(LL_INTERR, VNCLOG("%%%%%%%%%%%%% vncClient::UNDoFTUserImpersonation - Call\n"));
+	//vnclog.Print(LL_INTERR, VNCLOG("%%%%%%%%%%%%%% vncClient::UNDoFTUserImpersonation - Call\n"));
 	//moved to after returns, Is this lock realy needed if no revert is done?
 	//
 	//omni_mutex_lock l(GetUpdateLock());
@@ -7924,11 +7924,11 @@ void vncClient::UndoFTUserImpersonation()
 	if (m_fFileUploadRunning) return;
 	if (m_fFileSessionOpen) return;
 
-	vnclog.Print(LL_INTERR, VNCLOG("%%%%%%%%%%%%% vncClient::UNDoFTUserImpersonation - 1\n"));
+	vnclog.Print(LL_INTERR, VNCLOG("%%%%%%%%%%%%%% vncClient::UNDoFTUserImpersonation - 1\n"));
 	DWORD lTime = GetTimeFunction();
 	if (lTime - m_lLastFTUserImpersonationTime < 10000) return;
 	omni_mutex_lock l(GetUpdateLock(), 104);
-	vnclog.Print(LL_INTERR, VNCLOG("%%%%%%%%%%%%% vncClient::UNDoFTUserImpersonation - Impersonationtoken exists\n"));
+	vnclog.Print(LL_INTERR, VNCLOG("%%%%%%%%%%%%%% vncClient::UNDoFTUserImpersonation - Impersonationtoken exists\n"));
 	if (!RevertToSelf()) {
 		cl_connected = false;
 		return;
@@ -8151,7 +8151,7 @@ int  vncClient::filetransferrequestPart2(int nDirZipRet)
 		return 0;
 	}
 
-	vnclog.Print(LL_INTERR, VNCLOG("%%%%%%%%%%%%% vncClient::filetransferrequestPart2 - thread = %d\n"), GetCurrentThreadId());
+	vnclog.Print(LL_INTERR, VNCLOG("%%%%%%%%%%%%%% vncClient::filetransferrequestPart2 - thread = %d\n"), GetCurrentThreadId());
 
 	// Open source file
 	// Convert UTF-8 filename to Unicode for Chinese character support

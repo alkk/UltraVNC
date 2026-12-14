@@ -51,7 +51,11 @@ public:
 	//    append   - if logging to a file, whether or not to append to any
 	//               existing log.
 	VNCLog();
-	void VNCLog::Print(int level, const char* format, ...);
+#ifdef __MINGW32__
+	void Print(int level, const char* format, ...) __attribute__((format(ms_printf, 3, 4)));
+#else
+	void Print(int level, const char* format, ...);
+#endif
 
 	// Change the log level
 	void SetLevel(int level);
