@@ -38,8 +38,6 @@ bool LayeredWindows::set_OSD = false;
 
 LayeredWindows::LayeredWindows()
 {
-   wd = 0;
-   ht = 0;
    hwnd = NULL;
    hInst = NULL;
    HDC hDC = GetDC(NULL);
