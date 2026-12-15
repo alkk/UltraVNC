@@ -925,8 +925,8 @@ vncClientUpdateThread::run_undetached(void* arg)
 				}
 				m_client->sendingUpdate = false;
 			}
-			//else
-				//clipregion.clear();
+			else
+				m_client->m_incr_rgn.assign_union(clipregion);
 		}//end omni_mutex_lock l(m_client->GetUpdateLock(),82);
 		yield();
 	}
@@ -6759,6 +6759,19 @@ void
 vncClient::InitialUpdate(bool value)
 {
 	m_initial_update = value;
+}
+
+void
+vncClient::InitialCaptureDone()
+{
+	omni_mutex_lock l(GetUpdateLock(), 105);
+	if (initialCapture_done)
+		return;
+	initialCapture_done = true;
+	// The update thread may already hold the first update and sleep on an empty
+	// tracker; a static screen would never wake it, so queue the request again
+	if (!m_incr_rgn.is_empty())
+		m_update_tracker.add_changed(m_incr_rgn);
 }
 
 // CACHE RDV

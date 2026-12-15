@@ -90,6 +90,7 @@ public:
 
 	// Modif sf@2002 - Optim
 	BOOL SetAccuracy(int accuracy);
+	int GetAccuracy() {return m_nAccuracyDiv;};
 
 	// CURSOR HANDLING
 	// Every cursor shape change bumps a serial number. Each client remembers the

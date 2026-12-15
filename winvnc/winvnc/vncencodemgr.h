@@ -725,7 +725,8 @@ vncEncodeMgr::SetEncoding(CARD32 encoding, BOOL reinitialize)
 	}
 
 	m_buffer->ClearCache();
-	m_buffer->ClearBack();
+	if (reinitialize)
+		m_buffer->ClearBack();
 	m_encoder->SetBufferOffset(monitor_Offsetx, monitor_Offsety);
 	return CheckBuffer();
 }

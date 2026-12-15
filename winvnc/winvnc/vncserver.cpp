@@ -1957,9 +1957,9 @@ vncServer::AnyClientSupportsResize() {
 void
 vncServer::initialCapture_done() {
 	vncClientList::iterator i;
-	// Post this update to all the connected clients
+	omni_mutex_lock l(m_clientsLock, 151);
 	for (i = m_authClients.begin(); i != m_authClients.end(); i++) {
-		GetClient(*i)->initialCapture_done = true;
+		GetClient(*i)->InitialCaptureDone();
 	}
 }
 

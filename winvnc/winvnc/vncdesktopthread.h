@@ -72,6 +72,9 @@ private:
 	bool handle_display_change(HANDLE& threadhandle, rfb::Region2D& rgncache, rfb::SimpleUpdateTracker& clipped_updates, rfb::ClippedUpdateTracker& updates);
 	void do_polling(HANDLE& threadHandle, rfb::Region2D& rgncache, int& fullpollcounter, bool cursormoved);
 	int framecounter;
+	// Set by a full-screen request: the next check compares every pixel, so a
+	// joining viewer gets current content even where sampling would miss a change
+	bool m_exact_check_pending;
 
 public:
 	virtual BOOL Init(vncDesktop *desktop, vncServer *server);

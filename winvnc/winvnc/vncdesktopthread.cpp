@@ -221,6 +221,7 @@ vncDesktopThread::Init(vncDesktop *desktop, vncServer *server)
 {
 	// Save the server pointer
 	framecounter = 0;
+	m_exact_check_pending = false;
 	m_server = server;
 	m_desktop = desktop;
 	m_returnset = FALSE;
@@ -993,7 +994,8 @@ vncDesktopThread::run_undetached(void *arg)
 								m_desktop->m_Ultra2Encoder_used = m_desktop->m_server->IsThereAUltra2EncodingClient();
 
 								omni_mutex_lock l(m_desktop->m_update_lock, 275);
-								if (m_desktop->m_server->UpdateWanted() || !initialupdate) {
+								const bool updatewanted = m_desktop->m_server->UpdateWanted() || !initialupdate;
+								if (updatewanted || m_exact_check_pending) {
 									//omni_mutex_lock l(m_desktop->m_update_lock, 275);
 									oldtick=newtick;
 									bool cursormoved = false;
@@ -1238,7 +1240,7 @@ vncDesktopThread::run_undetached(void *arg)
 											if (m_desktop->m_screenCapture)
 												m_desktop->m_screenCapture->Lock();
 											bool fullframe = false;
-											if (m_desktop->m_Ultra2Encoder_used) {
+											if (m_desktop->m_Ultra2Encoder_used && updatewanted) {
 												// Time-based full-frame: every 2s regardless of frame rate.
 												// Previously frame-count-based (every 10 frames) which
 												// caused CPU spikes at high fps and missed refreshes when throttled.
@@ -1258,7 +1260,17 @@ vncDesktopThread::run_undetached(void *arg)
 												fullframe = true;
 											}
 
-											m_desktop->m_buffer.CheckRegion(changedrgn,cachedrgn, checkrgn, fullframe);
+											if (m_exact_check_pending) {
+												const int accuracy = m_desktop->m_buffer.GetAccuracy();
+												m_desktop->m_buffer.SetAccuracy(1);
+												m_desktop->m_buffer.CheckRegion(changedrgn,cachedrgn, checkrgn, fullframe);
+												m_desktop->m_buffer.SetAccuracy(accuracy);
+												// The CopyRect area was left out of this check and is checked next pass
+												if (clipped_updates.get_copied_region().is_empty())
+													m_exact_check_pending = false;
+											}
+											else
+												m_desktop->m_buffer.CheckRegion(changedrgn,cachedrgn, checkrgn, fullframe);
 
 											if(m_desktop->m_screenCapture)
 												m_desktop->m_screenCapture->Unlock();
@@ -1320,6 +1332,7 @@ vncDesktopThread::run_undetached(void *arg)
 				case WAIT_OBJECT_0+4:
 					m_desktop->lock_region_add = true;
 					rgncache.assign_union(m_desktop->m_Cliprect);
+					m_exact_check_pending = true;
 					ResetEvent(m_desktop->trigger_events[4]);
 					m_desktop->lock_region_add = false;
 					break;

@@ -248,6 +248,7 @@ public:
 	virtual void SetBufferOffset(int x,int y);
 	virtual void SetScreenOffset(int x,int y, bool single_display);
 	virtual void InitialUpdate(bool value);
+	void InitialCaptureDone();
 
 	virtual TextChat* GetTextChatPointer() { return m_pTextChat; }; // sf@2002
 	virtual void SetUltraViewer(bool fTrue) { m_fUltraViewer = fTrue;};

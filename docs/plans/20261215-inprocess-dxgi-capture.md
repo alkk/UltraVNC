@@ -33,7 +33,7 @@ The engines, the hooks, the virtual display and all capture options are removed.
 - **Rejected during the reviews:**
   - Deferring full update requests until the next capture. The first send to a client already waits for `initialCapture_done`, and a later full request sends the latest back buffer.
   - Reworking `FastDetectChanges`: the GDI scan stays as it is. Its `Sleep(idle_counter)` of up to 1 s under the lock when the screen is idle also stays.
-  - `ClearBack` on client join without the lock. This bug exists today and the design does not change it. It is recorded in `docs/backlog/clearback-without-update-lock.md`.
+  - `ClearBack` on client join without the lock. This was fixed separately (`docs/plans/completed/20261215-clearback-without-update-lock.md`): `ClearBack` now runs only on the desktop thread's reinitialise path.
 
 ## Non-obvious facts from discovery
 
@@ -250,6 +250,7 @@ Components: server capture plumbing, desktop thread, sink window start.
   - `initialCapture_done()` is set only after a non-empty check of a valid frame. A valid frame is a ready source, the drawn PreConnect picker, or the app-lockout notice. These synthetic frames run the check/send path without acquisition. The picker is drawn without the `IsEncoderSet()` gate, so Raw viewers get it too.
   - `initialupdate` is reset by a desktop restart.
   - a pass with nothing new still processes event 4 and the cursor damage
+  - ➕ keep what `docs/plans/completed/20261215-clearback-without-update-lock.md` added to this loop: event 4 sets `m_exact_check_pending`; the pass runs on `updatewanted || m_exact_check_pending`; that pass's `CheckRegion` runs at `SetAccuracy(1)` and restores the previous divisor; the flag is cleared only after a pass without a CopyRect region; the Ultra2 2 s full-frame timer runs only when `updatewanted`; `vncServer::initialCapture_done` wakes a client whose first update was taken before the capture
 - [ ] `InputDesktopSelected() == 2` skips the capture. `MaxFPS` is clamped to at least 1 when it is loaded.
 - [ ] `make server` builds. Manual checks:
   - the session picker with a Raw-only viewer
