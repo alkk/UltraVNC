@@ -486,14 +486,6 @@ IDR_WEBVIEWER_INDEX_HTML HTML                    "res/webviewer_index.html"
 	#if defined(SC_20)
 	/////////////////////////////////////////////////////////////////////////////
 	//
-	// DLL
-	//
-
-	IDR_DLL1                DLL                     "res/ddengine.dll"
-
-
-	/////////////////////////////////////////////////////////////////////////////
-	//
 	// ENCRYPTIONDLL
 	//
 	IDR_ENCRYPTIONDLL1      ENCRYPTIONDLL           "res/SecureVNCPlugin.dsm"
@@ -704,9 +696,6 @@ BEGIN
     IDS_START_SERVICE_QUESTION      "你想启动 UltraVNC 服务吗？" 
     IDS_SYSTEM_CAPTION               "系统" 
     IDS_SERVICE_CAPTION              "服务" 
-    IDS_CURRENT_DRIVER_OLD          "现时的驱动程式版本太旧\n请更新驱动程式或在伺服器\n设定内停用 Video hook 驱动程式" 
-    IDS_DRIVER_NOT_FOUND_REBOOT     "找不到驱动程式: 需要安装後再重新启动" 
-    IDS_DRIVER_INFO_REQUIRED_VERSION "驱动程式讯息: 需要版本为 1.00.22" 
     IDS_FAILED_OPEN_SVC_MGR         "无法开启服务控制管理员" 
     IDS_FAILED_PERMISSION_DENIED    "失效: 权限被拒" 
     IDS_FAILED_CREATE_SVC           "无法建立新的服务" 
@@ -718,14 +707,6 @@ BEGIN
     IDS_ERROR_CAPTION                "错误" 
     IDS_UAC_DISABLED_REGISTRY        "UAC 已停用，请修改登录档允许执行 CAD" 
     IDS_VERIFY_SAME_FOLDER           "请确认 winvnc.exe 舆 uvnc_settings 在同一个资料夹内\n否则无法建立 uvnc_service"
-    IDS_DRIVER_FOUND                 "找到驱动程式." 
-    IDS_DRIVER_VERSION_OK            "驱动程式版本正确 " 
-    IDS_DRIVER_VERSION_NOT_OK        "驱动程式版本不是 1.00.22 " 
-    IDS_DRIVER_NOT_ACTIVATED         "驱动程式未启动，已有检视器正在连接中吗？" 
-    IDS_DRIVER_ONLY_SERVICE_ADMIN    "当 UltraVNC 伺服器服务已启动或以管理员身份执行时才能启动镜像驱动程式" 
-    IDS_DRIVER_ACTIVE                " 驱动程式已启动" 
-    IDS_DRIVER_ACCESS_OK             " 存取正确" 
-    IDS_DRIVER_ACCESS_DENIED         " 存取被拒绝, 权限问题"
     IDS_LANGUAGE_NAME                "簡体中文"
 END 
 
@@ -887,22 +868,8 @@ IDD_FORM_capture DIALOGEX 0, 0, 361, 209
 STYLE DS_SETFONT | DS_FIXEDSYS | WS_CHILD
 FONT 11, "MS Shell Dlg", 400, 0, 0x0
 BEGIN
-    CONTROL         "轮询全屏",IDC_POLL_FULLSCREEN,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,13,21,112,13
-    CONTROL         "轮询前台窗口",IDC_POLL_FOREGROUND,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,21,34,89,15
-    CONTROL         "轮询光标下的窗口",IDC_POLL_UNDER_CURSOR,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,21,50,104,12
-    CONTROL         "仅轮询控制台窗口",IDC_CONSOLE_ONLY,"Button",BS_AUTOCHECKBOX | BS_MULTILINE | WS_TABSTOP,161,34,99,15
-    CONTROL         "仅在事件时轮询",IDC_ONEVENT_ONLY,"Button",BS_AUTOCHECKBOX | BS_MULTILINE | WS_TABSTOP,161,50,78,12
-    CONTROL         "系统钩子 (vnchook.dll)",IDC_HOOK,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,13,84,110,10
-    CONTROL         "Mirror Driver (<= Windows 7)",IDC_DRIVER,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,13,100,205,10
-    CONTROL         "低精度（涡轮速度）",IDC_TURBOMODE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,13,68,112,10
-    PUSHBUTTON      "检查 MIRROR 驱动程序",IDC_CHECKDRIVER,13,156,104,11
     EDITTEXT        IDC_MAXCPU,54,176,40,14,ES_AUTOHSCROLL | ES_NUMBER
     LTEXT           "Max CPU",IDC_STATIC,13,178,39,8
-    LTEXT           "需要提升权限：服务或以管理员身份运行",IDC_STATICELEVATED,185,154,166,19
-    CONTROL         "自动",IDC_AUTOCAPT1,"Button",BS_AUTORADIOBUTTON,97,116,31,10
-    CONTROL         "Pixel",IDC_AUTOCAPT2,"Button",BS_AUTORADIOBUTTON,161,116,31,10
-    CONTROL         "Blit",IDC_AUTOCAPT3,"Button",BS_AUTORADIOBUTTON,225,116,25,10
-    LTEXT           "传统捕获",IDC_STATIC,13,116,54,8
     CONTROL         "",IDC_SLIDERFPS,"msctls_trackbar32",TBS_AUTOTICKS | TBS_TOP | WS_TABSTOP,71,130,133,12
     LTEXT           "Max FPS",IDC_STATICFPS5,13,133,54,8
     LTEXT           "60",IDC_STATICFPS,214,134,19,8

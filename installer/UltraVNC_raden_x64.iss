@@ -5,11 +5,11 @@
 ;   ISCC.exe installer\UltraVNC_raden_x64.iss
 ;
 ; Optional files, picked up from installer\raden\ when present:
-;   ddengine64.dll  Desktop Duplication capture engine, from an official UltraVNC release
 ;   ultravnc.ini    preconfigured settings, installed only when the kiosk has none
 ;   logo.png        blank-screen logo, used only when ultravnc.ini sets BlankLogo=logo.png
 ;   blank.txt       UTF-8 blank-screen text, used only when ultravnc.ini sets BlankTextFile=blank.txt
 ;                   Upgrades leave the kiosk's existing INI, logo and text file in place.
+; Upgrades remove obsolete copies of ddengine64.dll and vnchooks.dll.
 ;
 ; To sign the binaries, the setup and the uninstaller, define Sign and a sign tool:
 ;   ISCC.exe /DSign "/Ssigntool=signtool.exe sign /fd sha256 /tr http://timestamp.digicert.com /td sha256 /a $f" installer\UltraVNC_raden_x64.iss
@@ -74,17 +74,14 @@ UninstallDisplayIcon={app}\winvnc.exe
 SignTool=signtool
 #endif
 
-#if !FileExists(AddBackslash(SourcePath) + RadenDir + "\ddengine64.dll")
 [InstallDelete]
 Type: files; Name: "{app}\ddengine64.dll"
-#endif
+Type: files; Name: "{app}\vnchooks.dll"
 
 [Files]
 Source: "{#BinDir}\winvnc.exe"; DestDir: "{app}"; Flags: ignoreversion {#SignFlag}
-Source: "{#BinDir}\vnchooks.dll"; DestDir: "{app}"; Flags: ignoreversion {#SignFlag}
 Source: "{#BinDir}\setpasswd.exe"; DestDir: "{app}"; Flags: ignoreversion {#SignFlag}
 Source: "{#BinDir}\setcad.exe"; DestDir: "{app}"; Flags: ignoreversion {#SignFlag}
-Source: "{#RadenDir}\ddengine64.dll"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist {#SignFlag}
 Source: "{#RadenDir}\ultravnc.ini"; DestDir: "{commonappdata}\UltraVNC"; Flags: onlyifdoesntexist uninsneveruninstall skipifsourcedoesntexist
 Source: "{#RadenDir}\logo.png"; DestDir: "{commonappdata}\UltraVNC"; Flags: onlyifdoesntexist uninsneveruninstall skipifsourcedoesntexist
 Source: "{#RadenDir}\blank.txt"; DestDir: "{commonappdata}\UltraVNC"; Flags: onlyifdoesntexist uninsneveruninstall skipifsourcedoesntexist

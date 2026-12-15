@@ -165,7 +165,6 @@ public:
 	virtual void UpdatePalette(bool lock);
 	virtual void UpdateLocalFormat(bool lock);
 	int nr_incr_rgn_empty;
-	char displayname[256] = {};
 	// Is the client waiting on an update?
 	// YES IFF there is an incremental update region,
 	//     AND no changed or copied updates intersect it
@@ -202,7 +201,6 @@ public:
 	};
 
 	// Has the client sent an input event?
-	virtual BOOL RemoteEventReceived() {BOOL result = m_remoteevent;m_remoteevent = FALSE;return result;};
 
 	// The UpdateLock
 	// This must be held for a number of routines to be successfully invoked...
@@ -253,7 +251,6 @@ public:
 	virtual TextChat* GetTextChatPointer() { return m_pTextChat; }; // sf@2002
 	virtual void SetUltraViewer(bool fTrue) { m_fUltraViewer = fTrue;};
 	virtual bool IsUltraViewer() { return m_fUltraViewer;};
-	bool singleExtendRequested() { return m_singleExtendMode; }
 	virtual void EnableCache(BOOL enabled);
 	// sf@2002
 	virtual void SetConnectTime(long lTime) {m_lConnectTime = lTime;};
@@ -461,6 +458,8 @@ public:
 	int				m_ScreenOffsety;
 	int				m_single_display;
 	BOOL			m_NewSWUpdateWaiting;
+	// Socket thread only: NotifyUpdate also serves the desktop thread's synthetic requests.
+	bool			m_firstUpdateRequest = true;
 	rfbProtocolVersionMsg ProtocolVersionMsg;
 	//Timer Sendtimer;
 	//int roundrobin_counter;
@@ -497,9 +496,6 @@ protected:
 
 	// Pixel translation & encoding handler
 	vncEncodeMgr	m_encodemgr;
-	bool			m_singleExtendMode;
-	bool			m_firstExtDesktop;
-	bool			m_firstExtDesktopIncremental;
 	DWORD			m_timing;
 
 	// The server
@@ -545,7 +541,6 @@ protected:
 	BOOL			m_palettechanged;
 
 	// Information used in polling mode!
-	BOOL			m_remoteevent;
 
 	// Clipboard data
 	//char*			m_clipboard_text;
@@ -553,9 +548,6 @@ protected:
 
 	//SINGLE WINDOW
 	BOOL			m_use_NewSWSize;
-	BOOL			m_use_ExtDesktopSize;
-	int m_requestedDesktopSizeChange;
-	int m_lastDesktopSizeChangeError;
 	BOOL			m_NewSWDesktop;
 	int				NewsizeW;
 	int				NewsizeH;

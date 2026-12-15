@@ -25,7 +25,6 @@
 // and via the ORB interface
 extern bool			fShutdownOrdered;
 class vncServer;
-class VirtualDisplay;
 
 #if (!defined(_WINVNC_VNCSERVER))
 #define _WINVNC_VNCSERVER
@@ -86,7 +85,6 @@ public:
 	virtual void TextChatClient(LPSTR szClientName); // sf@2002
 	bool IsUltraVNCViewer();
 	bool AreThereMultipleViewers();
-	bool singleExtendRequested();
 
 	virtual UINT AuthClientCount();
 	virtual UINT UnauthClientCount();
@@ -101,9 +99,6 @@ public:
 
 	// Are any clients ready to send updates?
 	virtual BOOL UpdateWanted();
-
-	// Has at least one client had a remote event?
-	virtual BOOL RemoteEventReceived();
 
 	// Client info retrieval/setup
 	virtual vncClient* GetClient(vncClientId clientid);
@@ -161,14 +156,7 @@ public:
 	virtual void UpdatePalette(bool lock);
 	virtual void UpdateLocalFormat(bool lock);
 
-	virtual void Driver(BOOL enable);
-
-	BOOL DriverWanted;
-	BOOL HookWanted;
-	BOOL DriverWantedSet;
-
-	virtual void Hook(BOOL enable);
-	virtual void SetHookings();
+	void RefreshLocalInputBlock();
 
 	// Client manipulation of the clipboard
 	virtual void UpdateLocalClipText(LPSTR text);
@@ -267,8 +255,6 @@ public:
 	bool OS_Shutdown;
 	void StopReconnectAll();
 	char* getInfoMsg();
-	int m_virtualDisplaySupported;
-	VirtualDisplay *virtualDisplay;
 
 protected:
 	// The vncServer UpdateTracker class
@@ -353,7 +339,6 @@ protected:
 	DWORD startTime;
     BOOL m_fSendExtraMouse;
 	bool KillAuthClientsBuzy;	
-	BOOL sethook;
 	BOOL m_pendingDSMPlugin;
 	CloudThread* cloudThread;
 	

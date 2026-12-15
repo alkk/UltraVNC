@@ -18,6 +18,7 @@
 ////////////////////////////
 // System headers
 #include "stdhdrs.h"
+#include <tchar.h>
 #include "mmsystem.h"
 ////////////////////////////
 // Custom headers
@@ -27,11 +28,9 @@
 #include "vncmenu.h"
 #include "vncinsthandler.h"
 #include "vncOSVersion.h"
-#include "videodriver.h"
 #include <intrin.h>
 #include "vncauth.h"
 #include "cadthread.h"
-#include "VirtualDisplay.h"
 #define LOCALIZATION_MESSAGES
 #include "Localization.h" // Act : add localization on messages
 #include "UltraVNCService.h"
@@ -812,7 +811,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine2
 			}
 
 			if (strncmp(&szCmdLine[i], winvncInstallDriver, strlen(winvncInstallDriver)) == 0) {
-				VirtualDisplay::InstallDriver(true);
+				// Consume the old switch before the "-install" prefix match.
 				return return2(0);
 			}
 

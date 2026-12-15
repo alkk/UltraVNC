@@ -41,7 +41,6 @@
 #define IDD_TEXTCHAT_DLG                137
 #define IDD_USER_NAME                   138
 #if defined(SC_20)
-	#define IDR_DLL1                    176
 	#define IDR_ENCRYPTIONDLL1          177
 #endif // SC_20
 #define IDD_FORM_AUTHENTICATION         139
@@ -59,9 +58,6 @@
 #define IDC_ALLOWLOOPBACK               1005
 #define IDC_ALLOWSHUTDOWN               1006
 #define IDC_ATT                         1008
-#define IDC_AUTOCAPT1                   1009
-#define IDC_AUTOCAPT2                   1010
-#define IDC_AUTOCAPT3                   1011
 #define IDC_AUTO_DISPLAY_NO             1012
 #define IDC_BLANK                       1013
 #define IDC_BLANK2                      1014
@@ -81,7 +77,6 @@
 #define IDC_CHECK4                      1029
 #define IDC_CHECK5                      1030
 #define IDC_CHECKCLOUD                  1031
-#define IDC_CHECKDRIVER                 1032
 #define IDC_CHECKG1D                    1033
 #define IDC_CHECKG1L                    1034
 #define IDC_CHECKG2D                    1035
@@ -106,7 +101,6 @@
 #define IDC_CONNECT_SOCK                1054
 #define IDC_CONNECT_XDMCP               1055
 #define IDC_CONNSETTINGS_BORDER         1056
-#define IDC_CONSOLE_ONLY                1057
 #define IDC_COPYRIGHT                   1058
 #define IDC_CURSOR1                     1059
 #define IDC_CURSOR2                     1060
@@ -125,7 +119,6 @@
 #define IDC_DISPLAY_NO_LABEL            1074
 #define IDC_DISPLAY_NUMBER              1075
 #define IDC_DREFUSE                     1076
-#define IDC_DRIVER                      1077
 #define IDC_EDIT1                       1078
 #define IDC_ADMINPASSWORD               1078
 #define IDC_PASSWORD_1                  1078
@@ -149,7 +142,6 @@
 #define IDC_GROUP3                      1095
 #define IDC_HELPWEB                     1096
 #define IDC_HIDE_B                      1097
-#define IDC_HOOK                        1098
 #define IDC_HOSTNAME_EDIT               1099
 #define IDC_HOSTNAME_STATIC             1100
 #define IDC_HOSTS                       1101
@@ -190,7 +182,6 @@
 #define IDC_NOSCREENSAVER               1137
 #define IDC_NOTE_STATIC                 1138
 #define IDC_NOTIFOCATION                1139
-#define IDC_ONEVENT_ONLY                1140
 #define IDC_OSD                         1141
 #define IDC_PASSWD_EDIT                 1142
 #define IDC_PASSWORD                    1143
@@ -203,10 +194,6 @@
 #define IDC_PLUGINS_COMBO               1150
 #define IDC_PLUGIN_BUTTON               1151
 #define IDC_PLUGIN_CHECK                1152
-#define IDC_POLL_FOREGROUND             1153
-#define IDC_POLL_FOREGROUND2            1154
-#define IDC_POLL_FULLSCREEN             1155
-#define IDC_POLL_UNDER_CURSOR           1156
 #define IDC_PORTHTTP                    1157
 #define IDC_PORTNO                      1158
 #define IDC_PORTHTTPS                   1299
@@ -243,7 +230,6 @@
 #define IDC_SPECPORT                    1189
 #define IDC_STARTCLOUD                  1190
 #define IDC_STARTREP                    1191
-#define IDC_STATICELEVATED              1192
 #define IDC_STATICFPS                   1193
 #define IDC_STATICFPS5                  1194
 #define IDC_STATICFPS60                 1195
@@ -261,7 +247,6 @@
 #define IDC_TEXTTOP                     1207
 #define IDC_TITLEWINDOW                 1208
 #define IDC_TRADEMARK                   1209
-#define IDC_TURBOMODE                   1210
 #define IDC_UNICODE_INPUTS              1211
 #define IDC_UPDATE_BORDER               1212
 #define IDC_VERSION                     1213
@@ -502,9 +487,6 @@
 #define IDS_START_SERVICE_QUESTION      32880
 #define IDS_SYSTEM_CAPTION              32881
 #define IDS_SERVICE_CAPTION             32882
-#define IDS_CURRENT_DRIVER_OLD          32883
-#define IDS_DRIVER_NOT_FOUND_REBOOT     32884
-#define IDS_DRIVER_INFO_REQUIRED_VERSION 32885
 #define IDS_FAILED_OPEN_SVC_MGR         32886
 #define IDS_FAILED_PERMISSION_DENIED    32887
 #define IDS_FAILED_CREATE_SVC           32888
@@ -516,14 +498,6 @@
 #define IDS_ERROR_CAPTION               32894
 #define IDS_UAC_DISABLED_REGISTRY       32895
 #define IDS_VERIFY_SAME_FOLDER          32896
-#define IDS_DRIVER_FOUND                32897
-#define IDS_DRIVER_VERSION_OK           32898
-#define IDS_DRIVER_VERSION_NOT_OK       32899
-#define IDS_DRIVER_NOT_ACTIVATED        32900
-#define IDS_DRIVER_ONLY_SERVICE_ADMIN   32901
-#define IDS_DRIVER_ACTIVE               32902
-#define IDS_DRIVER_ACCESS_OK            32903
-#define IDS_DRIVER_ACCESS_DENIED        32904
 #define IDS_LANGUAGE_NAME               32905
 
 // Next default values for new objects

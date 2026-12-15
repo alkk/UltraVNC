@@ -17,21 +17,19 @@
 
 // System headers
 #include <assert.h>
+#include <tchar.h>
 #include "stdhdrs.h"
 
 // Custom headers
 //#include <WinAble.h>
 #include <omnithread.h>
 #include "winvnc.h"
-#include "vnchooks/VNCHooks.h"
 #include "vncserver.h"
 #include "vnckeymap.h"
 #include "rfbRegion.h"
 #include "rfbRect.h"
 #include "vncdesktop.h"
-// Modif rdv@2002 - v1.1.x - VideoDriver
 #include "vncOSVersion.h"
-#include "DeskdupEngine.h"
 
 #include "mmsystem.h" // sf@2002
 #include "TextChat.h" // sf@2002
@@ -49,14 +47,10 @@ int getinfo(char mytext[1024]);
 
 
 // Constants
-const UINT RFB_SCREEN_UPDATE = RegisterWindowMessage("WinVNC.Update.DrawRect");
-const UINT RFB_COPYRECT_UPDATE = RegisterWindowMessage("WinVNC.Update.CopyRect");
-const UINT RFB_MOUSE_UPDATE = RegisterWindowMessage("WinVNC.Update.Mouse");
 const char szDesktopSink[] = "WinVNC desktop sink";
 
 bool g_Desktop_running;
 extern bool g_DesktopThread_running;
-extern wchar_t g_hookstring[16];
 
 //
 // // Modif sf@2002 - v1.1.0 - Optimization
@@ -83,108 +77,11 @@ extern wchar_t g_hookstring[16];
 // 
 // 
 //
-extern bool G_USE_PIXEL;
-PixelCaptureEngine::~PixelCaptureEngine()
-{
-}
-
-PixelCaptureEngine::PixelCaptureEngine()
-{
-	if (VNC_OSVersion::getInstance()->OS_VISTA || VNC_OSVersion::getInstance()->OS_WIN7 || VNC_OSVersion::getInstance()->OS_WIN8 || VNC_OSVersion::getInstance()->OS_WIN10) 
-		m_bIsVista = true;
-	else
-		m_bIsVista = false;
-
-	if (G_USE_PIXEL)
-		m_bIsVista = false;
-}
-void
-PixelCaptureEngine::PixelCaptureEngineInit(HDC rootdc, HDC memdc, HBITMAP membitmap, bool bCaptureAlpha, void *dibbits, int bpp, int bpr, int offsetx, int offsety)
-{
-	m_hmemdc = memdc;
-	m_membitmap = membitmap;
-	m_oldbitmap = 0;
-	m_DIBbits = dibbits;
-	m_bCaptureAlpha = bCaptureAlpha;
-	m_hrootdc_PixelEngine = rootdc;
-	m_bytesPerPixel = bpp;
-	m_bytesPerRow = bpr;
-	m_ScreenOffsetx = offsetx;
-	m_ScreenOffsety = offsety;
-}
-
-//SImulate high load biblt
-void Highcpu(long counter)
-{
-	float number = 1.5;
-
-	while (counter > 0)
-	{
-		number *= number;
-		counter--;
-	}
-
-}
-
-bool
-PixelCaptureEngine::CaptureRect(const rfb::Rect& rect)
-{
-	if (m_bIsVista)
-	{
-		m_rect = rect;
-		if ((m_oldbitmap = (HBITMAP)SelectObject(m_hmemdc, m_membitmap)) == NULL)
-			return false;
-		//Highcpu(100000000);
-//			Beep(1000, 100);
-			// Capture screen into bitmap
-		BOOL blitok = BitBlt(m_hmemdc, 0, 0, rect.width(), rect.height(), m_hrootdc_PixelEngine, rect.tl.x + m_ScreenOffsetx, rect.tl.y + m_ScreenOffsety,
-			m_bCaptureAlpha ? (CAPTUREBLT | SRCCOPY) : SRCCOPY);
-
-#ifdef _DEBUG
-			OutputDevMessage("BitBlt  %i %i %i %i",rect.tl.x,
-			rect.tl.y,
-			rect.br.x,
-			rect.br.y);
-#endif
-		return blitok ? true : false;
-	}
-	return true;
-}
-
-COLORREF
-PixelCaptureEngine::CapturePixel(int x, int y)
-{
-	if (m_bIsVista)
-	{
-		COLORREF cr = 0;
-		unsigned int index = (m_bytesPerRow * y) + (m_bytesPerPixel * x);
-		memcpy(&cr, ((char*)m_DIBbits) + index, m_bytesPerPixel);
-		return cr;
-	}
-	else
-	{
-		COLORREF cr = 0;
-		cr = GetPixel(m_hrootdc_PixelEngine, x, y);
-		return cr;
-	}
-}
-
-void
-PixelCaptureEngine::ReleaseCapture()
-{
-	// Select the old bitmap back into the memory DC
-	if (m_bIsVista)
-	{
-		SelectObject(m_hmemdc, m_oldbitmap);
-		m_oldbitmap = 0;
-	}
-}
-
-
 bool vncDesktop::FastDetectChanges(rfb::Region2D &rgn, rfb::Rect &rect, int nZone, bool fTurbo)
 {
-	if (m_DIBbits == NULL) return false;
-	bool returnvalue = false;
+	if (m_DIBbits == NULL || !BlitScreen(rect, m_ScreenOffsetx, m_ScreenOffsety))
+		return false;
+	GdiFlush();
 	bool fInitGrid = false;
 	bool fIncCycle = false;
 	// For more accuracy, we could use 24 or even 16
@@ -260,8 +157,6 @@ bool vncDesktop::FastDetectChanges(rfb::Region2D &rgn, rfb::Rect &rect, int nZon
 
 	}
 
-	PixelEngine.PixelCaptureEngineInit(m_hrootdc_Desktop, m_hmemdc, m_membitmap, VNC_OSVersion::getInstance()->CaptureAlphaBlending() && !m_Black_window_active,
-		m_DIBbits, m_scrinfo.format.bitsPerPixel / 8, m_bytesPerRow, m_ScreenOffsetx, m_ScreenOffsety);
 	// We test one zone at a time 
 	// vnclog.Print(LL_INTINFO, VNCLOG("### Polling Grid %d - SubGrid %d\n"), nZone, m_nGridCycle); 
 	GridsList::iterator iGrid;
@@ -287,13 +182,11 @@ bool vncDesktop::FastDetectChanges(rfb::Region2D &rgn, rfb::Rect &rect, int nZon
 
 	int nOffset = GRID_OFFSET * m_nGridCycle;
 
-
-	PixelEngine.CaptureRect(rect);
-	if (PixelEngine.m_bIsVista) returnvalue = true;
 	// Try to detect if screen is almost idle
 	// no need to poll static screens very fast, it only use cpu
 	change_found = 0;
 
+	const int bytesPerPixel = m_scrinfo.format.bitsPerPixel / 8;
 	// We walk our way through the Grids
 	for (y = rect.tl.y; y < (rect.br.y - nOffset - 1); y += PIXEL_BLOCK_SIZE)
 	{
@@ -303,10 +196,9 @@ bool vncDesktop::FastDetectChanges(rfb::Region2D &rgn, rfb::Rect &rect, int nZon
 		{
 			xo = x + nOffset;
 			bool AlreadyInRegion = rgn.IsPtInRegion(xo, yo);
-			// Read the pixel's color on the screen
+			const auto* pixel = static_cast<const BYTE*>(m_DIBbits) + m_bytesPerRow * yo + bytesPerPixel * xo;
 			COLORREF PixelColor = 0;
-			//if (!AlreadyInRegion || fInitGrid ) 
-			PixelColor = PixelEngine.CapturePixel(xo, yo);
+			memcpy(&PixelColor, pixel, bytesPerPixel);
 
 			// If init list
 			if (fInitGrid)
@@ -319,8 +211,7 @@ bool vncDesktop::FastDetectChanges(rfb::Region2D &rgn, rfb::Rect &rect, int nZon
 				continue;
 			}
 
-			//			vnclog.Print(LL_INTINFO, VNCLOG("### GetPixel %i\n"),OSversion());
-						// If the pixel has changed
+			// If the pixel has changed
 			if (*iPixelColor != PixelColor)
 			{
 				change_found = 1;
@@ -393,7 +284,6 @@ bool vncDesktop::FastDetectChanges(rfb::Region2D &rgn, rfb::Rect &rect, int nZon
 			++iPixelColor; // Next PixelColor in the list
 		}
 	}
-	PixelEngine.ReleaseCapture();
 	///////////////////////
 	// We coun the number of idle detects
 	// after x time, force some timeout
@@ -424,7 +314,7 @@ bool vncDesktop::FastDetectChanges(rfb::Region2D &rgn, rfb::Rect &rect, int nZon
 	{
 		m_nGridCycle = (m_nGridCycle + 1) % (PIXEL_BLOCK_SIZE / GRID_OFFSET);
 	}
-	return returnvalue;
+	return true;
 }
 
 
@@ -441,7 +331,6 @@ vncDesktop::vncDesktop()
 #endif
 	m_Black_window_active = false;
 	m_captureROP = SRCCOPY;
-	m_hwnd = NULL;
 	//m_timerid = 0;
 	// adzm - 2010-07 - Fix clipboard hangs
 	m_settingClipboardViewer = false;
@@ -478,41 +367,22 @@ vncDesktop::vncDesktop()
 	// m_fTextChatRunning = false;
 	// m_pCurrentTextChat = NULL;
 
-	// Modif rdv@2002 - v1.1.x - VideoDriver
-	m_screenCapture = NULL;
 	m_ScreenOffsetx = 0;
 	m_ScreenOffsety = 0;
-	m_hookdriver = false;
 
 	m_screen_in_powersave = 0;
 
-	On_Off_hookdll = false;
 	g_Desktop_running = true;
-	hUser32 = LoadLibraryEx("USER32", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
-	if (hUser32) pbi = (pBlockInput)GetProcAddress(hUser32, "BlockInput");
-	no_default_desktop = false;	
-	can_be_hooked = false;
 
 	show_all_monitors = true;
-	m_bIsInputDisabledByClient = false;
 	m_input_desktop = 0;
 	m_home_desktop = 0;
 	idle_counter = 0;
-	trigger_events[0] = CreateEvent(NULL, TRUE, FALSE, "timer");
-	trigger_events[1] = CreateEvent(NULL, TRUE, FALSE, "screenupdate");
-	trigger_events[2] = CreateEvent(NULL, TRUE, FALSE, "mouseupdate");
-	trigger_events[3] = CreateEvent(NULL, TRUE, FALSE, "user1");
-	trigger_events[4] = CreateEvent(NULL, TRUE, FALSE, "user2");
-	trigger_events[5] = CreateEvent(NULL, TRUE, FALSE, "quit");
-	trigger_events[6] = eventPlaceholder1 = CreateEvent(NULL, TRUE, FALSE, "placeholder1");
-	trigger_events[7] = eventPlaceholder2 = CreateEvent(NULL, TRUE, FALSE, "placeholder2");
+	trigger_events[UpdateEvent] = CreateEvent(NULL, TRUE, FALSE, "timer");
+	trigger_events[FullUpdateEvent] = CreateEvent(NULL, TRUE, FALSE, "user2");
+	trigger_events[QuitEvent] = CreateEvent(NULL, TRUE, FALSE, "quit");
 	restart_event = CreateEvent(NULL, TRUE, TRUE, "restart");
-	rgnpump.clear();
-	lock_region_add = false;
 	InitWindowThreadh = NULL;
-	old_Blockinput = 2;
-	old_Blockinput1 = 2;
-	old_Blockinput2 = 2;
 	nr_rects = 0;
 	iconregion.clear();
 	blankmonitorstate = false;
@@ -538,7 +408,6 @@ vncDesktop::vncDesktop()
 
 vncDesktop::~vncDesktop()
 {
-	wcscpy_s(g_hookstring, L"");
 	vnclog.Print(LL_INTINFO, VNCLOG("~vncDesktop \n"));
 
 	// If we created a thread then here we delete it
@@ -550,13 +419,13 @@ vncDesktop::~vncDesktop()
 		while (g_DesktopThread_running != false)
 		{
 			if (Window() == NULL)
-				SetEvent(trigger_events[5]);;
+				SetEvent(trigger_events[QuitEvent]);
 			Sleep(100);
 			counter++;
 			if (counter > 50)
 			{
 				vnclog.Print(LL_INTINFO, VNCLOG("Desktop thread running, force close \n"));
-				SetEvent(trigger_events[5]);
+				SetEvent(trigger_events[QuitEvent]);
 				break;
 			}
 		}
@@ -594,13 +463,10 @@ vncDesktop::~vncDesktop()
 	}
 	vnclog.Print(LL_INTINFO, VNCLOG("~vncDesktop m_lGridsList.clear\n"));
 	m_lGridsList.clear();
-	if (hUser32) FreeLibrary(hUser32);
 	g_Desktop_running = false;
-	for (int i = 0; i < 6; i++)
-		CloseHandle(trigger_events[i]);
+	for (HANDLE event : trigger_events)
+		CloseHandle(event);
 	CloseHandle(restart_event);
-	CloseHandle(eventPlaceholder1);
-	CloseHandle(eventPlaceholder2);
 	//problems, sync could be restarted in the little time the desktop thread was still running
 	//then this doesn't exist on desktop close and sink window crash
 	// Fix E. SAG
@@ -623,25 +489,22 @@ vncDesktop::~vncDesktop()
 }
 
 
-// Tell the desktop hooks to grab & update a particular rectangle
+// Request a full update.
 void
 vncDesktop::UpdateFullScreen()
 {
 	//Full screen Update
-	SetEvent(trigger_events[4]);
+	SetEvent(trigger_events[FullUpdateEvent]);
 }
 
-// Kick the desktop hooks to perform an update
+// Wake the desktop thread.
 void
 vncDesktop::TriggerUpdate()
 {
 	// Note that we should really lock the update lock here,
 	// but there are periodic timer updates anyway, so
 	// we don't actually need to. Something to think about.
-	if (m_screenCapture == NULL)
-		SetEvent(trigger_events[0]);
-	//else
-	//	m_screenCapture->Unlock();
+	SetEvent(trigger_events[UpdateEvent]);
 }
 
 DWORD
@@ -682,9 +545,6 @@ vncDesktop::PreConnectStartup()
 		vnclog.Print(LL_INTINFO, VNCLOG("InitDesktop Failed\n"));
 		return ERROR_DESKTOP_INIT_FAILED;
 	}
-	m_server->Driver(false);
-	m_server->Hook(false);
-	m_buffer.VideDriverUsed(false);
 	if ((status = PreConnectInitBitmap()) != 0) return status;
 	SetPixFormat();
 	SetPixShifts();
@@ -692,7 +552,7 @@ vncDesktop::PreConnectStartup()
 	if (!m_buffer.SetDesktop(this))return ERROR_DESKTOP_OUT_OF_MEMORY;	
 	return 0;
 }
-// Routine to startup and install all the hooks and stuff
+// Initialize desktop capture.
 DWORD
 vncDesktop::Startup()
 {
@@ -706,36 +566,6 @@ vncDesktop::Startup()
 	}
 	UpdateCaptureROP();
 
-	// Modif rdv@2002 - v1.1.x - VideoDriver
-	vnclog.Print(LL_INTINFO, VNCLOG("InitVideoDriver Called\n"));
-	if (FALSE != m_server->DriverWantedSet) {
-		m_server->Driver(m_server->DriverWanted);
-		m_server->Hook(m_server->HookWanted);
-		m_server->DriverWantedSet = FALSE;
-	}
-	no_default_desktop = false;
-	if (settings->getDriver()) {
-		vnclog.Print(LL_INTINFO, VNCLOG("Driver option enabled \n"));
-		//Enable only the Video Driver for the Default desktop
-		HDESK desktop = GetThreadDesktop(GetCurrentThreadId());
-		DWORD dummy;
-		char new_name[256];
-		if (GetUserObjectInformation(desktop, UOI_NAME, &new_name, 256, &dummy)) {
-			if (strcmp(new_name, "Default") == 0 && desktopSelector::InputDesktopSelected() != 2) {
-				InitVideoDriver();
-				no_default_desktop = false;
-			}
-			else {
-				vnclog.Print(LL_INTINFO, VNCLOG("no default desktop \n"));
-				no_default_desktop = true;
-			}
-		}
-	}
-	else 
-		vnclog.Print(LL_INTINFO, VNCLOG("Driver option disabled \n"));
-
-
-	VideoBuffer();
 	if ((status = InitBitmap()) != 0) {
 		vnclog.Print(LL_INTINFO, VNCLOG("InitBitmap Failed\n"));
 		return status;
@@ -746,24 +576,10 @@ vncDesktop::Startup()
 		return FALSE;
 	}
 
-	if (VideoBuffer()) {
-		vnclog.Print(LL_INTINFO, VNCLOG("Removing real Dib buffer and replace by driver communication buffer\n"));
-		if (m_membitmap != NULL) {
-			DeleteObject(m_membitmap);
-			m_membitmap = NULL;
-		}
-		m_DIBbits = m_screenCapture->getFramebuffer();
-		pchanges_buf = m_screenCapture->getChangeBuffer();
-		m_buffer.VideDriverUsed(true);
-		InvalidateRect(NULL, NULL, TRUE);
-	}
-	else if ((status = EnableOptimisedBlits()) != 0) {
+	if ((status = EnableOptimisedBlits()) != 0) {
 		vnclog.Print(LL_INTINFO, VNCLOG("EnableOptimisedBlits Failed\n"));
-		m_buffer.VideDriverUsed(false);
 		return status;
 	}
-	else 
-		m_buffer.VideDriverUsed(false);
 
 	if ((status = SetPixFormat()) != 0) {
 		vnclog.Print(LL_INTINFO, VNCLOG("SetPixFormat Failed\n"));
@@ -813,7 +629,7 @@ vncDesktop::Startup()
 	return 0;
 }
 
-// Routine to shutdown all the hooks and stuff
+// Release desktop capture.
 BOOL
 vncDesktop::Shutdown()
 {
@@ -865,9 +681,6 @@ vncDesktop::Shutdown()
 		DeleteObject(m_hdefcursor);
 		m_hdefcursor = NULL;
 	}
-	// Modif rdv@2002 - v1.1.x - VideoDriver
-	ShutdownVideoDriver();
-
 	if (m_home_desktop)
 		desktopSelector::SelectHDESK(m_home_desktop);
 	if (m_input_desktop)
@@ -892,8 +705,6 @@ vncDesktop::Shutdown()
 	}
 	m_lGridsList.clear();
 	m_foreground_window_rect.clear();
-	trigger_events[6] = eventPlaceholder1;
-	trigger_events[7] = eventPlaceholder2;
 	return TRUE;
 }
 
@@ -981,50 +792,7 @@ vncDesktop::InitBitmap()
 {
 	// Get the device context for the whole screen and find it's size
 	show_all_monitors = false;
-	DriverType = NONE;
-	if (VideoBuffer()) {
-		LPSTR driverName = "mv video hook driver2";
-		BOOL DriverFound;
-		DEVMODE devmode;
-		FillMemory(&devmode, sizeof(DEVMODE), 0);
-		devmode.dmSize = sizeof(DEVMODE);
-		devmode.dmDriverExtra = 0;
-		EnumDisplaySettings(NULL, ENUM_CURRENT_SETTINGS, &devmode);
-		devmode.dmFields = DM_BITSPERPEL | DM_PELSWIDTH | DM_PELSHEIGHT;
-		LPSTR deviceName = NULL;
-		DISPLAY_DEVICE dd;
-		ZeroMemory(&dd, sizeof(dd));
-		dd.cb = sizeof(dd);
-		devmode.dmDeviceName[0] = '\0';
-		INT devNum = 0;
-		BOOL result;
-		DriverFound = false;
-		while (result = EnumDisplayDevicesA(NULL, devNum, &dd, 0)) {
-			if (strcmp((const char *)&dd.DeviceString[0], driverName) == 0) {
-				DriverFound = true;
-				break;
-			}
-			devNum++;
-		}
-		if (DriverFound) {
-			deviceName = (LPSTR)&dd.DeviceName[0];
-			//JnZn558 
-			if (m_hrootdc_Desktop != NULL) {
-				if (!ReleaseDC(NULL, m_hrootdc_Desktop))
-					vnclog.Print(LL_INTERR, VNCLOG("failed to DeleteDC hrootdc\n"));
-				DeleteDC(m_hrootdc_Desktop);
-				m_hrootdc_Desktop = NULL;
-			}
-			m_hrootdc_Desktop = CreateDC("DISPLAY", deviceName, NULL, NULL);
-			//m_hrootdc = GetDC(NULL);
-			EnumDisplaySettings(deviceName, ENUM_CURRENT_SETTINGS, &devmode);
-			if (m_hrootdc_Desktop) 
-				DriverType = MIRROR;
-		}
-	}//VIDEOBUFFER
-
 	if (m_hrootdc_Desktop == NULL) {
-		vnclog.Print(LL_INTERR, VNCLOG("No driver used \n"));
 		//Multi-Monitor changes
 		m_hrootdc_Desktop = GetDC(NULL);
 		if (m_hrootdc_Desktop == NULL) {
@@ -1045,14 +813,7 @@ vncDesktop::InitBitmap()
 
 	RECT rect;
 
-	if (VideoBuffer()) {
-		SetBitmapRectOffsetAndClipRect(mymonitor[MULTI_MON_ALL].offsetx, mymonitor[MULTI_MON_ALL].offsety, mymonitor[MULTI_MON_ALL].Width, mymonitor[MULTI_MON_ALL].Height);
-		rect.left = mymonitor[MULTI_MON_ALL].offsetx;
-		rect.right = rect.left + mymonitor[MULTI_MON_ALL].Width;
-		rect.top = mymonitor[MULTI_MON_ALL].offsety;
-		rect.bottom = rect.top + mymonitor[MULTI_MON_ALL].Height;
-	}
-	else if (show_all_monitors) {
+	if (show_all_monitors) {
 		SetBitmapRectOffsetAndClipRect(0, 0, mymonitor[MULTI_MON_ALL].Width, mymonitor[MULTI_MON_ALL].Height);
 		rect.left =0;
 		rect.right = rect.left + mymonitor[MULTI_MON_ALL].Width;
@@ -1271,7 +1032,6 @@ vncDesktop::SetPixShifts()
 				blueMask = *(DWORD *)&m_bminfo.bmi.bmiColors[2];
 			}
 		}
-		//if (m_screenCapture) redMask = 0x7c00; greenMask = 0x03e0; blueMask = 0x001f;
 		break;
 
 
@@ -1315,8 +1075,6 @@ vncDesktop::SetPalette()
 {
 	// Lock the current display palette into the memory DC we're holding
 	// *** CHECK THIS FOR LEAKS!
-	if (VideoBuffer())
-		return TRUE;
 	if (!m_bminfo.truecolour)
 	{
 		if (!m_DIBbits)
@@ -1725,92 +1483,30 @@ vncDesktop::WriteMessageOnScreenPreConnect(BYTE *scrBuff, UINT scrBuffSize)
 void
 vncDesktop::UpdateCaptureROP()
 {
-	bool useCaptureBlt = (VNC_OSVersion::getInstance()->CaptureAlphaBlending()
-		|| settings->getAutocapt() == 2)
-		&& !m_Black_window_active;
+	const bool useCaptureBlt = VNC_OSVersion::getInstance()->CaptureAlphaBlending() && !m_Black_window_active;
 	m_captureROP = useCaptureBlt ? (CAPTUREBLT | SRCCOPY) : SRCCOPY;
 }
 
-// Function to capture an area of the screen immediately prior to sending
-// an update.
-void
-vncDesktop::CaptureScreen(const rfb::Rect &rect, BYTE *scrBuff, UINT scrBuffSize, BOOL capture)
+bool vncDesktop::BlitScreen(const rfb::Rect& rect, int offsetX, int offsetY)
+{
+	HGDIOBJ oldBitmap = SelectObject(m_hmemdc, m_membitmap);
+	if (!oldBitmap)
+		return false;
+
+	const BOOL captured = BitBlt(m_hmemdc, rect.tl.x, rect.tl.y, rect.width(), rect.height(),
+		m_hrootdc_Desktop, rect.tl.x + offsetX, rect.tl.y + offsetY, m_captureROP);
+	SelectObject(m_hmemdc, oldBitmap);
+	return captured != FALSE;
+}
+
+void vncDesktop::CaptureScreen(const rfb::Rect& rect, BYTE* scrBuff, UINT scrBuffSize, BOOL capture)
 {
 	assert(rect.enclosed_by(m_bmrect));
 
-	//Highcpu(100000000);
-	//Beep(100, 100);
-	if (capture)
-	{
-		// Select the memory bitmap into the memory DC
-		HBITMAP oldbitmap;
-		if ((oldbitmap = (HBITMAP)SelectObject(m_hmemdc, m_membitmap)) == NULL)
-			return;
-
-#if defined(_DEBUG)
-		DWORD t = GetTimeFunction();
-#endif
-		// Capture screen into bitmap
-		BOOL blitok = false;
-		if (show_all_monitors)
-		{
-			blitok = BitBlt(m_hmemdc,
-				rect.tl.x,
-				rect.tl.y,
-				(rect.br.x - rect.tl.x),
-				(rect.br.y - rect.tl.y),
-				m_hrootdc_Desktop,
-				rect.tl.x + m_ScreenOffsetx,
-				rect.tl.y + m_ScreenOffsety,
-				m_captureROP
-			);
-		}
-		else
-		{
-
-			int xoffset = mymonitor[m_current_monitor].offsetx;
-			int yoffset = mymonitor[m_current_monitor].offsety;
-
-			blitok = BitBlt(m_hmemdc,
-				rect.tl.x,
-				rect.tl.y,
-				(rect.br.x - rect.tl.x),
-				(rect.br.y - rect.tl.y),
-				m_hrootdc_Desktop, rect.tl.x + xoffset, rect.tl.y + yoffset, m_captureROP);
-		}
-		/*#if defined(_DEBUG)
-			DWORD e = GetTimeFunction() - t;
-			vnclog.Print(LL_INTWARN, VNCLOG("Blit (%u,%u - %u,%u) (%ux%u took %ums\n"),
-				rect.tl.x, rect.tl.y, rect.br.x, rect.br.y,
-				rect.width(), rect.height(), e);
-		#endif*/
-#if 0
-		//*******************************
-		static int cycle(0);
-		static COLORREF c[] = { RGB(0xFF,0,0), RGB(0,0xFF,0),RGB(0,0,0xFF), RGB(0xFF, 0,0xFF), RGB(0,0xFF,0xFF) };
-		HPEN pen = CreatePen(PS_SOLID | PS_INSIDEFRAME, 2, c[cycle]);
-		HPEN oldpen = (HPEN)SelectObject(m_hmemdc, pen);
-		SelectObject(m_hmemdc, GetStockObject(HOLLOW_BRUSH));
-		Rectangle(m_hmemdc, rect.tl.x, rect.tl.y, rect.br.x, rect.br.y);
-		SelectObject(m_hmemdc, oldpen);
-		DeleteObject(pen);
-		cycle = (cycle + 1) % (sizeof c / sizeof c[0]);
-		//*******************************
-#endif
-	// Select the old bitmap back into the memory DC
-		SelectObject(m_hmemdc, oldbitmap);
-
-		if (blitok)
-		{
-			// Copy the new data to the screen buffer (CopyToBuffer optimises this if possible)
-			CopyToBuffer(rect, scrBuff, scrBuffSize);
-		}
-	}
-	else
-	{
+	const int offsetX = show_all_monitors ? m_ScreenOffsetx : mymonitor[m_current_monitor].offsetx;
+	const int offsetY = show_all_monitors ? m_ScreenOffsety : mymonitor[m_current_monitor].offsety;
+	if (!capture || BlitScreen(rect, offsetX, offsetY))
 		CopyToBuffer(rect, scrBuff, scrBuffSize);
-	}
-
 }
 
 // Add the mouse pointer to the buffer
@@ -2211,13 +1907,6 @@ vncDesktop::CalcCopyRects(rfb::UpdateTracker &tracker)
 
 
 // Modif rdv@2002 Dis/enable input
-void
-vncDesktop::SetDisableInput()
-{
-	CARD32 state;
-	state = !block_input(false);
-	m_server->NotifyClients_StateChange(rfbServerRemoteInputsState, state);
-}
 
 void vncDesktop::SetMonitor(int nbr)
 {
@@ -2228,267 +1917,18 @@ void vncDesktop::SetMonitor(int nbr)
 // SW
 void vncDesktop::SetSW(int x, int y)
 {
-	POINT point;
-	point.x = x;
-	point.y = y;
-	MONITORINFO monitorinfo;
-	monitorinfo.cbSize = sizeof(MONITORINFO);
-
-	helper::DynamicFn<LPGETMONITORINFO> GetMonitorInfo("USER32", "GetMonitorInfoA");
-	helper::DynamicFn<LPMONITOTFROMPOINT> MonitorFromPoint("USER32", "MonitorFromPointA");
-
 	if (x <= 5 && y <= 5 && x > -5 && y > -5)
 	{
-		if (m_screenCapture) {
-			m_current_monitor++;
-			if (m_current_monitor == nr_monitors) {
-				m_current_monitor = MULTI_MON_ALL;
-				m_buffer.SetAllMonitors(true);
-			}
-			else if (m_current_monitor == MULTI_MON_ALL + 1) {
-				m_current_monitor = MULTI_MON_PRIMARY;
-				m_buffer.SetAllMonitors(false);
-			}
+		if (m_current_monitor == MULTI_MON_ALL) {
+			m_current_monitor = MULTI_MON_PRIMARY;
+			m_buffer.SetAllMonitors(false);
 		}
 		else {
-			if (m_current_monitor == MULTI_MON_ALL) {
-				m_current_monitor = MULTI_MON_PRIMARY;
-				m_buffer.SetAllMonitors(false);
-			}
-			else {
-				m_current_monitor = MULTI_MON_ALL;
-				m_buffer.SetAllMonitors(true);
-			}
+			m_current_monitor = MULTI_MON_ALL;
+			m_buffer.SetAllMonitors(true);
 		}
 	}
-	return;
 }
-
-/***************************************************************************
-* UltraVNC use 2 different software hooking methods
-* hookdll: Hook the messages between the windows (nt,9.x)
-* ddihook: Hook the messages to the video buffer (9.x)
-* Driver hooking
-* Driver hooking is done at kernel level.
-* and exist of 2 parts
-* update mechanism: rectangles are send from kernel to vnc (shared mem)
-* shared video buffer: direct access the memeory without bitblit
-*  m_hookdriver: use driver update mechanism (ddihook in case of 9.x)
-*  m_hookdll: use software update mechanism
-***************************************************************************/
-
-// Modif rdv@2002 - v1.1.x - VideoDriver
-
-BOOL vncDesktop::VideoBuffer()
-{
-	if (m_screenCapture == NULL) 
-		return FALSE;
-	if (m_screenCapture->getChangeBuffer())
-		return true;
-
-	m_hookswitch = TRUE;
-	Hookdll_Changed = TRUE;
-	return FALSE;
-}
-
-DWORD WINAPI Warningbox_non_locked(LPVOID lpParam)
-{
-	MessageBoxSecure(NULL, sz_ID_CURRENT_DRIVER_OLD, "", 0);
-	return 0;
-}
-
-// Modif rdv@2002 - v1.1.x - VideoDriver
-BOOL vncDesktop::InitVideoDriver()
-{
-	omni_mutex_lock l(m_screenCapture_lock, 79);
-	// If m_screenCapture exist, the driver was activated.
-	// This does not mean he is still active
-	// Screen switching disable the driver at kernel level
-	// The pointers to the shared memory still exist, but no more memeory
-	// associated...This is the biggest risk when using the driver
-	//
-
-	// First check driver version
-	if (m_screenCapture != NULL)
-	{
-
-		vnclog.Print(LL_INTERR, VNCLOG("Closing pending driver version\n"));
-		if (m_screenCapture != NULL) delete m_screenCapture;
-
-	}
-	if (IsWindows8OrGreater() && !VNC_OSVersion::getInstance()->OS_WINPE)
-	{
-		vnclog.Print(LL_INTERR, VNCLOG("Try DDEngine\n"));
-		m_screenCapture = new DeskDupEngine;
-	}
-	else
-	{
-		vnclog.Print(LL_INTERR, VNCLOG("Try Mirror Driver\n"));
-		m_screenCapture = new VideoDriver;
-	}
-
-	//try to use the Mirror Driver if he is still active
-	Checkmonitors();	
-	if (nr_monitors == 1)
-	{
-		if (m_screenCapture != NULL) 
-			m_screenCapture->videoDriver_start(mymonitor[MULTI_MON_PRIMARY].offsetx, mymonitor[MULTI_MON_PRIMARY].offsety, mymonitor[MULTI_MON_PRIMARY].Width, mymonitor[MULTI_MON_PRIMARY].Height, m_server->singleExtendRequested(), settings->getMaxFPS());
-	}
-	if (nr_monitors > 1)
-	{
-		if (m_screenCapture != NULL)
-			m_screenCapture->videoDriver_start(mymonitor[MULTI_MON_ALL].offsetx, mymonitor[MULTI_MON_ALL].offsety, mymonitor[MULTI_MON_ALL].Width, mymonitor[MULTI_MON_ALL].Height, m_server->singleExtendRequested(), settings->getMaxFPS());
-	}
-	vnclog.Print(LL_INTERR, VNCLOG("Start Mirror Driver\n"));
-
-	// check if driver has mapped the shared memory
-	if (m_screenCapture != NULL)
-		if (!m_screenCapture->getChangeBuffer())
-		{
-			vnclog.Print(LL_INTERR, VNCLOG("Start Mirror Driver/DDengine Failed\n"));
-			vnclog.Print(LL_INTERR, VNCLOG("Using non driver mode\n"));
-			if (m_screenCapture != NULL) delete m_screenCapture;
-			m_screenCapture = NULL;
-			// If driver selected and fialed to start default to hookdll
-			// 
-			m_hookdriver = false;
-			m_hookdll = true;
-			// sf@2002 - Necessary for the following InitHookSettings() call
-			// Remember old states
-			m_server->DriverWantedSet = true;
-			m_server->DriverWanted = settings->getDriver();
-			m_server->HookWanted = settings->getHook();
-			m_server->Driver(false);
-			m_server->Hook(true);
-			settings->setPollFullScreen(true);
-			settings->setTurboMode(true);
-			return false;
-		}
-
-	m_hookdriver = true;
-	m_hookdll = false;
-
-	if (m_screenCapture != NULL)
-		if (m_screenCapture->getChangeBuffer())
-		{
-			vnclog.Print(LL_INTERR, VNCLOG("Driver Used\n"));
-			vnclog.Print(LL_INTERR, VNCLOG("Shared memory mapped\n"));
-			InvalidateRect(NULL, NULL, TRUE);
-			if (m_screenCapture->getHScreenEvent() != NULL)
-				trigger_events[6] = m_screenCapture->getHScreenEvent();
-			if (m_screenCapture->getHPointerEvent() != NULL)
-				trigger_events[7] = m_screenCapture->getHPointerEvent();	
-			return true;
-		}
-	return true;
-}
-
-
-// Modif rdv@2002 - v1.1.x - VideoDriver
-void vncDesktop::ShutdownVideoDriver()
-{
-	if (m_screenCapture == NULL)
-		return;
-	if (m_screenCapture != NULL)
-	{
-		delete m_screenCapture;
-		m_screenCapture = NULL;
-	}
-}
-
-
-//
-// This proc sets the Desktop update handling params depending
-// on tranitted settings and internal constraints.
-// It is called from several places (InitHookSettings(), SetHookings()
-// and from Desktop thread loop).
-// 
-void vncDesktop::SethookMechanism(BOOL hookall, BOOL hookdriver)
-{
-	m_hookswitch = false;
-	// Force at least one updates handling method !
-	if (!hookall && !hookdriver && !settings->getPollFullScreen())
-	{
-		hookall = TRUE;
-		settings->setPollFullScreen(TRUE);
-	}
-
-	// sf@2002 - We forbid hoodll and hookdriver at the same time (pointless and high CPU load)
-	if (!hookall && !hookdriver) { m_hookdll = false; m_hookdriver = false; }
-	if (hookall && hookdriver) { m_hookdll = false; m_hookdriver = true; }
-	if (hookall && !hookdriver) { m_hookdll = true; m_hookdriver = false; }
-	if (!hookall && hookdriver) { m_hookdll = false; m_hookdriver = true; }
-
-	BOOL old_On_Off_hookdll = On_Off_hookdll;
-	if (m_hookdll) On_Off_hookdll = true;
-	else On_Off_hookdll = false;
-	if (old_On_Off_hookdll != On_Off_hookdll) Hookdll_Changed = true;
-	else Hookdll_Changed = false;
-	if (VNC_OSVersion::getInstance()->OS_VISTA || VNC_OSVersion::getInstance()->OS_WIN7 || VNC_OSVersion::getInstance()->OS_WIN8 || VNC_OSVersion::getInstance()->OS_WIN10) Hookdll_Changed = true;
-
-	vnclog.Print(LL_INTERR, VNCLOG("Sethook_restart_wanted hook=%d driver=%d \r\n"), m_hookdll, m_hookdriver);
-	if (Hookdll_Changed)
-		vnclog.Print(LL_INTERR, VNCLOG("Hookdll status changed \r\n"));
-	if ((m_hookdriver && !VideoBuffer()) || (!m_hookdriver && VideoBuffer()))
-	{
-		m_hookswitch = true;
-		vnclog.Print(LL_INTERR, VNCLOG("Driver Status changed\r\n"));
-	}
-
-}
-void vncDesktop::StartStopddihook(BOOL enabled)
-{
-	if (enabled)
-	{
-		STARTUPINFO ssi;
-		PROCESS_INFORMATION ppi;
-		m_hddihook = NULL;
-		char szCurrentDir[MAX_PATH];
-		strcpy_s(szCurrentDir, winvncFolder);
-		strcat_s(szCurrentDir, "\\16bithlp.exe");		
-		// Add ddi hook
-		ZeroMemory(&ssi, sizeof(ssi));
-		ssi.cb = sizeof(ssi);
-		// Start the child process. 
-		if (!CreateProcess(NULL, szCurrentDir, NULL, NULL, FALSE, 0, NULL, NULL, &ssi, &ppi))
-		{
-			vnclog.Print(LL_INTERR, VNCLOG("set ddihooks Failed\n"));
-			ddihook = false;
-		}
-		else
-		{
-			vnclog.Print(LL_INTERR, VNCLOG("set ddihooks OK\n"));
-			ddihook = true;
-			WaitForInputIdle(ppi.hProcess, 10000);
-			m_hddihook = ppi.hProcess;
-		}
-	}
-	else
-	{
-		if (m_hddihook != NULL)
-		{
-			TerminateProcess(m_hddihook, 0);
-			m_hddihook = NULL;
-			ddihook = false;
-		}
-	}
-
-}
-
-void vncDesktop::StartStophookdll(BOOL enabled)
-{
-	PostMessage(m_hwnd, WM_HOOKCHANGE, enabled, 0);
-}
-
-
-//
-//
-//
-void vncDesktop::InitHookSettings()
-{
-	SethookMechanism(settings->getHook(), settings->getDriver());
-}
-
 void vncDesktop::PreventScreensaver(bool state)
 {
 	if (state && settings->getnoscreensaver()) {
@@ -2500,7 +1940,6 @@ void vncDesktop::PreventScreensaver(bool state)
 
 void vncDesktop::SetBlockInputState(bool newstate)
 {
-	CARD32 state;
 	if (settings->getEnableBlankMonitor())
 	{
 		if (!settings->getBlankInputsOnly())
@@ -2518,68 +1957,45 @@ void vncDesktop::SetBlockInputState(bool newstate)
 				blankmonitorstate = newstate;
 			}
 		}
-		m_bIsInputDisabledByClient = newstate;
-		state = !newstate; ;// !block_input(false);
-
 	}
-	else state = !newstate;
 
-	m_bIsInputDisabledByClient = !state;
-
-	m_server->NotifyClients_StateChange(rfbServerRemoteInputsState, state);
+	m_bIsInputDisabledByClient = newstate;
+	RefreshLocalInputBlock();
 }
 
-bool vncDesktop::block_input(bool first)
+bool vncDesktop::InputBlockRequested() const
 {
-	if (first)
-	{
-		old_Blockinput1 = m_bIsInputDisabledByClient ? 1 : 0;
-		old_Blockinput2 = settings->getDisableLocalInputs() ? 1 : 0;
-		return false;
-	}
-	else
-	{
-		bool Blockinput_val;
-		BOOL returnvalue;
-		if (m_bIsInputDisabledByClient || settings->getDisableLocalInputs())
-		{
-			Blockinput_val = true;
-		}
-		else
-		{
-			Blockinput_val = false;
-		}
+	return m_bIsInputDisabledByClient || settings->getDisableLocalInputs();
+}
 
-		/*#ifdef _DEBUG
-						char			szText[256];
-						sprintf_s(szText," blockinput %i %i %i %i\n",m_bIsInputDisabledByClient,m_server->LocalInputsDisabled(),old_Blockinput1,old_Blockinput2);
-						SetLastError(0);
-						OutputDebugString(szText);
-		#endif*/
+void vncDesktop::RefreshLocalInputBlock()
+{
+	PostInputFilterUpdate();
+	m_server->NotifyClients_StateChange(rfbServerRemoteInputsState, !InputBlockRequested());
+}
 
-		if (old_Blockinput1 != (m_bIsInputDisabledByClient ? 1 : 0) || old_Blockinput2 != (settings->getDisableLocalInputs() ? 1 : 0))
-		{
-			CARD32 state;
-			state = !Blockinput_val;
-			m_server->NotifyClients_StateChange(rfbServerRemoteInputsState, state);
-		}
-		if (pbi)
-		{
-			returnvalue = (*pbi)(Blockinput_val);
-			DWORD aa = GetLastError();
-			if (old_Blockinput != (int)Blockinput_val && aa == 5)
-			{
-				if (m_hookinited)
-					PostMessage(m_hwnd, WM_HOOKCHANGE, 2, 0);
-				else Blockinput_val = false;
+void vncDesktop::UpdateNativeInputBlock(bool requestedByClient)
+{
+	// Windows lets only the blocking thread send input and release the block.
+	// Keep native blocking with the viewer's input thread.
+	const DWORD threadId = GetCurrentThreadId();
+	bool changed = false;
+	{
+		std::lock_guard<std::mutex> lock(m_nativeInputBlockLock);
+		if (requestedByClient && GetBlockInputState()) {
+			if ((m_nativeInputBlockOwner == 0 || m_nativeInputBlockOwner == threadId) && BlockInput(TRUE)) {
+				m_nativeInputBlockOwner = threadId;
+				changed = !m_nativeInputBlockActive.exchange(true);
 			}
-
 		}
-		old_Blockinput1 = m_bIsInputDisabledByClient ? 1 : 0;
-		old_Blockinput2 = settings->getDisableLocalInputs() ? 1 : 0;
-		old_Blockinput = Blockinput_val;
-		return Blockinput_val;
+		else if (m_nativeInputBlockOwner == threadId) {
+			BlockInput(FALSE);
+			m_nativeInputBlockOwner = 0;
+			changed = m_nativeInputBlockActive.exchange(false);
+		}
 	}
+	if (changed)
+		PostInputFilterUpdate();
 }
 
 void vncDesktop::requestMouseShapeUpdate()

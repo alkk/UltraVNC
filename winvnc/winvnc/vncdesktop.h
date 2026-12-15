@@ -34,8 +34,6 @@ class vncServer;
 #include "vncbuffer.h"
 #include "translate.h"
 #include <omnithread.h>
-#include "videodriver.h"
-#include "DeskdupEngine.h"
 #include <list>
 #include <set>
 #include "TextChat.h"
@@ -43,9 +41,8 @@ class vncServer;
 #include "avilog/avilog/AVIGenerator.h"
 #endif
 #include "common/Clipboard.h"
-#include "IPC.h"
-#include <map>
-#include <string>
+#include <atomic>
+#include <mutex>
 
 #define MULTI_MON_PRIMARY		0
 #define MULTI_MON_ALL			99
@@ -56,14 +53,7 @@ typedef std::set<HWND> WindowsList;       // List of windows handles
 
 
 // Constants
-extern const UINT RFB_SCREEN_UPDATE;
-extern const UINT RFB_COPYRECT_UPDATE;
-extern const UINT RFB_MOUSE_UPDATE;
 extern const char szDesktopSink[];
-
-#define NONE 0
-#define MIRROR 1
-#define PSEUDO 2
 
 // initialization errors
 #define ERROR_DESKTOP_NO_PALETTE 					    1
@@ -79,17 +69,6 @@ extern const char szDesktopSink[];
 #define ERROR_DESKTOP_OUT_OF_MEMORY                     11
 #define ERROR_DESKTOP_NO_DIBSECTION_OR_COMPATBITMAP     12
 #define ERROR_DESKTOP_NO_DESKTOPTHREAD                  13
-
-typedef BOOL (*SetHooksFn)(DWORD thread_id,UINT UpdateMsg,UINT CopyMsg,UINT MouseMsg,BOOL ddihook);
-typedef BOOL (*UnSetHooksFn)(DWORD thread_id);
-typedef BOOL (*SetKeyboardFilterHookFn)(BOOL activate);	
-typedef BOOL (*SetMouseFilterHookFn)(BOOL activate);
-typedef BOOL (*SetHookFn)(HWND hwnd);
-typedef BOOL (*UnSetHookFn)(HWND hwnd);
-
-typedef BOOL (WINAPI*  pBlockInput) (BOOL);
-typedef BOOL (WINAPI* LPGETMONITORINFO)(HMONITOR, LPMONITORINFO);
-typedef HMONITOR (WINAPI* LPMONITOTFROMPOINT) (POINT,DWORD);
 
 class LayeredWindows;
 
@@ -112,31 +91,6 @@ typedef struct _sessionmessage
 	char username[32];
 }sessionmsg;
 
-
-class PixelCaptureEngine
-{
-public:
-	PixelCaptureEngine();
-	~PixelCaptureEngine();
-	void PixelCaptureEngineInit(HDC rootdc, HDC memdc, HBITMAP membitmap, bool bCaptureAlpha, void *dibbits, int bpp, int bpr,int offsetx,int offsety);
-	bool CaptureRect(const rfb::Rect& rect);
-	COLORREF CapturePixel(int x, int y);
-	void ReleaseCapture();
-	bool		m_bIsVista;
-
-private:
-	HDC			m_hrootdc_PixelEngine;
-	HDC			m_hmemdc;
-	HBITMAP		m_membitmap;
-	HBITMAP		m_oldbitmap;
-	void		*m_DIBbits;
-	rfb::Rect	m_rect;
-	bool		m_bCaptureAlpha;
-	int			m_bytesPerPixel;
-	int			m_bytesPerRow;
-	int m_ScreenOffsetx;
-	int m_ScreenOffsety;
-};
 
 class vncDesktop
 {
@@ -162,7 +116,6 @@ public:
 	~vncDesktop();
 
 	monitor mymonitor[100];
-	std::map<std::string, monitor> devicenaamToPosMap;
 
 	DWORD Init(vncServer *pSrv);
 
@@ -211,44 +164,35 @@ public:
 	rfb::Rect		GetSize();
 	void		SetBitmapRectOffsetAndClipRect(int offesetx, int offsety, int width = 0 , int height = 0);
 
-	// Modif rdv@2002 - v1.1.x - VideoDriver
-	//BOOL IsVideoDriverEnabled();
-	BOOL VideoBuffer();
 	int m_ScreenOffsetx;
 	int m_ScreenOffsety;
 	//
-	int DriverType;
 	DWORD color[10];
 	// added jeff
 	LayeredWindows *layeredWindows;
-	// Modif rdv@2002 Dis/enable input
-	void SetDisableInput();
 	void SetSW(int x,int y);
 	void SetMonitor(int nbr);
-	//hook selection
-	BOOL m_hookdriver;
-	void SethookMechanism(BOOL hookall,BOOL hookdriver);
 	bool m_UltraEncoder_used;
 	bool m_Ultra2Encoder_used;
 	rfb::Rect		m_Cliprect;//the region to check
-
-	PCHANGES_BUF pchanges_buf;
-	CHANGES_BUF changes_buf;
 
 	void Checkmonitors();
     // 28 Mar 2008 jdp
     void SetBlockInputState(bool newstate);
 	void PreventScreensaver(bool state);
-    bool GetBlockInputState() { return m_bIsInputDisabledByClient; }
-    bool block_input(bool state);
+	bool GetBlockInputState() const { return m_bIsInputDisabledByClient; }
+	void RefreshLocalInputBlock();
+	void UpdateNativeInputBlock(bool requestedByClient);
 	BOOL InitWindow();
-	HANDLE trigger_events[8];
-	HANDLE eventPlaceholder1;
-	HANDLE eventPlaceholder2;
+	enum CaptureEvent {
+		UpdateEvent,
+		FullUpdateEvent,
+		QuitEvent,
+		CaptureEventCount
+	};
+	HANDLE trigger_events[CaptureEventCount];
 	HANDLE restart_event;
 	DWORD pumpID;
-	rfb::Region2D rgnpump;
-	bool lock_region_add;
 
 	// The current mouse position
 	rfb::Rect		m_cursorpos;
@@ -258,7 +202,6 @@ public:
 	sessionmsg *sesmsg ;
 	int aantal_session;
 	vncServer 		*m_server;
-	ScreenCapture *m_screenCapture;
 	// Screen info
 	rfbServerInitMsg	m_scrinfo;
 	void requestMouseShapeUpdate();
@@ -311,7 +254,7 @@ protected:
 
 	// Generally useful stuff	
 	omni_thread 	*m_thread;
-	HWND			m_hwnd;
+	std::atomic<HWND> m_hwnd{nullptr};
 	//UINT			m_timerid;
 	HWND			m_hnextviewer;
 	// adzm - 2010-07 - Fix clipboard hangs
@@ -367,16 +310,6 @@ protected:
 	int m_SWOffsetx;
 	int m_SWOffsety;
 
-	//DDIHOOK
-
-	// Modif rdv@2002 - v1.1.x - VideoDriver	
-	BOOL InitVideoDriver();
- 	void ShutdownVideoDriver();
-	omni_mutex		m_screenCapture_lock;
-
-	// Modif input dis/enabke
-	DWORD m_thread_hooks;
-	BOOL ddihook;
 	bool m_screen_in_powersave;
 	bool m_Black_window_active;
 	DWORD m_captureROP;			// Cached BitBlt ROP: SRCCOPY or (CAPTUREBLT|SRCCOPY)
@@ -386,41 +319,24 @@ protected:
 	//BOOL m_grayed;
 	//WORD bk_gamma[3][256];
 	
-	//hook selection
-	BOOL m_hookdll;
-	BOOL On_Off_hookdll;
-	BOOL m_hookswitch;
-	BOOL Hookdll_Changed;
-	BOOL m_hookinited;
-	BOOL m_bitmappointer;
-	HANDLE m_hddihook;
-	void StartStopddihook(BOOL enabled);
-	void StartStophookdll(BOOL enabled);
-	void InitHookSettings();
-	HMODULE hModuleVNCHook;
-	HMODULE hSCModule;
-	SetHooksFn SetHooks;
-	UnSetHooksFn  UnSetHooks;
-	SetHookFn SetHook;
-	UnSetHookFn  UnSetHook;
-	SetKeyboardFilterHookFn SetKeyboardFilterHook;
-	SetMouseFilterHookFn SetMouseFilterHook;
-	//hooks in schook Hook(s)
-	SetKeyboardFilterHookFn SetKeyboardFilterHooks;
-	SetMouseFilterHookFn SetMouseFilterHooks;
+	bool InputBlockRequested() const;
+	void PostInputFilterUpdate();
+	void ApplyInputFilterState();
+	void SetInputFilters(bool enabled);
+	HHOOK m_keyboardFilter = nullptr;
+	HHOOK m_mouseFilter = nullptr;
+	std::mutex m_nativeInputBlockLock;
+	DWORD m_nativeInputBlockOwner = 0;
+	std::atomic<bool> m_nativeInputBlockActive{false};
 
-
-	pBlockInput pbi;
-	HMODULE hUser32;
-	BOOL no_default_desktop;
 	HANDLE InitWindowThreadh;
 	void StopInitWindowthread();
 	void StartInitWindowthread();
 	void ShutdownInitWindowthread();
-	bool can_be_hooked;
-	int old_Blockinput;
-	int old_Blockinput1;
-	int old_Blockinput2;
+	std::atomic<bool> m_onDefaultDesktop{false};
+	// The sink window runs on the Default desktop. Unlike m_onDefaultDesktop it
+	// stays set while a capture restart keeps the sink, so the input filters stay.
+	std::atomic<bool> m_sinkOnDefaultDesktop{false};
 	int nr_rects;
 	HWND hDeskWnd;
 	HWND hFolderView;
@@ -431,7 +347,7 @@ protected:
 	bool show_all_monitors;
 	bool requested_all_monitor;
 
-	bool m_bIsInputDisabledByClient; // 28 March 2008 jdp
+	std::atomic<bool> m_bIsInputDisabledByClient{false};
 	#ifdef AVILOG
 	CAVIGenerator *AviGen;
 	#endif
@@ -439,7 +355,7 @@ protected:
 private:
 	HDESK m_input_desktop;
 	HDESK m_home_desktop;
-	PixelCaptureEngine PixelEngine;
+	bool BlitScreen(const rfb::Rect& rect, int offsetX, int offsetY);
 	int idle_counter;
 	bool change_found;
 	//POINT	old_caret_pt;

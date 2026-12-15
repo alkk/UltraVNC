@@ -10,7 +10,7 @@
 #
 # Third-party libraries are downloaded and built as static libraries under
 # $(BUILD)/deps-* on the first run. Results in $(BUILD), with the third-party
-# and GCC runtimes linked in: winvnc.exe, vnchooks.dll, setpasswd.exe, setcad.exe
+# and GCC runtimes linked in: winvnc.exe, setpasswd.exe, setcad.exe
 #
 # Windows only: `make installer` builds the Raden setup with Inno Setup into
 # installer/setupfile, signed with C:\signtool\signtool.cmd (`make installer SIGNTOOL=`
@@ -165,18 +165,15 @@ SERVER_SRC := \
 		FdInStream.cxx FdOutStream.cxx InStream.cxx NullOutStream.cxx \
 		xzInStream.cxx xzOutStream.cxx ZlibInStream.cxx ZlibOutStream.cxx \
 		ZstdInStream.cxx ZstdOutStream.cxx) \
-	winvnc/loadmemory/loadDllFromMemory.cpp \
-	winvnc/loadmemory/MemoryModule.c \
 	$(addprefix winvnc/winvnc/, \
-		benchmark.cpp cadthread.cpp CpuUsage.cpp credentials.cpp \
-		DeskdupEngine.cpp DlgChangePassword.cpp Dtwinver.cpp getinfo.cpp \
-		HelperFunctions.cpp HideDesktop.cpp IPC.cpp LayeredWindows.cpp \
+		cadthread.cpp CpuUsage.cpp credentials.cpp \
+		DlgChangePassword.cpp Dtwinver.cpp getinfo.cpp \
+		HelperFunctions.cpp HideDesktop.cpp LayeredWindows.cpp \
 		MouseSimulator.cpp PropertiesDialog.cpp rfbRegion_win32.cpp \
 		rfbRegion_X11.cxx rfbUpdateTracker.cpp RulesListView.cpp \
-		SchannelTLS.cpp ScreenCapture.cpp ScSelect.cpp SettingsManager.cpp \
+		SchannelTLS.cpp ScSelect.cpp SettingsManager.cpp \
 		stdhdrs.cpp TextChat.cpp translate.cpp UdpEchoServer.cpp \
-		UltraVNCService.cpp uvncUiAccess.cpp videodriver.cpp \
-		videodrivercheck.cpp VirtualDisplay.cpp vistahook.cpp vncabout.cpp \
+		UltraVNCService.cpp uvncUiAccess.cpp vncabout.cpp \
 		vncacceptdialog.cpp vncauth.c vncbuffer.cpp vncclient.cpp \
 		vncconndialog.cpp vncdesktop.cpp vncdesktopsink.cpp vncDesktopSW.cpp \
 		vncdesktopthread.cpp vncencodecorre.cpp vncencodehext.cpp \
@@ -194,10 +191,9 @@ SERVER_OBJ  := $(call obj,$(SERVER_SRC))
 BUILDTIME_O := $(OBJDIR)/winvnc/winvnc/buildtime.cpp.o
 RES_O       := $(OBJDIR)/winvnc/winvnc/winvnc.rc.o
 
-HOOKS_OBJ     := $(call obj,winvnc/vnchooks/VNCHooks.cpp winvnc/vnchooks/vnchooks.rc)
 SETPASSWD_OBJ := $(call obj,$(addprefix setpasswd/setpasswd/,inifile.cpp setpasswd.cpp stdafx.cpp setpasswd.rc))
 SETCAD_OBJ    := $(call obj,$(addprefix setcad/setcad/,setcad.cpp stdafx.cpp setcad.rc))
-ALL_OBJ       := $(SERVER_OBJ) $(BUILDTIME_O) $(HOOKS_OBJ) $(SETPASSWD_OBJ) $(SETCAD_OBJ)
+ALL_OBJ       := $(SERVER_OBJ) $(BUILDTIME_O) $(SETPASSWD_OBJ) $(SETCAD_OBJ)
 
 DEFINES  := -DNDEBUG -D__WIN32__ -DWIN32 -D_WINDOWS -DXMD_H -D_WINSTATIC \
             -D_X64 -D_XZ -D_RDPMODE -D_VCPKG -DLZMA_API_STATIC -DSODIUM_STATIC
@@ -214,7 +210,7 @@ SYSLIBS := -lws2_32 -lwinmm -lversion -lwtsapi32 -luserenv -ld3d11 -ldxgi -lbcry
            -liphlpapi -lshlwapi -lnetapi32 -lole32 -loleaut32 -luuid -lgdi32 \
            -luser32 -ladvapi32 -lshell32
 
-BINARIES := $(addprefix $(BUILD)/,winvnc.exe vnchooks.dll setpasswd.exe setcad.exe)
+BINARIES := $(addprefix $(BUILD)/,winvnc.exe setpasswd.exe setcad.exe)
 
 .PHONY: all server deps installer clean distclean FORCE
 .DELETE_ON_ERROR:
@@ -225,10 +221,6 @@ server: $(BUILD)/winvnc.exe
 
 $(BUILD)/winvnc.exe: $(SERVER_OBJ) $(BUILDTIME_O) $(RES_O)
 	$(CXX) -mwindows -static -o $@ $^ $(LDFLAGS) -L$(NDEPS)/lib $(addprefix -l,$(DEP_LIBS)) $(SYSLIBS)
-
-$(HOOKS_OBJ): DEFINES := -DNDEBUG -D__WIN32__ -DWIN32 -D_WINDOWS -D_USRDLL -DVNCHOOKS_EXPORTS
-$(BUILD)/vnchooks.dll: $(HOOKS_OBJ)
-	$(CXX) -shared -static -o $@ $^ $(LDFLAGS) -lgdi32 -luser32 -ladvapi32
 
 $(SETPASSWD_OBJ): DEFINES := -DNDEBUG -DWIN32 -D_CONSOLE
 $(BUILD)/setpasswd.exe: $(SETPASSWD_OBJ)

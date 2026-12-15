@@ -47,7 +47,6 @@ vncBuffer::vncBuffer()
 
 	// sf@2005 - Grey Palette
 	m_fGreyPalette = false;
-	m_videodriverused=false;
 }
 
 vncBuffer::~vncBuffer()
@@ -260,16 +259,6 @@ BOOL vncBuffer::SetAccuracy(int nAccuracy)
 	return TRUE;
 }
 
-void vncBuffer::VideDriverUsed(bool enabled)
-{
-	m_videodriverused=enabled;
-}
-
-bool vncBuffer::VideDriverUsed()
-{
-	return m_videodriverused;
-}
-
 // Check a specified rectangle for changes and fill the region with
 // the changed subrects
 //#pragma function(memcpy,Save_memcmp)
@@ -316,7 +305,7 @@ void vncBuffer::CheckRect(rfb::Region2D &dest, rfb::Region2D &cacheRgn, const rf
 	// Problem, driver buffer is not writable
 	// so we always need a m_scalednuff
 	unsigned char *TheBuffer;
-	if (m_nScale == 1 && !m_videodriverused && !m_fGreyPalette )
+	if (m_nScale == 1 && !m_fGreyPalette )
 		TheBuffer = m_mainbuff;
 	else
 		TheBuffer = m_ScaledBuff;
@@ -524,9 +513,8 @@ void vncBuffer::CheckRect(rfb::Region2D &dest, rfb::Region2D &cacheRgn, const rf
 	}
 }
 
-// rdv modif scaled and VideoDriver
 void
-vncBuffer::GrabRegion(rfb::Region2D &src,BOOL driver,BOOL capture)
+vncBuffer::GrabRegion(rfb::Region2D &src,BOOL capture)
 {
 	rfb::RectVector rects;
 	rfb::RectVector::iterator i;
@@ -577,7 +565,7 @@ vncBuffer::GrabRegion(rfb::Region2D &src,BOOL driver,BOOL capture)
 		if (current.tl.y > grabRect.br.y)
 		{
 			// If the existing rect is non-null the capture it
-			if (!grabRect.is_empty()) GrabRect(grabRect,driver,capture);
+			if (!grabRect.is_empty()) GrabRect(grabRect,capture);
 
 			grabRect = current;
 		} else {
@@ -586,7 +574,7 @@ vncBuffer::GrabRegion(rfb::Region2D &src,BOOL driver,BOOL capture)
 	}
 
 	// If there are still some rects to be done then do them
-	if (!grabRect.is_empty()) GrabRect(grabRect,driver,capture);
+	if (!grabRect.is_empty()) GrabRect(grabRect,capture);
 }
 
 void
@@ -695,7 +683,7 @@ void vncBuffer::ScaleRect(rfb::Rect &rect)
 	// Pixels Blending (takes the "medium" pixel of each m_Scale*m_nScale square)
 	// This TrueColor Pixel blending routine comes from the Harakan's UltraVNC Server with Server Side Scaling
 	// Extension. It replaces my own buggy Blending function that given *ugly* results.
-	if (m_nScale == 1 && !m_videodriverused && !m_fGreyPalette)
+	if (m_nScale == 1 && !m_fGreyPalette)
 	{
 		//nothing to do, we use the current buffer
 		//Thebuffer=mainbuffer
@@ -912,12 +900,12 @@ void vncBuffer::WriteMessageOnScreenPreConnect()
 }
 
 void
-vncBuffer::GrabRect(const rfb::Rect &rect,BOOL driver,BOOL capture)
+vncBuffer::GrabRect(const rfb::Rect &rect,BOOL capture)
 {
 	//no lock needed
 	if (!FastCheckMainbuffer()) return;
 
-	if (!driver) m_desktop->CaptureScreen(rect, m_mainbuff, m_backbuffsize,capture);
+	m_desktop->CaptureScreen(rect, m_mainbuff, m_backbuffsize,capture);
 
 	// Modif sf@2002 - Scaling
 	// Only use scaledbuffer if necessary !
@@ -1035,7 +1023,6 @@ vncBuffer::ClearBack()
 {
 	if (m_freemainbuff) {
 		// Slow blits were enabled - free the slow blit buffer
-		// Modif rdv@2002 - v1.1.x - VideoDriver
 		if (m_mainbuff != NULL)
 		{
 			delete [] m_mainbuff;
@@ -1057,12 +1044,7 @@ vncBuffer::ClearBack()
 		memset(m_mainbuff, 0, m_desktop->ScreenBuffSize());
 	}
 
-	if (m_videodriverused) {
-	if (m_mainbuff) 
-		memcpy(m_backbuff, m_mainbuff, m_desktop->ScreenBuffSize());
-	}
-	else 
-		BlackBack();
+	BlackBack();
 	InvalidateRect(NULL, NULL, true);
 	Sleep(100);
 	m_desktop->UpdateFullScreen();

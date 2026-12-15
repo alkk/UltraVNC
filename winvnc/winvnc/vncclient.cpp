@@ -78,8 +78,7 @@
 #include "vncOSVersion.h"
 #include "common/win32_helpers.h"
 #include "uvncUiAccess.h"
-#include "VirtualDisplay.h"
-#include<map>
+#include <tchar.h>
 #include "SettingsManager.h"
 #include "credentials.h"
 #include "winvnc.h"
@@ -2930,14 +2929,13 @@ vncClientThread::run(void* arg)
 	set_priority(omni_thread::PRIORITY_HIGH);
 
 	m_client->cl_connected = TRUE;
-	// added jeff
-	BOOL need_to_disable_input = settings->getDisableLocalInputs();
+	if (settings->getDisableLocalInputs() || m_client->m_encodemgr.m_buffer->m_desktop->GetBlockInputState())
+		m_client->Record_SendServerStateUpdate(rfbServerRemoteInputsState, FALSE);
 	bool need_to_clear_keyboard = true;
 	bool need_first_keepalive = false;
 	bool need_keepalive = false;
 	bool need_first_idletime = false;
 	bool need_monitor_info = false;
-	bool firstrun = true;
 	bool need_ft_version_msg = false;
 	// adzm - 2010-07 - Extended clipboard
 	bool need_notify_extended_clipboard = false;
@@ -2969,17 +2967,8 @@ vncClientThread::run(void* arg)
 			ClearKeyState(VK_SCROLL);
 			need_to_clear_keyboard = false;
 		}
-		//
-		if (need_to_disable_input)
-		{
-			// have to do this here if we're a service so that we're on the correct desktop
-			m_client->m_encodemgr.m_buffer->m_desktop->SetDisableInput();
-			need_to_disable_input = false;
-		}
-
-		// reclaim input block after local C+A+D if user currently has it blocked
-		m_client->m_encodemgr.m_buffer->m_desktop->block_input(firstrun);
-		firstrun = false;
+		// Reapply the native input block after Ctrl+Alt+Del.
+		m_client->m_encodemgr.m_buffer->m_desktop->UpdateNativeInputBlock(m_client->m_bClientHasBlockedInput);
 
 		if (need_first_keepalive)
 		{
@@ -3182,12 +3171,6 @@ vncClientThread::run(void* arg)
 					// Is this a NewFBSize encoding request?
 					if (Swap32IfLE(encoding) == rfbEncodingNewFBSize) {
 						m_client->m_use_NewSWSize = TRUE;
-						continue;
-					}
-
-					if (Swap32IfLE(encoding) == rfbEncodingExtDesktopSize) {
-						// only allow desktop resize when to the first client
-						m_client->m_use_ExtDesktopSize = true;
 						continue;
 					}
 
@@ -3846,6 +3829,12 @@ vncClientThread::run(void* arg)
 				break;
 			}
 
+			// A viewer can start with an incremental request; its first image still needs a
+			// full update and a capture check, which marks its initial capture done.
+			if (m_client->m_firstUpdateRequest) {
+				m_client->m_firstUpdateRequest = false;
+				msg.fur.incremental = 0;
+			}
 			if (!m_client->NotifyUpdate(msg.fur))
 				m_client->cl_connected = FALSE;
 			break;
@@ -3887,8 +3876,6 @@ vncClientThread::run(void* arg)
 						// Get the keymapper to do the work
 						// m_client->m_keymap.DoXkeysym(msg.ke.key, msg.ke.down);
 						vncKeymap::keyEvent(msg.ke.key, (0 != msg.ke.down), m_client->m_jap, m_client->m_unicode);
-
-						m_client->m_remoteevent = TRUE;
 					}
 				}
 			}
@@ -3981,10 +3968,6 @@ vncClientThread::run(void* arg)
 						if (!m_client->has_mouse) {
 							int xx = msg.pe.x - GetSystemMetrics(SM_XVIRTUALSCREEN) + (m_client->monitor_Offsetx + m_client->m_ScreenOffsetx);
 							int yy = msg.pe.y - GetSystemMetrics(SM_YVIRTUALSCREEN) + (m_client->monitor_Offsety + m_client->m_ScreenOffsety);
-							if (settings->getDriver()) {
-								xx = msg.pe.x + m_client->monitor_Offsetx;
-								yy = msg.pe.y + m_client->monitor_Offsety;
-							}
 							if (m_client->simulateCursor)
 								m_client->simulateCursor->moveCursor(xx, yy);
 							break;
@@ -4080,13 +4063,6 @@ vncClientThread::run(void* arg)
 							evt.type = INPUT_MOUSE;
 							int xx = msg.pe.x - GetSystemMetrics(SM_XVIRTUALSCREEN) + (m_client->monitor_Offsetx + m_client->m_ScreenOffsetx);
 							int yy = msg.pe.y - GetSystemMetrics(SM_YVIRTUALSCREEN) + (m_client->monitor_Offsety + m_client->m_ScreenOffsety);
-							if (settings->getDriver()) //chris
-							{
-								xx = msg.pe.x + m_client->monitor_Offsetx;
-								yy = msg.pe.y + m_client->monitor_Offsety;
-								//vnclog.Print(LL_INTINFO, VNCLOG("MouseMove m_cursor_pos(%d, %d), new(%d, %d)\n"),
-								//    xx, yy, msg.pe.x, msg.pe.y);
-							}
 							evt.mi.dx = (xx * 65535) / (GetSystemMetrics(SM_CXVIRTUALSCREEN) - 1);
 							evt.mi.dy = (yy * 65535) / (GetSystemMetrics(SM_CYVIRTUALSCREEN) - 1);
 							evt.mi.dwFlags = flags | MOUSEEVENTF_VIRTUALDESK;
@@ -4123,11 +4099,6 @@ vncClientThread::run(void* arg)
 					// Save the old position
 					m_client->m_ptrevent = msg.pe;
 
-					// Flag that a remote event occurred
-					m_client->m_remoteevent = TRUE;
-
-					// Tell the desktop hook system to grab the screen...
-					// removed, terrible performance
 					// Why do we grap the screen after any inch a mouse move
 					// Removing it doesn't seems to have any missing update
 					m_client->TriggerUpdate();
@@ -4375,53 +4346,13 @@ vncClientThread::run(void* arg)
 				m_client->cl_connected = FALSE;
 				break;
 			}
-			{
-				map< pair<int, int>, pair<int, int> > resolutionMap;
-				DisplayMode flag = dmDisplay;
-				const int maxScreens = 16;
-				const int maxScreenDim = 16384;
-				bool validLayout = (msg.sdm.numberOfScreens <= maxScreens);
-				for (int i = 0; i < msg.sdm.numberOfScreens; i++) {
-					rfbExtDesktopScreen eds{};
-					if (!m_socket->ReadExact(((char*)&eds), sz_rfbExtDesktopScreen)) {
-						m_client->cl_connected = FALSE;
-						validLayout = false;
-						break;
-					}
-					int id = Swap32IfLE(eds.id);
-					int x = Swap16IfLE(eds.x);
-					int y = Swap16IfLE(eds.y);
-					int w = Swap16IfLE(eds.width);
-					int h = Swap16IfLE(eds.height);
-					flag = DisplayMode(Swap32IfLE(eds.flags));
-#ifdef _DEBUG
-					char			szText[256];
-					sprintf_s(szText, "++++++++++++++++++++++++++++++ DesktopScreen %i %i %i %i \n", x, y, w, h);
-					OutputDebugString(szText);
-#endif
-					//add some protection,
-					if (w > maxScreenDim || h > maxScreenDim || (__int64)w * h > 12582912)
-						validLayout = false;
-					else
-						resolutionMap.insert(make_pair(make_pair(x, y), make_pair(w, h)));
-				}
-				m_client->m_lastDesktopSizeChangeError = validLayout ? rfbExtDesktopSize_Success : rfbExtDesktopSize_InvalidScreenLayout;
-				if (!validLayout)
+			// Consume the layout to keep the stream aligned.
+			for (int i = 0; i < msg.sdm.numberOfScreens; ++i) {
+				rfbExtDesktopScreen screen{};
+				if (!m_socket->ReadExact(reinterpret_cast<char*>(&screen), sz_rfbExtDesktopScreen)) {
+					m_client->cl_connected = FALSE;
 					break;
-				if (!m_server->m_virtualDisplaySupported)
-					flag = dmDisplay;
-				// Only the first Viewer can set the resolution
-				// unless it's extended mode with a single monitor
-				// This way each viewer can add his own extended display
-				// View-only clients may not change the host's display layout
-				const bool fViewOnlySize = (!m_client->m_keyboardenabled || !m_client->m_pointerenabled);
-				m_client->m_singleExtendMode = (flag == dmExtendOnly);
-				if (!fViewOnlySize && m_server->virtualDisplay && !m_server->AreThereMultipleViewers())
-					m_server->virtualDisplay->attachDisplay(flag, resolutionMap, m_client->m_singleExtendMode, m_client->m_id, m_client->displayname);
-				else if (!fViewOnlySize && m_server->virtualDisplay && m_server->AreThereMultipleViewers() && m_client->m_singleExtendMode)
-					m_server->virtualDisplay->attachDisplay(flag, resolutionMap, m_client->m_singleExtendMode, m_client->m_id, m_client->displayname);
-				if (strlen(m_client->displayname) == 0)
-					m_client->m_singleExtendMode = false;
+				}
 			}
 			break;
 			// Set Single Window
@@ -5511,14 +5442,14 @@ vncClientThread::run(void* arg)
 		helper::close_handle(m_client->m_hSrcFile);
 	}
 
-	// Move into the thread's original desktop
-	// TAG 14
-	desktopSelector::SelectHDESK(home_desktop);
 	if (m_client->m_bClientHasBlockedInput)
 	{
 		m_client->m_encodemgr.m_buffer->m_desktop->SetBlockInputState(false);
 		m_client->m_bClientHasBlockedInput = false;
 	}
+	m_client->m_encodemgr.m_buffer->m_desktop->UpdateNativeInputBlock(false);
+	// Move into the thread's original desktop after releasing input.
+	desktopSelector::SelectHDESK(home_desktop);
 	if (input_desktop)
 		if (!CloseDesktop(input_desktop))
 			vnclog.Print(LL_INTERR, VNCLOG("failed to close desktop\n"));
@@ -5605,8 +5536,6 @@ vncClient::vncClient() : m_clipboard(ClipboardSettings::defaultServerCaps), Send
 	m_updatethread = NULL;
 	m_update_tracker.init(this);
 
-	m_remoteevent = FALSE;
-
 	// adzm - 2010-07 - Extended clipboard
 	//m_clipboard_text = 0;
 
@@ -5615,9 +5544,6 @@ vncClient::vncClient() : m_clipboard(ClipboardSettings::defaultServerCaps), Send
 
 	//SINGLE WINDOW
 	m_use_NewSWSize = FALSE;
-	m_use_ExtDesktopSize = FALSE;
-	m_requestedDesktopSizeChange = 0;
-	m_lastDesktopSizeChangeError = 0;
 	monitor_Offsetx = 0;
 	monitor_Offsety = 0;
 	m_ScreenOffsetx = 0;
@@ -5711,9 +5637,6 @@ vncClient::vncClient() : m_clipboard(ClipboardSettings::defaultServerCaps), Send
 	nr_incr_rgn_empty = 0;
 	ThreadHandleCompressFolder = NULL;
 	sendingUpdate = false;
-	m_singleExtendMode = false;
-	m_firstExtDesktop = true;
-	m_firstExtDesktopIncremental = true;
 	has_mouse = false;
 	ask_mouse = false;
 	simulateCursor = NULL;
@@ -5878,8 +5801,6 @@ vncClient::Kill(bool deleted)
 		m_socket->Close();
 	if (deleted)
 		((vncClientThread*)m_thread_ClientThread)->m_deleted = true;
-	if (m_server->virtualDisplay)
-		m_server->virtualDisplay->disconnectDisplay(m_id, !m_server->AreThereMultipleViewers() && initialCapture_done);
 }
 
 // Client manipulation functions for use by the server
@@ -5900,20 +5821,7 @@ vncClient::NotifyUpdate(rfbFramebufferUpdateRequestMsg fur)
 	m_ScaledScreen = m_encodemgr.m_buffer->GetViewerSize();
 	rfb::Region2D update_rgn;
 
-	// Extended display with a single screen, block all updates on the other screens when all monitors
-	// is selected. This minimize compression and network traffic
-	monitor mon = m_encodemgr.m_buffer->m_desktop->devicenaamToPosMap[displayname];
-	if (mon.Height && mon.Width && m_encodemgr.m_buffer->m_desktop->m_current_monitor == MULTI_MON_ALL) {
-		m_ScaledScreen.tl.x = mon.offsetx / m_nScale;
-		m_ScaledScreen.tl.y = mon.offsety / m_nScale;
-		m_ScaledScreen.br.x = (mon.Width + mon.offsetx) / m_nScale;
-		m_ScaledScreen.br.y = (mon.Height + mon.offsety) / m_nScale;
-	}
-
 	if (!fur.incremental) {
-		if (m_use_ExtDesktopSize && m_firstExtDesktop) {
-			m_NewSWUpdateWaiting = true;
-		}
 		update.tl.x = (m_ScaledScreen.tl.x + monitor_Offsetx) * m_nScale;
 		update.tl.y = (m_ScaledScreen.tl.y + monitor_Offsety) * m_nScale;
 		update.br.x = update.tl.x + (m_ScaledScreen.br.x - m_ScaledScreen.tl.x) * m_nScale;
@@ -5925,37 +5833,22 @@ vncClient::NotifyUpdate(rfbFramebufferUpdateRequestMsg fur)
 		m_encodemgr.m_buffer->m_desktop->UpdateFullScreen();
 	}
 	else {
-		if (m_firstExtDesktopIncremental) {
-			//The first full was used for the extDesktopSize, we send it now
+		update.tl.x = (Swap16IfLE(fur.x) + monitor_Offsetx) * m_nScale;
+		update.tl.y = (Swap16IfLE(fur.y) + monitor_Offsety) * m_nScale;
+		update.br.x = update.tl.x + Swap16IfLE(fur.w) * m_nScale;
+		update.br.y = update.tl.y + Swap16IfLE(fur.h) * m_nScale;
+		// Verify max size, scaled changed on server while not pushed to viewer
+		if (update.tl.x < (int)((m_ScaledScreen.tl.x + monitor_Offsetx) * m_nScale))
 			update.tl.x = (m_ScaledScreen.tl.x + monitor_Offsetx) * m_nScale;
+		if (update.tl.y < (int)((m_ScaledScreen.tl.y + monitor_Offsety) * m_nScale))
 			update.tl.y = (m_ScaledScreen.tl.y + monitor_Offsety) * m_nScale;
+		if (update.br.x > (int)(update.tl.x + (m_ScaledScreen.br.x - m_ScaledScreen.tl.x) * m_nScale))
 			update.br.x = update.tl.x + (m_ScaledScreen.br.x - m_ScaledScreen.tl.x) * m_nScale;
+		if (update.br.y > (int)(update.tl.y + (m_ScaledScreen.br.y - m_ScaledScreen.tl.y) * m_nScale))
 			update.br.y = update.tl.y + (m_ScaledScreen.br.y - m_ScaledScreen.tl.y) * m_nScale;
-			update_rgn = update;
-			if (update_rgn.is_empty())
-				return false;
-			m_update_tracker.add_changed(update_rgn);
-			m_encodemgr.m_buffer->m_desktop->UpdateFullScreen();
-			m_firstExtDesktopIncremental = false;
-		}
-		else {
-			update.tl.x = (Swap16IfLE(fur.x) + monitor_Offsetx) * m_nScale;
-			update.tl.y = (Swap16IfLE(fur.y) + monitor_Offsety) * m_nScale;
-			update.br.x = update.tl.x + Swap16IfLE(fur.w) * m_nScale;
-			update.br.y = update.tl.y + Swap16IfLE(fur.h) * m_nScale;
-			// Verify max size, scaled changed on server while not pushed to viewer
-			if (update.tl.x < (int)((m_ScaledScreen.tl.x + monitor_Offsetx) * m_nScale))
-				update.tl.x = (m_ScaledScreen.tl.x + monitor_Offsetx) * m_nScale;
-			if (update.tl.y < (int)((m_ScaledScreen.tl.y + monitor_Offsety) * m_nScale))
-				update.tl.y = (m_ScaledScreen.tl.y + monitor_Offsety) * m_nScale;
-			if (update.br.x > (int)(update.tl.x + (m_ScaledScreen.br.x - m_ScaledScreen.tl.x) * m_nScale))
-				update.br.x = update.tl.x + (m_ScaledScreen.br.x - m_ScaledScreen.tl.x) * m_nScale;
-			if (update.br.y > (int)(update.tl.y + (m_ScaledScreen.br.y - m_ScaledScreen.tl.y) * m_nScale))
-				update.br.y = update.tl.y + (m_ScaledScreen.br.y - m_ScaledScreen.tl.y) * m_nScale;
-			update_rgn = update;
-			if (update_rgn.is_empty())
-				return false;
-		}
+		update_rgn = update;
+		if (update_rgn.is_empty())
+			return false;
 	}
 /*#ifdef _DEBUG
 	OutputDevMessage("Update Rect %i %i %i %i", update.tl.x, update.tl.y, update.br.x - update.tl.x, update.br.y - update.tl.y);
@@ -6256,84 +6149,18 @@ vncClient::SendUpdate(rfb::SimpleUpdateTracker& update)
 		rfbFramebufferUpdateRectHeader hdr{};
 		m_ScaledScreen = m_encodemgr.m_buffer->GetViewerSize();
 		m_nScale = m_encodemgr.m_buffer->GetScale();
-		rfbExtDesktopSizeMsg edsHdr{};
-		rfbExtDesktopScreen eds{};
-		bool sizeUpdateSent = false;
-
-		if (m_use_ExtDesktopSize && m_firstExtDesktop) {
-			HDESK desktop = GetThreadDesktop(GetCurrentThreadId());
-			DWORD dummy;
-			char new_name[256]{};
-			if (GetUserObjectInformation(desktop, UOI_NAME, &new_name, 256, &dummy) &&
-				strcmp(new_name, "Default") == 0) {
-				//Send ExtDesktopSize pseudo - rectangle to inform the client we support size changes through setDesktopSize
-				hdr.encoding = Swap32IfLE(rfbEncodingExtDesktopSize);
-				hdr.r.w = Swap16IfLE(m_encodemgr.m_buffer->m_desktop->m_scrinfo.framebufferWidth * m_nScale_viewer / m_nScale);
-				hdr.r.h = Swap16IfLE(m_encodemgr.m_buffer->m_desktop->m_scrinfo.framebufferHeight * m_nScale_viewer / m_nScale);
-				hdr.r.x = Swap16IfLE(m_server->m_virtualDisplaySupported);
-				hdr.r.y = Swap16IfLE(m_lastDesktopSizeChangeError);
-				edsHdr.numberOfScreens = 1;
-				edsHdr.pad[0] = edsHdr.pad[1] = edsHdr.pad[2] = 0;
-				for (int i = 0; i < 1; i++) {
-					eds.id = Swap32IfLE(1);
-					eds.x = Swap16IfLE(0);
-					eds.y = Swap16IfLE(0);
-					eds.width = Swap16IfLE(m_encodemgr.m_buffer->m_desktop->m_scrinfo.framebufferWidth * m_nScale_viewer / m_nScale);
-					eds.height = Swap16IfLE(m_encodemgr.m_buffer->m_desktop->m_scrinfo.framebufferHeight * m_nScale_viewer / m_nScale);
-					eds.flags = Swap32IfLE(0);
-				}
-				rfbFramebufferUpdateMsg header{};
-				header.nRects = Swap16IfLE(1);
-				//adzm 2010-09 - minimize packets. SendExact flushes the queue.
-				SendRFBMsgQueue(rfbFramebufferUpdate, (BYTE*)&header, sz_rfbFramebufferUpdateMsg);
-				m_socket->SendExact((char*)&hdr, sizeof(hdr));
-				m_socket->SendExact((char*)&edsHdr, sizeof(edsHdr));
-				m_socket->SendExact((char*)&eds, sizeof(eds));
-				m_use_ExtDesktopSize = false;
-				m_firstExtDesktop = false;
-				sizeUpdateSent = true;
-			}
-		}
-		else if (m_use_NewSWSize) {
-			hdr.r.x = 0;
-			hdr.r.y = 0;
-			hdr.r.w = Swap16IfLE(NewsizeW * m_nScale_viewer / m_nScale);
-			hdr.r.h = Swap16IfLE(NewsizeH * m_nScale_viewer / m_nScale);
-			hdr.encoding = Swap32IfLE(rfbEncodingNewFBSize);
-			rfbFramebufferUpdateMsg header{};
-			header.nRects = Swap16IfLE(1);
-			//adzm 2010-09 - minimize packets. SendExact flushes the queue.
-			SendRFBMsgQueue(rfbFramebufferUpdate, (BYTE*)&header, sz_rfbFramebufferUpdateMsg);
-			m_socket->SendExact((char*)&hdr, sizeof(hdr));
-			if (m_singleExtendMode) {
-				//send position of the virtual screen
-				m_encodemgr.m_buffer->m_desktop->Checkmonitors();
-				m_encodemgr.m_buffer->m_desktop->m_current_monitor = MULTI_MON_ALL;
-				m_encodemgr.m_buffer->SetAllMonitors(true);
-				monitor mon = m_encodemgr.m_buffer->m_desktop->devicenaamToPosMap[displayname];
-				hdr.r.x = Swap16IfLE(mon.offsetx * m_nScale_viewer / m_nScale);
-				hdr.r.y = Swap16IfLE(mon.offsety * m_nScale_viewer / m_nScale);
-				hdr.r.w = Swap16IfLE(mon.Width * m_nScale_viewer / m_nScale);
-				hdr.r.h = Swap16IfLE(mon.Height * m_nScale_viewer / m_nScale);
-				hdr.encoding = Swap32IfLE(rfbEncodingExtViewSize);
-				rfbFramebufferUpdateMsg header{};
-				header.nRects = Swap16IfLE(1);
-				SendRFBMsgQueue(rfbFramebufferUpdate, (BYTE*)&header, sz_rfbFramebufferUpdateMsg);
-				m_socket->SendExact((char*)&hdr, sizeof(hdr));
-			}
-			sizeUpdateSent = true;
-		}
-		if (sizeUpdateSent) {
-			m_NewSWUpdateWaiting = false;
-			return TRUE;
-		}
-		// The size-change rectangle could not be sent because the thread is not
-		// on the Default desktop (e.g. attached to a secure desktop). Keep the
-		// ExtendedDesktopSize update pending so it is retried once the Default
-		// desktop is back, and fall through so the queued image update is
-		// still sent.
-		if (!(m_use_ExtDesktopSize && m_firstExtDesktop))
-			m_NewSWUpdateWaiting = false;
+		hdr.r.x = 0;
+		hdr.r.y = 0;
+		hdr.r.w = Swap16IfLE(NewsizeW * m_nScale_viewer / m_nScale);
+		hdr.r.h = Swap16IfLE(NewsizeH * m_nScale_viewer / m_nScale);
+		hdr.encoding = Swap32IfLE(rfbEncodingNewFBSize);
+		rfbFramebufferUpdateMsg header{};
+		header.nRects = Swap16IfLE(1);
+		//adzm 2010-09 - minimize packets. SendExact flushes the queue.
+		SendRFBMsgQueue(rfbFramebufferUpdate, (BYTE*)&header, sz_rfbFramebufferUpdateMsg);
+		m_socket->SendExact((char*)&hdr, sizeof(hdr));
+		m_NewSWUpdateWaiting = false;
+		return TRUE;
 	}
 
 	// Find out how many rectangles in total will be updated

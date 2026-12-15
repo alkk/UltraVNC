@@ -69,7 +69,6 @@
 
 // LOGGING SUPPORT
 void *memcpy_amd(void *dest, const void *src, size_t n);
-bool CheckVideoDriver(bool);
 #define MAXPATH 256
 
 #include "vnclog.h"

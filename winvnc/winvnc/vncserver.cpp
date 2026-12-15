@@ -28,7 +28,6 @@
 #include "vnctimedmsgbox.h"
 #include "mmsystem.h" // sf@2002
 #include "vncmenu.h"
-#include "VirtualDisplay.h"
 #include "SettingsManager.h"
 #include "Localization.h" // ACT : Add localization on messages
 #include "ScSelect.h"
@@ -164,14 +163,6 @@ vncServer::vncServer()
 	m_fSendExtraMouse = TRUE;
 	retryThreadHandle = NULL;
 	retrysock = NULL;
-	virtualDisplay = NULL;
-	m_virtualDisplaySupported = VirtualDisplay::InstallDriver(false);
-	if (m_virtualDisplaySupported)
-		virtualDisplay = new VirtualDisplay();
-	DriverWanted = FALSE;
-	HookWanted = FALSE;
-	DriverWantedSet = FALSE;
-	sethook = false;
 	m_pendingDSMPlugin = FALSE;
 	char* generatedcode = generateCode();
 	if (generatedcode != NULL) {
@@ -274,8 +265,6 @@ vncServer::ShutdownServer()
 		delete current;
 	}
 
-	if (virtualDisplay)
-		delete virtualDisplay;
 }
 
 // Client handling functions
@@ -668,15 +657,6 @@ bool vncServer::AreThereMultipleViewers()
 		return true;
 }
 
-bool vncServer::singleExtendRequested()
-{
-	vncClientList::iterator i;
-	for (i = m_authClients.begin(); i != m_authClients.end(); i++) {
-		if (GetClient(*i)->singleExtendRequested())return true;
-	}
-	return false;
-}
-
 void
 vncServer::KillAuthClients()
 {
@@ -850,19 +830,6 @@ vncServer::UpdateWanted()
 			return TRUE;
 	}
 	return FALSE;
-}
-
-BOOL
-vncServer::RemoteEventReceived()
-{
-	vncClientList::iterator i;
-	BOOL result = FALSE;
-	omni_mutex_lock l(m_clientsLock, 31);
-	// Iterate over the authorised clients
-	for (i = m_authClients.begin(); i != m_authClients.end(); i++) {
-		result = result || GetClient(*i)->RemoteEventReceived();
-	}
-	return result;
 }
 
 void
@@ -1900,24 +1867,11 @@ vncServer::Clear_Update_Tracker() {
 	}
 }
 
-void vncServer::Driver(BOOL enable)
+void vncServer::RefreshLocalInputBlock()
 {
-	sethook = true;
-	settings->setDriver(enable);
-}
-
-void vncServer::Hook(BOOL enable)
-{
-	sethook = true;
-	settings->setHook(enable);
-}
-
-void vncServer::SetHookings()
-{
-	if (sethook && m_desktop) {
-		m_desktop->SethookMechanism(settings->getHook(), settings->getDriver());
-	}
-	sethook = false;
+	omni_mutex_lock lock(m_desktopLock, 52);
+	if (m_desktop)
+		m_desktop->RefreshLocalInputBlock();
 }
 
 void vncServer::EnableXRichCursor(BOOL fEnable)

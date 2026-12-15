@@ -53,7 +53,6 @@ BOOL g_restore_ActiveDesktop = FALSE;
 extern HINSTANCE	hInstResDLL;
 
 extern bool	fShutdownOrdered;
-extern wchar_t g_hookstring[16];
 
 static BOOL AeroWasEnabled = FALSE;
 
@@ -463,10 +462,9 @@ void vncMenu::setToolTip()
 
 
 	if (settings->RunningFromExternalService())
-		wcsncat_s(m_tooltip, L" - service - ", _TRUNCATE);
+		wcsncat_s(m_tooltip, L" - service", _TRUNCATE);
 	else
-		wcsncat_s(m_tooltip, L" - application - ", _TRUNCATE);
-	wcsncat_s(m_tooltip, g_hookstring, _TRUNCATE);
+		wcsncat_s(m_tooltip, L" - application", _TRUNCATE);
 }
 
 void vncMenu::RestoreTooltip()

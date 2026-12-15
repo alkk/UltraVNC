@@ -324,22 +324,8 @@ IDD_FORM_capture DIALOGEX 0, 0, 361, 209
 STYLE DS_SETFONT | DS_FIXEDSYS | WS_CHILD
 FONT 11, "MS Shell Dlg", 400, 0, 0x0
 BEGIN
-    CONTROL         "Poll Full Screen",IDC_POLL_FULLSCREEN,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,13,21,139,13
-    CONTROL         "Poll Foreground Window",IDC_POLL_FOREGROUND,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,21,34,131,15
-    CONTROL         "Poll Window Under Cursor",IDC_POLL_UNDER_CURSOR,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,21,50,131,12
-    CONTROL         "Poll Console Windows Only",IDC_CONSOLE_ONLY,"Button",BS_AUTOCHECKBOX | BS_MULTILINE | WS_TABSTOP,161,34,99,15
-    CONTROL         "Poll On Event Only",IDC_ONEVENT_ONLY,"Button",BS_AUTOCHECKBOX | BS_MULTILINE | WS_TABSTOP,161,50,78,12
-    CONTROL         "System HookDll (vnchook.dll)",IDC_HOOK,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,13,84,139,10
-    CONTROL         "Mirror Driver (<= Windows 7)",IDC_DRIVER,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,13,100,139,10
-    CONTROL         "Low Accuracy (Turbo Speed)",IDC_TURBOMODE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,13,68,139,10
-    PUSHBUTTON      "CHECK MIRROR DRIVER",IDC_CHECKDRIVER,13,156,92,11
     EDITTEXT        IDC_MAXCPU,54,176,40,14,ES_AUTOHSCROLL | ES_NUMBER
     LTEXT           "Max CPU",IDC_STATIC,13,178,34,8
-    LTEXT           "Elevated access needed: Service or run as admin",IDC_STATICELEVATED,161,154,190,19
-    CONTROL         "Auto",IDC_AUTOCAPT1,"Button",BS_AUTORADIOBUTTON,97,116,31,10
-    CONTROL         "Pixel",IDC_AUTOCAPT2,"Button",BS_AUTORADIOBUTTON,161,116,31,10
-    CONTROL         "Blit",IDC_AUTOCAPT3,"Button",BS_AUTORADIOBUTTON,225,116,25,10
-    LTEXT           "Legacy Capture",IDC_STATIC,13,116,54,8
     CONTROL         "",IDC_SLIDERFPS,"msctls_trackbar32",TBS_AUTOTICKS | TBS_TOP | WS_TABSTOP,71,130,133,12
     LTEXT           "Max FPS",IDC_STATICFPS5,13,133,29,8
     LTEXT           "60",IDC_STATICFPS,214,134,9,8
@@ -857,14 +843,6 @@ IDR_WEBVIEWER_INDEX_HTML HTML                    "res/webviewer_index.html"
 	#if defined(SC_20)
 	/////////////////////////////////////////////////////////////////////////////
 	//
-	// DLL
-	//
-
-	IDR_DLL1                DLL                     "res/ddengine.dll"
-
-
-	/////////////////////////////////////////////////////////////////////////////
-	//
 	// ENCRYPTIONDLL
 	//
 	IDR_ENCRYPTIONDLL1      ENCRYPTIONDLL           "res/SecureVNCPlugin.dsm"
@@ -1162,10 +1140,6 @@ BEGIN
     IDS_START_SERVICE_QUESTION "Do you want to start the UltraVNC service?"
     IDS_SYSTEM_CAPTION      "System"
     IDS_SERVICE_CAPTION     "Service"
-    IDS_CURRENT_DRIVER_OLD  "Current driver is too old for this version\nUpdate driver or disable Video hook driver\n in the Server Settings"
-    IDS_DRIVER_NOT_FOUND_REBOOT 
-                            "Driver not found: Perhaps you need to reboot after install"
-    IDS_DRIVER_INFO_REQUIRED_VERSION "Driver Info: Required version 1.00.22"
     IDS_FAILED_OPEN_SVC_MGR "Failed to open service control manager"
     IDS_FAILED_PERMISSION_DENIED "Failed: Permission denied"
     IDS_FAILED_CREATE_SVC   "Failed to create a new service"
@@ -1182,16 +1156,6 @@ END
 STRINGTABLE
 BEGIN
     IDS_VERIFY_SAME_FOLDER  "Verify that winvnc.exe and uvnc_settings are in the same folder\n can not create the uvnc_service"
-    IDS_DRIVER_FOUND        "Driver found. "
-    IDS_DRIVER_VERSION_OK   "Driver version OK "
-    IDS_DRIVER_VERSION_NOT_OK "Driver verion is not 1.00.22 "
-    IDS_DRIVER_NOT_ACTIVATED 
-                            "Driver Not Activated, is the viewer current connected?"
-    IDS_DRIVER_ONLY_SERVICE_ADMIN 
-                            "A Mirrior Driver can only be started if UltraVNC Server is a service or running as admin"
-    IDS_DRIVER_ACTIVE       " driver Active"
-    IDS_DRIVER_ACCESS_OK    " access ok"
-    IDS_DRIVER_ACCESS_DENIED " access denied, permission problem"
     IDS_LANGUAGE_NAME       "English"
 END
 

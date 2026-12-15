@@ -16,7 +16,6 @@
 // Custom headers
 #include <omnithread.h>
 #include "winvnc.h"
-#include "vnchooks/VNCHooks.h"
 #include "vncserver.h"
 #include "rfbRegion.h"
 #include "rfbRect.h"
@@ -26,31 +25,9 @@
 
 rfb::Rect vncDesktop::GetSize()
 {
-	if (!m_screenCapture) {
-		m_SWOffsetx=0;
-		m_SWOffsety=0;
-		return rfb::Rect(0, 0, m_scrinfo.framebufferWidth, m_scrinfo.framebufferHeight);
-	} else {
-		if (show_all_monitors) {
-			int nWidth = mymonitor[MULTI_MON_PRIMARY].Width;
-			int nHeight = mymonitor[MULTI_MON_PRIMARY].Height;				
-			switch (nr_monitors) {
-				case 2:
-					nWidth = m_Cliprect.br.x;
-					nHeight = m_Cliprect.br.y;
-					break;
-				case 3:
-					{
-						nWidth = mymonitor[MULTI_MON_ALL].Width;
-						nHeight = mymonitor[MULTI_MON_ALL].Height;
-					}
-					default: break;
-				}
-				return rfb::Rect(0,0,nWidth,nHeight);
-		} 
-		else
-			return rfb::Rect(0,0,mymonitor[m_current_monitor].Width,mymonitor[m_current_monitor].Height);
-	}
+	m_SWOffsetx = 0;
+	m_SWOffsety = 0;
+	return rfb::Rect(0, 0, m_scrinfo.framebufferWidth, m_scrinfo.framebufferHeight);
 }
 
 void
@@ -76,17 +53,5 @@ vncDesktop::SetBitmapRectOffsetAndClipRect(int offesetx, int offsety, int width,
 	m_Cliprect.tl.y = 0;
 	m_Cliprect.br.x = m_bmrect.br.x;
 	m_Cliprect.br.y = m_bmrect.br.y;
-	if (m_screenCapture && m_current_monitor != MULTI_MON_ALL) {
-		m_SWOffsetx = mymonitor[m_current_monitor].offsetx - mymonitor[MULTI_MON_ALL].offsetx;
-		m_SWOffsety = mymonitor[m_current_monitor].offsety - mymonitor[MULTI_MON_ALL].offsety;
-
-		m_ScreenOffsetx = mymonitor[m_current_monitor].offsetx;
-		m_ScreenOffsety = mymonitor[m_current_monitor].offsety;
-
-		m_Cliprect.tl.x = mymonitor[m_current_monitor].offsetx - mymonitor[MULTI_MON_ALL].offsetx;
-		m_Cliprect.tl.y = mymonitor[m_current_monitor].offsety - mymonitor[MULTI_MON_ALL].offsety;
-		m_Cliprect.br.x = mymonitor[m_current_monitor].offsetx + mymonitor[m_current_monitor].Width - mymonitor[MULTI_MON_ALL].offsetx;
-		m_Cliprect.br.y = mymonitor[m_current_monitor].offsety + mymonitor[m_current_monitor].Height - mymonitor[MULTI_MON_ALL].offsety;
-	}
 }
 

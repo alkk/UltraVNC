@@ -324,22 +324,8 @@ IDD_FORM_capture DIALOGEX 0, 0, 361, 209
 STYLE DS_SETFONT | DS_FIXEDSYS | WS_CHILD
 FONT 11, "MS Shell Dlg", 400, 0, 0x0
 BEGIN
-    CONTROL         "Capturar tela inteira",IDC_POLL_FULLSCREEN,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,13,21,139,13
-    CONTROL         "Capturar janela em primeiro plano",IDC_POLL_FOREGROUND,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,21,34,131,15
-    CONTROL         "Capturar janela sob o cursor",IDC_POLL_UNDER_CURSOR,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,21,50,131,12
-    CONTROL         "Capturar somente janelas de console",IDC_CONSOLE_ONLY,"Button",BS_AUTOCHECKBOX | BS_MULTILINE | WS_TABSTOP,161,34,150,15
-    CONTROL         "Capturar somente por evento",IDC_ONEVENT_ONLY,"Button",BS_AUTOCHECKBOX | BS_MULTILINE | WS_TABSTOP,161,50,150,12
-    CONTROL         "HookDll do sistema (vnchook.dll)",IDC_HOOK,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,13,84,139,10
-    CONTROL         "Mirror Driver (<= Windows 7)",IDC_DRIVER,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,13,100,139,10
-    CONTROL         "Baixa precisão (velocidade turbo)",IDC_TURBOMODE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,13,68,139,10
-    PUSHBUTTON      "VERIFICAR MIRROR DRIVER",IDC_CHECKDRIVER,13,156,92,11
     EDITTEXT        IDC_MAXCPU,54,176,40,14,ES_AUTOHSCROLL | ES_NUMBER
     LTEXT           "CPU máx.",IDC_STATIC,13,178,34,8
-    LTEXT           "Acesso elevado necessário: serviço ou executar como administrador",IDC_STATICELEVATED,161,154,190,19
-    CONTROL         "Automático",IDC_AUTOCAPT1,"Button",BS_AUTORADIOBUTTON,97,116,31,10
-    CONTROL         "Pixel",IDC_AUTOCAPT2,"Button",BS_AUTORADIOBUTTON,161,116,31,10
-    CONTROL         "Blit",IDC_AUTOCAPT3,"Button",BS_AUTORADIOBUTTON,225,116,25,10
-    LTEXT           "Captura legada",IDC_STATIC,13,116,54,8
     CONTROL         "",IDC_SLIDERFPS,"msctls_trackbar32",TBS_AUTOTICKS | TBS_TOP | WS_TABSTOP,71,130,133,12
     LTEXT           "FPS máx.",IDC_STATICFPS5,13,133,29,8
     LTEXT           "60",IDC_STATICFPS,214,134,9,8
@@ -857,14 +843,6 @@ IDR_WEBVIEWER_INDEX_HTML HTML                    "res/webviewer_index.html"
 	#if defined(SC_20)
 	/////////////////////////////////////////////////////////////////////////////
 	//
-	// DLL
-	//
-
-	IDR_DLL1                DLL                     "res/ddengine.dll"
-
-
-	/////////////////////////////////////////////////////////////////////////////
-	//
 	// ENCRYPTIONDLL
 	//
 	IDR_ENCRYPTIONDLL1      ENCRYPTIONDLL           "res/SecureVNCPlugin.dsm"
@@ -1162,10 +1140,6 @@ BEGIN
     IDS_START_SERVICE_QUESTION "Deseja iniciar o serviço do UltraVNC?"
     IDS_SYSTEM_CAPTION      "Sistema"
     IDS_SERVICE_CAPTION     "Serviço"
-    IDS_CURRENT_DRIVER_OLD  "O driver atual é antigo demais para esta versão\nAtualize o driver ou desabilite o driver de Video Hook\n nas configurações do servidor"
-    IDS_DRIVER_NOT_FOUND_REBOOT 
-                            "Driver não encontrado. Talvez seja necessário reiniciar o sistema após a instalação."
-    IDS_DRIVER_INFO_REQUIRED_VERSION "Informações do driver: versão necessária 1.00.22"
     IDS_FAILED_OPEN_SVC_MGR "Falha ao abrir o Gerenciador de Controle de Serviços"
     IDS_FAILED_PERMISSION_DENIED "Falha: permissão negada"
     IDS_FAILED_CREATE_SVC   "Falha ao criar um novo serviço"
@@ -1182,16 +1156,6 @@ END
 STRINGTABLE
 BEGIN
     IDS_VERIFY_SAME_FOLDER  "Verifique se winvnc.exe e uvnc_settings estão na mesma pasta\n não foi possível criar o uvnc_service"
-    IDS_DRIVER_FOUND        "Driver encontrado. "
-    IDS_DRIVER_VERSION_OK   "Versão do driver OK "
-    IDS_DRIVER_VERSION_NOT_OK "A versão do driver não é 1.00.22 "
-    IDS_DRIVER_NOT_ACTIVATED 
-                            "Driver não ativado. Há algum Viewer conectado no momento?"
-    IDS_DRIVER_ONLY_SERVICE_ADMIN 
-                            "O Mirror Driver só pode ser iniciado quando o UltraVNC Server estiver executando como serviço ou como administrador."
-    IDS_DRIVER_ACTIVE       " driver ativo"
-    IDS_DRIVER_ACCESS_OK    " acesso permitido"
-    IDS_DRIVER_ACCESS_DENIED " acesso negado, problema de permissão"
     IDS_LANGUAGE_NAME       "Português (Brasil)"
 END
 

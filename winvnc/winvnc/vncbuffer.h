@@ -62,7 +62,7 @@ public:
 	// SCREEN CAPTURE
 	void CopyRect(const rfb::Rect &dest, const rfb::Point &delta);
 	void GrabMouse();
-	void GrabRegion(rfb::Region2D &src,BOOL driver,BOOL capture);
+	void GrabRegion(rfb::Region2D &src,BOOL capture);
 	void GetMousePos(rfb::Rect &rect);
 
 	// CACHE RDV
@@ -108,7 +108,7 @@ protected:
 	BOOL FastCheckMainbuffer();
 	
 	// Fetch pixel data to the main buffer from the screen
-	void GrabRect(const rfb::Rect &rect,BOOL driver,BOOL capture);
+	void GrabRect(const rfb::Rect &rect,BOOL capture);
 
 	BOOL		m_freemainbuff;
 
@@ -144,9 +144,6 @@ public:
 
 	// sf@2005 - Grey palette
 	BOOL m_fGreyPalette;
-	bool m_videodriverused;
-	void VideDriverUsed(bool enabled);
-	bool VideDriverUsed();
 };
 
 #endif // _WINVNC_VNCBUFFER

@@ -23,16 +23,71 @@
 
 int OSversion();
 DWORD WINAPI InitWindowThread(LPVOID lpParam);
-extern wchar_t g_hookstring[16];
 extern int g_lockcode;
 
+namespace {
+LRESULT CALLBACK FilterLocalKeyboard(int code, WPARAM wParam, LPARAM lParam)
+{
+	if (code == HC_ACTION) {
+		const auto* event = reinterpret_cast<const KBDLLHOOKSTRUCT*>(lParam);
+		if ((event->flags & LLKHF_INJECTED) == 0)
+			return 1;
+	}
+	return CallNextHookEx(nullptr, code, wParam, lParam);
+}
+
+LRESULT CALLBACK FilterLocalMouse(int code, WPARAM wParam, LPARAM lParam)
+{
+	if (code == HC_ACTION) {
+		const auto* event = reinterpret_cast<const MSLLHOOKSTRUCT*>(lParam);
+		constexpr ULONG_PTR touchSignature = 0xFF515700;
+		if ((event->dwExtraInfo & touchSignature) == touchSignature || (event->flags & LLMHF_INJECTED) == 0)
+			return 1;
+	}
+	return CallNextHookEx(nullptr, code, wParam, lParam);
+}
+}
+
+void vncDesktop::SetInputFilters(bool enabled)
+{
+	if (enabled) {
+		if (m_keyboardFilter && m_mouseFilter)
+			return;
+
+		m_keyboardFilter = SetWindowsHookEx(WH_KEYBOARD_LL, FilterLocalKeyboard, hAppInstance, 0);
+		if (m_keyboardFilter)
+			m_mouseFilter = SetWindowsHookEx(WH_MOUSE_LL, FilterLocalMouse, hAppInstance, 0);
+		if (m_keyboardFilter && m_mouseFilter)
+			return;
+
+		vnclog.Print(LL_INTERR, VNCLOG("Failed to install local input filters: %lu\n"), GetLastError());
+	}
+	if (m_keyboardFilter) {
+		UnhookWindowsHookEx(m_keyboardFilter);
+		m_keyboardFilter = nullptr;
+	}
+	if (m_mouseFilter) {
+		UnhookWindowsHookEx(m_mouseFilter);
+		m_mouseFilter = nullptr;
+	}
+}
+
+void vncDesktop::ApplyInputFilterState()
+{
+	SetInputFilters(m_sinkOnDefaultDesktop && InputBlockRequested() && !m_nativeInputBlockActive);
+}
+
+void vncDesktop::PostInputFilterUpdate()
+{
+	if (HWND hwnd = Window())
+		PostMessage(hwnd, WM_UPDATEINPUTFILTERS, 0, 0);
+}
 
 void
 vncDesktop::ShutdownInitWindowthread()
 {
-	// we keep the sink window running
-	// but ignore info
-	can_be_hooked=false;
+	// Keep the sink window alive while capture restarts.
+	m_onDefaultDesktop = false;
 	g_lockcode = 0;
 	vnclog.Print(LL_INTINFO, VNCLOG("ShutdownInitWindowthread \n"));
 }
@@ -43,7 +98,7 @@ vncDesktop::StopInitWindowthread()
 	//vndesktopthread is closing, all threads need to be stopped
 	//else UltraVNC Server will stay running in background on exit
 	g_lockcode = 0;
-		can_be_hooked=true;
+		m_onDefaultDesktop = false;
 		if (InitWindowThreadh)
 		{
 			PostThreadMessage(pumpID, WM_QUIT, 0, 0);
@@ -74,12 +129,13 @@ void
 vncDesktop::StartInitWindowthread()
 {
 	// Check if the input desktop == Default desktop
-	// Hooking the winlogon is not needed, no clipboard
-	// see if the threaddesktop== Default
+	// The sink window stays on the Default desktop for clipboard and input filters.
 	HDESK desktop = GetThreadDesktop(GetCurrentThreadId());
 	DWORD dummy;
 	char new_name[256];
-	can_be_hooked=false;
+	m_onDefaultDesktop = false;
+	// Winlogon can release the native block during a desktop switch.
+	m_nativeInputBlockActive = false;
 	if (GetUserObjectInformation(desktop, UOI_NAME, &new_name, 256, &dummy))
 	{
 		if (strcmp(new_name,"Default")==0)
@@ -101,18 +157,14 @@ vncDesktop::StartInitWindowthread()
 						m_hwnd=NULL;
 						InitWindowThreadh=NULL;
 					}
-					can_be_hooked=false;
-				}
-				else
-				{
-					can_be_hooked=true;
+					m_onDefaultDesktop=false;
 				}
 			}
 			else
 			{
-				// initwindowthread is still running
-				// make it back active
-				can_be_hooked=true;
+				// The existing sink is active again after a restart.
+				m_onDefaultDesktop = true;
+				PostInputFilterUpdate();
 			}
 		}
 	}
@@ -122,8 +174,6 @@ DWORD WINAPI
 InitWindowThread(LPVOID lpParam)
 {	
 	vncDesktop *mydesk=(vncDesktop*)lpParam;
-	//if (mydesk->m_server->Win8HelperEnabled()) 
-		//keybd_initialize();
 	mydesk->InitWindow();
 	if (settings->getEnableWin8Helper())
 		keybd_delete();
@@ -150,42 +200,6 @@ DesktopWndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lParam)
 		vnclog.Print(LL_INTERR, VNCLOG("wmcreate  \n"));
 		break;
 	case WM_TIMER:
-		if (wParam == 100 && _this->can_be_hooked)
-		{
-
-			KillTimer(hwnd, 100);
-			if (_this->SetHook)
-			{
-				_this->SetHook(hwnd);
-				vnclog.Print(LL_INTERR, VNCLOG("set SC hooks OK\n"));
-				_this->m_hookinited = TRUE;
-				if (_this->SetKeyboardFilterHooks) _this->SetKeyboardFilterHooks(_this->m_bIsInputDisabledByClient || settings->getDisableLocalInputs());
-				if (_this->SetMouseFilterHooks) _this->SetMouseFilterHooks(_this->m_bIsInputDisabledByClient || settings->getDisableLocalInputs());
-			}
-			else if (_this->SetHooks)
-			{
-				if (!_this->SetHooks(
-					GetCurrentThreadId(),
-					RFB_SCREEN_UPDATE,
-					RFB_COPYRECT_UPDATE,
-					RFB_MOUSE_UPDATE, 0
-				))
-				{
-					vnclog.Print(LL_INTERR, VNCLOG("failed to set system hooks\n"));
-					// Switch on full screen polling, so they can see something, at least...
-					settings->setPollFullScreen(TRUE);
-					_this->m_hookinited = FALSE;
-				}
-				else
-				{
-					vnclog.Print(LL_INTERR, VNCLOG("set hooks OK\n"));
-					_this->m_hookinited = TRUE;
-					// Start up the keyboard and mouse filters
-					if (_this->SetKeyboardFilterHook) _this->SetKeyboardFilterHook(_this->m_bIsInputDisabledByClient || settings->getDisableLocalInputs());
-					if (_this->SetMouseFilterHook) _this->SetMouseFilterHook(_this->m_bIsInputDisabledByClient || settings->getDisableLocalInputs());
-				}
-			}
-		}
 		if (wParam==1001 && settings->getEnableWin8Helper())
 			keepalive();
 		if (wParam == 110) {
@@ -193,53 +207,12 @@ DesktopWndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lParam)
 			KillTimer(hwnd, 110);
 		}
 		break;
-	case WM_MOUSESHAPE:
-		if (_this->can_be_hooked)
-		{
-			SetEvent(_this->trigger_events[3]);
-		}
-		break;
 	case WM_REQUESTMOUSESHAPE:
 		SetTimer(hwnd, 110, 3000, NULL);
 		break;
-	case WM_HOOKCHANGE:
-		if (wParam==1)
-			{
-				if (_this->m_hookinited==FALSE)
-							SetTimer(hwnd,100,1000,NULL);
-			}
-		else if (wParam==2)
-		{
-			if (_this->m_hookinited)
-				{
-					if (_this->SetHook)
-					{
-						if (_this->SetKeyboardFilterHooks) _this->SetKeyboardFilterHooks( _this->m_bIsInputDisabledByClient || settings->getEnableWin8Helper());
-						if (_this->SetMouseFilterHooks) _this->SetMouseFilterHooks( _this->m_bIsInputDisabledByClient || settings->getEnableWin8Helper());
-					}
-					else if (_this->SetHooks)
-					{
-						if (_this->SetKeyboardFilterHook) _this->SetKeyboardFilterHook( _this->m_bIsInputDisabledByClient || settings->getEnableWin8Helper());
-						if (_this->SetMouseFilterHook) _this->SetMouseFilterHook( _this->m_bIsInputDisabledByClient || settings->getEnableWin8Helper());
-					}
-				}
-		}
-		else if (_this->m_hookinited)
-			{
-				_this->m_hookinited=FALSE;
-				if (_this->UnSetHook)
-				{
-					vnclog.Print(LL_INTERR, VNCLOG("unset SC hooks OK\n"));
-					_this->UnSetHook(hwnd);
-				}
-				else if (_this->UnSetHooks)
-				{
-				if(!_this->UnSetHooks(GetCurrentThreadId()) )
-					vnclog.Print(LL_INTERR, VNCLOG("Unsethooks Failed\n"));
-				else vnclog.Print(LL_INTERR, VNCLOG("Unsethooks OK\n"));
-				}
-			}
-		return true;
+	case WM_UPDATEINPUTFILTERS:
+		_this->ApplyInputFilterState();
+		return 0;
 
 	case WM_QUERYENDSESSION:
 		return DefWindowProc(hwnd, iMsg, wParam, lParam);
@@ -250,28 +223,14 @@ DesktopWndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lParam)
 		DestroyWindow(hwnd);
 		break;
 	case WM_DESTROY:
-		KillTimer(hwnd, 100);
+		_this->m_onDefaultDesktop = false;
+		_this->m_sinkOnDefaultDesktop = false;
+		_this->SetInputFilters(false);
 		if (_this->m_hnextviewer!=NULL) ChangeClipboardChain(hwnd, _this->m_hnextviewer);
 		_this->m_hnextviewer=NULL;
-		if (_this->m_hookinited)
-			{
-				if (_this->UnSetHook)
-				{
-					vnclog.Print(LL_INTERR, VNCLOG("unset SC hooks OK\n"));
-					_this->UnSetHook(hwnd);
-				}
-				else if (_this->UnSetHooks)
-				{
-				if(!_this->UnSetHooks(GetCurrentThreadId()) )
-					vnclog.Print(LL_INTERR, VNCLOG("Unsethooks Failed\n"));
-				else vnclog.Print(LL_INTERR, VNCLOG("Unsethooks OK\n"));
-				}
-				_this->m_hookinited=FALSE;
-			}
 		vnclog.Print(LL_INTERR, VNCLOG("WM_DESTROY\n"));
 		PostQuitMessage(0); 
 		break;
-	///ddihook
 	case WM_SYSCOMMAND:
 		// User has clicked an item on the tray menu
 		switch (wParam)
@@ -319,26 +278,6 @@ DesktopWndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lParam)
 			return 0;
 
 	// GENERAL
-	case WM_APP + 10:
-		//ddEngine disconnected
-		//we need to restart it again
-		_this->m_displaychanged = TRUE;
-		_this->m_hookdriver = true;
-		if(_this->m_screenCapture)
-			_this->m_screenCapture->setBlocked(true);
-		break;
-	case WM_APP + 11:
-#ifdef _DEBUG
-		OutputDevMessage("ddengine NotifyPointerChange()");
-#endif
-		SetEvent(_this->trigger_events[3]);
-		break;
-	case WM_APP + 12:
-#ifdef _DEBUG
-		OutputDevMessage("ddengine NotifyScreenChange()");
-#endif
-		SetEvent(_this->trigger_events[0]);
-		break;
 	case WM_DPICHANGED:
 		_this->m_screensize_changed = true;
 	case WM_DISPLAYCHANGE:			
@@ -346,32 +285,7 @@ DesktopWndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lParam)
 		// We must kick off any clients since their screen size will be wrong
 		// WE change the clients screensize, if they support it.
 		vnclog.Print(LL_INTERR, VNCLOG("WM_DISPLAYCHANGE\n"));
-		// We First check if the Resolution changed is caused by a temp resolution switch
-		// For a temp resolution we don't use the driver, to fix the Mirror Driver
-		// to the new change, a resolution switch is needed, preventing screensaver locking.
-
-		if (_this->m_screenCapture != NULL) // Video Driver active
-		{
-			if (!_this->m_screenCapture->getBlocked())
-			{
-				_this->m_displaychanged = TRUE;
-				_this->m_hookdriver=true;
-				_this->m_screenCapture->setBlocked(true);
-				vnclog.Print(LL_INTERR, VNCLOG("Resolution switch detected, driver active\n"));
-			}
-			else
-			{
-				//Remove display change, cause by driver activation
-				_this->m_screenCapture->setBlocked(false);
-				vnclog.Print(LL_INTERR, VNCLOG("Resolution switch by driver activation removed\n"));
-			}
-		}
-		else
-		{
-				_this->m_displaychanged = TRUE;
-				_this->m_hookdriver=false;
-				vnclog.Print(LL_INTERR, VNCLOG("Resolution switch detected, driver NOT active\n"));
-		}
+		_this->m_displaychanged = TRUE;
 		return 0;
 
 	case WM_SYSCOLORCHANGE:
@@ -410,7 +324,7 @@ DesktopWndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lParam)
 
 	case WM_DRAWCLIPBOARD:
 		// adzm - 2010-07 - Fix clipboard hangs
-		if (_this->can_be_hooked && !_this->m_settingClipboardViewer)
+		if (_this->m_onDefaultDesktop && !_this->m_settingClipboardViewer)
 		{
 			// The clipboard contents have changed
 			if((GetClipboardOwner() != _this->Window()) &&
@@ -478,9 +392,6 @@ vncDesktop::InitWindow()
 		vnclog.Print(LL_INTERR, VNCLOG("InitWindow:SelectHDESK:!SetThreadDesktop \n"));
 	}
 	
-	ChangeWindowMessageFilter(RFB_SCREEN_UPDATE, MSGFLT_ADD);
-	ChangeWindowMessageFilter(RFB_COPYRECT_UPDATE, MSGFLT_ADD);
-	ChangeWindowMessageFilter(RFB_MOUSE_UPDATE, MSGFLT_ADD);
 	ChangeWindowMessageFilter(WM_QUIT, MSGFLT_ADD);
 	ChangeWindowMessageFilter(WM_SHUTDOWN, MSGFLT_ADD);
 
@@ -523,7 +434,7 @@ vncDesktop::InitWindow()
 				NULL);
 
 	if (m_hwnd == NULL) {
-		vnclog.Print(LL_INTERR, VNCLOG("failed to create hook window\n"));
+		vnclog.Print(LL_INTERR, VNCLOG("failed to create sink window\n"));
 		SetEvent(restart_event);
 		return FALSE;
 	}
@@ -535,52 +446,14 @@ vncDesktop::InitWindow()
 	// adzm - 2010-07 - Fix clipboard hangs
 	m_settingClipboardViewer = true;
 	m_hnextviewer = SetClipboardViewer(m_hwnd);
-	m_settingClipboardViewer = false;		
-	vnclog.Print(LL_INTERR, VNCLOG("OOOOOOOOOOOO load hookdll's\n"));
-	////////////////////////
-	hModuleVNCHook =NULL;
-	char szCurrentDir[MAX_PATH];
-	strcpy_s(szCurrentDir, winvncFolder);
-	strcat_s(szCurrentDir, "\\vnchooks.dll");
-	hSCModule=NULL;
-	char szCurrentDirSC[MAX_PATH];
-	strcpy_s(szCurrentDirSC, winvncFolder);
-#ifdef _X64
-			strcat_s(szCurrentDirSC,"\\schook_legacy64.dll");
-#else
-			strcat_s(szCurrentDirSC,"\\schook_legacy.dll");
-#endif
+	m_settingClipboardViewer = false;
 
+	HDESK sinkDesktop = GetThreadDesktop(GetCurrentThreadId());
+	m_onDefaultDesktop = GetUserObjectInformation(sinkDesktop, UOI_NAME, new_name, sizeof(new_name), &dummy)
+		&& strcmp(new_name, "Default") == 0;
+	m_sinkOnDefaultDesktop = m_onDefaultDesktop.load();
+	ApplyInputFilterState();
 
-	UnSetHooks=NULL;
-	SetMouseFilterHook=NULL;
-	SetKeyboardFilterHook=NULL;
-	SetMouseFilterHooks=NULL;
-	SetKeyboardFilterHooks=NULL;
-	SetHooks=NULL;
-
-	UnSetHook=NULL;
-	SetHook=NULL;
-
-	hModuleVNCHook = LoadLibrary(szCurrentDir);
-	hSCModule = LoadLibrary(szCurrentDirSC);//TOFIX resource leak
-	if (hModuleVNCHook)
-		{			
-			UnSetHooks = (UnSetHooksFn) GetProcAddress(hModuleVNCHook, "UnSetHooks" );
-			SetMouseFilterHook  = (SetMouseFilterHookFn) GetProcAddress(hModuleVNCHook, "SetMouseFilterHook" );
-			SetKeyboardFilterHook  = (SetKeyboardFilterHookFn) GetProcAddress(hModuleVNCHook, "SetKeyboardFilterHook" );
-			SetHooks  = (SetHooksFn) GetProcAddress(hModuleVNCHook, "SetHooks" );
-		}
-	if (hSCModule)
-		{
-			UnSetHook = (UnSetHookFn) GetProcAddress( hSCModule, "UnSetHook" );
-			SetHook  = (SetHookFn) GetProcAddress( hSCModule, "SetHook" );
-			SetMouseFilterHooks  = (SetMouseFilterHookFn) GetProcAddress( hSCModule, "SetMouseFilterHook" );
-			SetKeyboardFilterHooks  = (SetKeyboardFilterHookFn) GetProcAddress( hSCModule, "SetKeyboardFilterHook" );
-		}
-
-	///////////////////////////////////////////////
-	vnclog.Print(LL_INTERR, VNCLOG("OOOOOOOOOOOO start dispatch\n"));
 	MSG msg;
 	SetEvent(restart_event);
 	while (TRUE)
@@ -592,44 +465,13 @@ vncDesktop::InitWindow()
 			if (msg.message==WM_QUIT || fShutdownOrdered)
 				{
 					DestroyWindow(m_hwnd);
-					SetEvent(trigger_events[5]);
+					SetEvent(trigger_events[QuitEvent]);
 					break;
 				}
 			else if (msg.message==WM_SHUTDOWN)
 				{
 					DestroyWindow(m_hwnd);
 					break;
-				}
-			else if (msg.message==RFB_SCREEN_UPDATE)
-				{
-					wcscpy_s(g_hookstring,L"vnchook");
-					if (can_be_hooked)
-					{
-					rfb::Rect rect;
-					rect.tl = rfb::Point((SHORT)LOWORD(msg.wParam), (SHORT)HIWORD(msg.wParam));
-					rect.br = rfb::Point((SHORT)LOWORD(msg.lParam), (SHORT)HIWORD(msg.lParam));
-					//Buffer coordinates
-					rect.tl.x-=m_ScreenOffsetx;
-					rect.br.x-=m_ScreenOffsetx;
-					rect.tl.y-=m_ScreenOffsety;
-					rect.br.y-=m_ScreenOffsety;
-
-					rect = rect.intersect(m_Cliprect);
-					if (!rect.is_empty())
-						{
-							while (lock_region_add) Sleep(5);
-							rgnpump.assign_union(rect);
-							SetEvent(trigger_events[1]);
-						}
-					}
-				}
-			else if (msg.message==RFB_MOUSE_UPDATE)
-				{
-					if (can_be_hooked)
-					{
-					SetCursor((HCURSOR) msg.wParam);
-					SetEvent(trigger_events[2]);
-					}
 				}
 			else
 				{
@@ -644,10 +486,6 @@ vncDesktop::InitWindow()
 		Sleep(100);
 	}
 	KillTimer(m_hwnd,1001);
-	if (hModuleVNCHook)
-		FreeLibrary(hModuleVNCHook);
-	if (hSCModule)
-		FreeLibrary(hSCModule);
 	SetThreadDesktop(old_desktop);
     CloseDesktop(desktop);
 	m_hwnd = NULL;

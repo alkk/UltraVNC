@@ -486,14 +486,6 @@ IDR_WEBVIEWER_INDEX_HTML HTML                    "res/webviewer_index.html"
 	#if defined(SC_20)
 	/////////////////////////////////////////////////////////////////////////////
 	//
-	// DLL
-	//
-
-	IDR_DLL1                DLL                     "res/ddengine.dll"
-
-
-	/////////////////////////////////////////////////////////////////////////////
-	//
 	// ENCRYPTIONDLL
 	//
 	IDR_ENCRYPTIONDLL1      ENCRYPTIONDLL           "res/SecureVNCPlugin.dsm"
@@ -704,9 +696,6 @@ BEGIN
     IDS_START_SERVICE_QUESTION      "Möchten Sie den UltraVNC Dienst starten?" 
     IDS_SYSTEM_CAPTION               "System" 
     IDS_SERVICE_CAPTION              "Dienst" 
-    IDS_CURRENT_DRIVER_OLD          "Aktueller Treiber ist zu alt für diese Version\nAktualisieren Sie den Treiber oder deaktivieren Sie den Video-Hook-Treiber\n in den Servereinstellungen" 
-    IDS_DRIVER_NOT_FOUND_REBOOT     "Treiber nicht gefunden: Möglicherweise ist ein Neustart nach der Installation erforderlich" 
-    IDS_DRIVER_INFO_REQUIRED_VERSION "Treiber-Info: Erforderliche Version 1.00.22" 
     IDS_FAILED_OPEN_SVC_MGR         "Dienststeuerungs-Manager konnte nicht geöffnet werden" 
     IDS_FAILED_PERMISSION_DENIED    "Fehlgeschlagen: Zugriff verweigert" 
     IDS_FAILED_CREATE_SVC           "Neuer Dienst konnte nicht erstellt werden" 
@@ -718,14 +707,6 @@ BEGIN
     IDS_ERROR_CAPTION                "Fehler" 
     IDS_UAC_DISABLED_REGISTRY        "UAC ist deaktiviert, Registrierungsänderungen für CAD erforderlich" 
     IDS_VERIFY_SAME_FOLDER           "Überprüfen Sie, ob winvnc.exe und uvnc_settings im selben Ordner sind\n uvnc_service kann nicht erstellt werden"
-    IDS_DRIVER_FOUND                 "Treiber gefunden. " 
-    IDS_DRIVER_VERSION_OK            "Treiberversion OK " 
-    IDS_DRIVER_VERSION_NOT_OK        "Treiberversion ist nicht 1.00.22 " 
-    IDS_DRIVER_NOT_ACTIVATED         "Treiber nicht aktiviert, ist der Viewer verbunden?" 
-    IDS_DRIVER_ONLY_SERVICE_ADMIN    "Ein Mirror-Treiber kann nur gestartet werden, wenn UltraVNC Server als Dienst oder als Admin läuft" 
-    IDS_DRIVER_ACTIVE                " Treiber aktiv" 
-    IDS_DRIVER_ACCESS_OK             " Zugriff OK" 
-    IDS_DRIVER_ACCESS_DENIED         " Zugriff verweigert, Berechtigungsproblem"
     IDS_LANGUAGE_NAME                "Deutsch"
 END 
 
@@ -887,22 +868,8 @@ IDD_FORM_capture DIALOGEX 0, 0, 361, 209
 STYLE DS_SETFONT | DS_FIXEDSYS | WS_CHILD
 FONT 11, "MS Shell Dlg", 400, 0, 0x0
 BEGIN
-    CONTROL         "Gesamten Bildschirm abfragen",IDC_POLL_FULLSCREEN,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,13,21,112,13
-    CONTROL         "Vordergrundfenster abfragen",IDC_POLL_FOREGROUND,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,21,34,89,15
-    CONTROL         "Fenster unter Cursor abfragen",IDC_POLL_UNDER_CURSOR,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,21,50,104,12
-    CONTROL         "Nur Konsolenfenster abfragen",IDC_CONSOLE_ONLY,"Button",BS_AUTOCHECKBOX | BS_MULTILINE | WS_TABSTOP,161,34,99,15
-    CONTROL         "Nur bei Ereignis abfragen",IDC_ONEVENT_ONLY,"Button",BS_AUTOCHECKBOX | BS_MULTILINE | WS_TABSTOP,161,50,78,12
-    CONTROL         "System-Hook (vnchook.dll)",IDC_HOOK,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,13,84,110,10
-    CONTROL         "Mirror Driver (<= Windows 7)",IDC_DRIVER,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,13,100,205,10
-    CONTROL         "Niedrige Genauigkeit (Turbo-Geschwindigkeit)",IDC_TURBOMODE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,13,68,112,10
-    PUSHBUTTON      "MIRROR-TREIBER PRÜFEN",IDC_CHECKDRIVER,13,156,92,11
     EDITTEXT        IDC_MAXCPU,54,176,40,14,ES_AUTOHSCROLL | ES_NUMBER
     LTEXT           "Max CPU",IDC_STATIC,13,178,34,8
-    LTEXT           "Erhöhter Zugriff erforderlich: Dienst oder als Admin ausführen",IDC_STATICELEVATED,185,154,166,19
-    CONTROL         "Auto",IDC_AUTOCAPT1,"Button",BS_AUTORADIOBUTTON,97,116,31,10
-    CONTROL         "Pixel",IDC_AUTOCAPT2,"Button",BS_AUTORADIOBUTTON,161,116,31,10
-    CONTROL         "Blit",IDC_AUTOCAPT3,"Button",BS_AUTORADIOBUTTON,225,116,25,10
-    LTEXT           "Legacy-Aufnahme",IDC_STATIC,13,116,54,8
     CONTROL         "",IDC_SLIDERFPS,"msctls_trackbar32",TBS_AUTOTICKS | TBS_TOP | WS_TABSTOP,71,130,133,12
     LTEXT           "Max FPS",IDC_STATICFPS5,13,133,29,8
     LTEXT           "60",IDC_STATICFPS,214,134,9,8

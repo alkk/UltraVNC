@@ -13,6 +13,7 @@
 #include "stdhdrs.h"
 #include "common/inifile.h"
 #include "rfb.h"
+#include <atomic>
 
 #define MAXPWLEN 8
 #define MAXMSPWLEN 32
@@ -224,40 +225,10 @@ public:
 	BOOL getScExit() { return m_pref_ScExit; };
 	BOOL getScPrompt() { return m_pref_ScPrompt; };
 
-	void setTurboMode(BOOL value) { m_pref_TurboMode = value; };
-	BOOL getTurboMode() { return m_pref_TurboMode; };
-	void setPollUnderCursor(BOOL value) { m_pref_PollUnderCursor = value; };
-	BOOL getPollUnderCursor() { return m_pref_PollUnderCursor; };
-	void setPollForeground(BOOL value) { m_pref_PollForeground = value; };
-	BOOL getPollForeground() { return m_pref_PollForeground; };
-
-	void setPollFullScreen(BOOL value) { m_pref_PollFullScreen = value; };
-	BOOL getPollFullScreen() { return m_pref_PollFullScreen; };
-
-	void setPollConsoleOnly(BOOL value) { m_pref_PollConsoleOnly = value; };
-	BOOL getPollConsoleOnly() { return m_pref_PollConsoleOnly; };
-
-	void setPollOnEventOnly(BOOL value) { m_pref_PollOnEventOnly = value; };
-	BOOL getPollOnEventOnly() { return m_pref_PollOnEventOnly; };
-
-	void setVirtual(BOOL value) { m_pref_Virtual = value; };
-	BOOL getVirtual() { return m_pref_Virtual; };
-
-	void setHook(BOOL value) { m_pref_Hook = value; };
-	BOOL getHook() { return m_pref_Hook; };
-
-	void setDriver(BOOL value) { m_pref_Driver = value; };
-	BOOL getDriver() { return m_pref_Driver; };
-
-	void setddEngine(BOOL value) { m_pref_ddEngine = value; };
-	BOOL getddEngine() { return m_pref_ddEngine; };
-
 	void setMaxCpu(int value) { m_pref_MaxCpu = value; };
 	int getMaxCpu() { return m_pref_MaxCpu; };
 	void setMaxFPS(int value) { m_pref_MaxFPS = value; };
 	int getMaxFPS() { return m_pref_MaxFPS; };
-	void setAutocapt(BOOL value) { m_pref_autocapt = value; };
-	BOOL getAutocapt() { return m_pref_autocapt; };
 
 	void setGroup1(TCHAR* value) { strcpy_s(m_pref_group1, value); };
 	TCHAR* getGroup1() { return m_pref_group1; };
@@ -343,7 +314,7 @@ private:
 	BOOL m_pref_RemoveFontSmoothing;
 	BOOL m_pref_EnableRemoteInputs;
 	int m_pref_LockSettings;
-	BOOL m_pref_DisableLocalInputs;
+	std::atomic<BOOL> m_pref_DisableLocalInputs;
 	BOOL m_pref_EnableJapInput;
 	BOOL m_pref_ForceCursorShape;
 	BOOL m_pref_EnableUnicodeInput;
@@ -402,19 +373,8 @@ private:
 	bool m_pref_ScExit;
 	bool m_pref_ScPrompt;
 
-	BOOL m_pref_TurboMode;
-	BOOL m_pref_PollUnderCursor;
-	BOOL m_pref_PollForeground;
-	BOOL m_pref_PollFullScreen;
-	BOOL m_pref_PollConsoleOnly;
-	BOOL m_pref_PollOnEventOnly;
 	LONG m_pref_MaxCpu;
 	LONG m_pref_MaxFPS;
-	BOOL m_pref_Driver;
-	BOOL m_pref_Hook;
-	BOOL m_pref_Virtual;
-	bool m_pref_ddEngine;
-	int m_pref_autocapt;
 	BOOL m_pref_ipv6_allowed;
 	bool m_pref_RunninAsAdministrator;
 

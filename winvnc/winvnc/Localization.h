@@ -103,9 +103,6 @@ char sz_ID_STOP_SERVICE_QUESTION[128];
 char sz_ID_START_SERVICE_QUESTION[128];
 char sz_ID_SYSTEM_CAPTION[64];
 char sz_ID_SERVICE_CAPTION[64];
-char sz_ID_CURRENT_DRIVER_OLD[256];
-char sz_ID_DRIVER_NOT_FOUND_REBOOT[128];
-char sz_ID_DRIVER_INFO_REQUIRED_VERSION[128];
 char sz_ID_FAILED_OPEN_SVC_MGR[128];
 char sz_ID_FAILED_PERMISSION_DENIED[128];
 char sz_ID_FAILED_CREATE_SVC[128];
@@ -119,14 +116,6 @@ char sz_ID_UAC_DISABLED_REGISTRY[128];
 char sz_ID_VERIFY_SAME_FOLDER[256];
 
 // Driver message string definitions
-char sz_ID_DRIVER_FOUND[64];
-char sz_ID_DRIVER_VERSION_OK[64];
-char sz_ID_DRIVER_VERSION_NOT_OK[64];
-char sz_ID_DRIVER_NOT_ACTIVATED[128];
-char sz_ID_DRIVER_ONLY_SERVICE_ADMIN[128];
-char sz_ID_DRIVER_ACTIVE[64];
-char sz_ID_DRIVER_ACCESS_OK[64];
-char sz_ID_DRIVER_ACCESS_DENIED[64];
 
 
 int Load_Localization(HINSTANCE hInstance) 
@@ -210,9 +199,6 @@ int Load_Localization(HINSTANCE hInstance)
    LoadString(hInstance, IDS_START_SERVICE_QUESTION, sz_ID_START_SERVICE_QUESTION, 128 -1);
    LoadString(hInstance, IDS_SYSTEM_CAPTION, sz_ID_SYSTEM_CAPTION, 64 -1);
    LoadString(hInstance, IDS_SERVICE_CAPTION, sz_ID_SERVICE_CAPTION, 64 -1);
-   LoadString(hInstance, IDS_CURRENT_DRIVER_OLD, sz_ID_CURRENT_DRIVER_OLD, 256 -1);
-   LoadString(hInstance, IDS_DRIVER_NOT_FOUND_REBOOT, sz_ID_DRIVER_NOT_FOUND_REBOOT, 128 -1);
-   LoadString(hInstance, IDS_DRIVER_INFO_REQUIRED_VERSION, sz_ID_DRIVER_INFO_REQUIRED_VERSION, 128 -1);
    LoadString(hInstance, IDS_FAILED_OPEN_SVC_MGR, sz_ID_FAILED_OPEN_SVC_MGR, 128 -1);
    LoadString(hInstance, IDS_FAILED_PERMISSION_DENIED, sz_ID_FAILED_PERMISSION_DENIED, 128 -1);
    LoadString(hInstance, IDS_FAILED_CREATE_SVC, sz_ID_FAILED_CREATE_SVC, 128 -1);
@@ -226,14 +212,6 @@ int Load_Localization(HINSTANCE hInstance)
    LoadString(hInstance, IDS_VERIFY_SAME_FOLDER, sz_ID_VERIFY_SAME_FOLDER, 256 -1);
 
    // LoadString calls for driver messages
-   LoadString(hInstance, IDS_DRIVER_FOUND, sz_ID_DRIVER_FOUND, 64 -1);
-   LoadString(hInstance, IDS_DRIVER_VERSION_OK, sz_ID_DRIVER_VERSION_OK, 64 -1);
-   LoadString(hInstance, IDS_DRIVER_VERSION_NOT_OK, sz_ID_DRIVER_VERSION_NOT_OK, 64 -1);
-   LoadString(hInstance, IDS_DRIVER_NOT_ACTIVATED, sz_ID_DRIVER_NOT_ACTIVATED, 128 -1);
-   LoadString(hInstance, IDS_DRIVER_ONLY_SERVICE_ADMIN, sz_ID_DRIVER_ONLY_SERVICE_ADMIN, 128 -1);
-   LoadString(hInstance, IDS_DRIVER_ACTIVE, sz_ID_DRIVER_ACTIVE, 64 -1);
-   LoadString(hInstance, IDS_DRIVER_ACCESS_OK, sz_ID_DRIVER_ACCESS_OK, 64 -1);
-   LoadString(hInstance, IDS_DRIVER_ACCESS_DENIED, sz_ID_DRIVER_ACCESS_DENIED, 64 -1);
 
 
   return 0;
@@ -321,9 +299,6 @@ extern char sz_ID_STOP_SERVICE_QUESTION[128];
 extern char sz_ID_START_SERVICE_QUESTION[128];
 extern char sz_ID_SYSTEM_CAPTION[64];
 extern char sz_ID_SERVICE_CAPTION[64];
-extern char sz_ID_CURRENT_DRIVER_OLD[256];
-extern char sz_ID_DRIVER_NOT_FOUND_REBOOT[128];
-extern char sz_ID_DRIVER_INFO_REQUIRED_VERSION[128];
 extern char sz_ID_FAILED_OPEN_SVC_MGR[128];
 extern char sz_ID_FAILED_PERMISSION_DENIED[128];
 extern char sz_ID_FAILED_CREATE_SVC[128];
@@ -337,14 +312,6 @@ extern char sz_ID_UAC_DISABLED_REGISTRY[128];
 extern char sz_ID_VERIFY_SAME_FOLDER[256];
 
 // Driver message string declarations
-extern char sz_ID_DRIVER_FOUND[64];
-extern char sz_ID_DRIVER_VERSION_OK[64];
-extern char sz_ID_DRIVER_VERSION_NOT_OK[64];
-extern char sz_ID_DRIVER_NOT_ACTIVATED[128];
-extern char sz_ID_DRIVER_ONLY_SERVICE_ADMIN[128];
-extern char sz_ID_DRIVER_ACTIVE[64];
-extern char sz_ID_DRIVER_ACCESS_OK[64];
-extern char sz_ID_DRIVER_ACCESS_DENIED[64];
 
 // Function to reload localization strings
 extern int Load_Localization(HINSTANCE hInstance);

@@ -323,22 +323,8 @@ IDD_FORM_capture DIALOGEX 0, 0, 361, 209
 STYLE DS_SETFONT | DS_FIXEDSYS | WS_CHILD
 FONT 11, "MS Shell Dlg", 400, 0, 0x0
 BEGIN
-    CONTROL         "Опрос всего экрана",IDC_POLL_FULLSCREEN,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,13,21,112,13
-    CONTROL         "Опрос активного окна",IDC_POLL_FOREGROUND,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,21,34,89,15
-    CONTROL         "Опрос окна под курсором",IDC_POLL_UNDER_CURSOR,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,21,50,104,12
-    CONTROL         "Опрос только консольных окон",IDC_CONSOLE_ONLY,"Button",BS_AUTOCHECKBOX | BS_MULTILINE | WS_TABSTOP,161,34,99,15
-    CONTROL         "Опрос только по событию",IDC_ONEVENT_ONLY,"Button",BS_AUTOCHECKBOX | BS_MULTILINE | WS_TABSTOP,161,50,78,12
-    CONTROL         "System HookDll (vnchook.dll)",IDC_HOOK,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,13,84,110,10
-    CONTROL         "Mirror Driver (<= Windows 7)",IDC_DRIVER,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,13,100,205,10
-    CONTROL         "Низкая точность (турбо)",IDC_TURBOMODE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,13,68,112,10
-    PUSHBUTTON      "ПРОВЕРИТЬ Mirror driver",IDC_CHECKDRIVER,13,156,109,11
     EDITTEXT        IDC_MAXCPU,54,176,40,14,ES_AUTOHSCROLL | ES_NUMBER
     LTEXT           "Макс. CPU",IDC_STATIC,13,178,39,8
-    LTEXT           "Нужны права: служба или запуск админом",IDC_STATICELEVATED,185,154,166,19
-    CONTROL         "Авто",IDC_AUTOCAPT1,"Button",BS_AUTORADIOBUTTON,97,116,31,10
-    CONTROL         "Пиксель",IDC_AUTOCAPT2,"Button",BS_AUTORADIOBUTTON,161,116,31,10
-    CONTROL         "Blit",IDC_AUTOCAPT3,"Button",BS_AUTORADIOBUTTON,225,116,25,10
-    LTEXT           "Legacy-захват",IDC_STATIC,13,116,64,8
     CONTROL         "",IDC_SLIDERFPS,"msctls_trackbar32",TBS_AUTOTICKS | TBS_TOP | WS_TABSTOP,71,130,133,12
     LTEXT           "Макс. FPS",IDC_STATICFPS5,13,133,45,8
     LTEXT           "60",IDC_STATICFPS,214,134,9,8
@@ -780,14 +766,6 @@ IDR_WEBVIEWER_INDEX_HTML HTML                    "res/webviewer_index.html"
 	#if defined(SC_20)
 	/////////////////////////////////////////////////////////////////////////////
 	//
-	// DLL
-	//
-
-	IDR_DLL1                DLL                     "res/ddengine.dll"
-
-
-	/////////////////////////////////////////////////////////////////////////////
-	//
 	// ENCRYPTIONDLL
 	//
 	IDR_ENCRYPTIONDLL1      ENCRYPTIONDLL           "res/SecureVNCPlugin.dsm"
@@ -1086,10 +1064,6 @@ BEGIN
     IDS_START_SERVICE_QUESTION "Запустить службу UltraVNC?"
     IDS_SYSTEM_CAPTION      "Система"
     IDS_SERVICE_CAPTION     "Служба"
-    IDS_CURRENT_DRIVER_OLD  "Текущий драйвер слишком стар для этой версии\nОбновите драйвер или отключите Video hook driver\nв настройках сервера"
-    IDS_DRIVER_NOT_FOUND_REBOOT 
-                            "Драйвер не найден: возможно, нужна перезагрузка после установки"
-    IDS_DRIVER_INFO_REQUIRED_VERSION "Драйвер: требуется версия 1.00.22"
     IDS_FAILED_OPEN_SVC_MGR "Не удалось открыть диспетчер управления службами"
     IDS_FAILED_PERMISSION_DENIED "Сбой: доступ запрещён"
     IDS_FAILED_CREATE_SVC   "Не удалось создать новую службу"
@@ -1106,16 +1080,6 @@ END
 STRINGTABLE
 BEGIN
     IDS_VERIFY_SAME_FOLDER  "Проверьте, что winvnc.exe и uvnc_settings находятся в одной папке\nневозможно создать uvnc_service"
-    IDS_DRIVER_FOUND        "Драйвер найден. "
-    IDS_DRIVER_VERSION_OK   "Версия драйвера OK "
-    IDS_DRIVER_VERSION_NOT_OK "Версия драйвера не 1.00.22 "
-    IDS_DRIVER_NOT_ACTIVATED 
-                            "Драйвер не активирован; viewer сейчас подключён?"
-    IDS_DRIVER_ONLY_SERVICE_ADMIN 
-                            "Mirror Driver можно запустить, только если UltraVNC Server работает как служба или от администратора"
-    IDS_DRIVER_ACTIVE       " драйвер активен"
-    IDS_DRIVER_ACCESS_OK    " доступ OK"
-    IDS_DRIVER_ACCESS_DENIED " доступ запрещён, проблема прав"
     IDS_LANGUAGE_NAME       "Русский"
 END
 

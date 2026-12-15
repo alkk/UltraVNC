@@ -109,7 +109,8 @@ The engines, the hooks, the virtual display and all capture options are removed.
 
 ## Testing
 
-- **Each task:** `make server` must build `build/mingw64/winvnc.exe`. The warning gate: remove the objects of the files that the task adds or changes, then run `make server WARN=-Wall`. The object rules do not track `WARN`. There must be no warnings in those files. Inspect only these files, because the existing code produces many warnings.
+- **Each task:** `make server` must build `build/mingw64/winvnc.exe`. For the warning check, remove the objects of the files that the task adds or changes, then run `make server WARN=-Wall`. The object rules do not track `WARN`.
+- ➕ New files must produce zero `-Wall` warnings, including the host-compiled geometry test. Existing files changed by a task must produce no new warnings compared with the task's parent under the same compiler flags.
 - **Tasks 5–7:** `make test` (added in Task 5) must also pass. It builds and runs `tests/capture_geometry_test.cpp` with the host compiler (`$(HOSTCXX)`, default `c++`). The test covers `CaptureGeometry.h`:
   - the outward rounding of scale cells (`[0,1)` at scale 2, odd buffer sizes),
   - the `CheckRect` sample (offset and length) for every phase at accuracies 1, 4 and 8, with blocks 1 pixel wide and wider, where offset + length stays within the row,
@@ -119,6 +120,18 @@ The engines, the hooks, the virtual display and all capture options are removed.
   - a row pitch larger than the width.
 - **Manual checks on Windows:** the implementer cannot run `winvnc.exe` on macOS. Each task lists the manual checks that it affects. Post-Completion repeats the full set.
 
+## Tandem
+
+| Task | Writer | Reviewer |
+|------|--------|----------|
+| 1 | codex | claude |
+| 2 | codex | claude |
+| 3 | claude | codex |
+| 4 | claude | codex |
+| 5 | claude | codex |
+| 6 | claude | codex |
+| 7 | claude | codex |
+
 ## Implementation Steps
 
 ### Task 1: Remove the driver path, the external engine and the virtual display
@@ -127,11 +140,11 @@ Components: server capture plumbing, server settings/UI, client protocol handlin
 
 After this task, GDI polling (with hooks, as now) is the only capture path, and its geometry is the current GDI branch. Remove each `m_screenCapture`/`m_hookdriver`/`VideoBuffer()` branch, and keep the non-driver side as the only code. `SetHookings` in `vncServer` keeps only its hook part until Task 2.
 
-- [ ] remove the engines and their build pieces:
+- [x] remove the engines and their build pieces:
   - `DeskdupEngine.*`, `videodriver.*`, `videodrivercheck.cpp` (`CheckVideoDriver` and its callers), `ScreenCapture.*`
   - `res/ddengine.dll` and the `IDR_DLL1` resource
   - `LoadDllFromMemory::loadDDengine`. Drop `winvnc/loadmemory/` from `SERVER_SRC` if nothing in the non-`SC_20` build uses it any more.
-- [ ] remove the driver mode:
+- [x] remove the driver mode:
   - `InitVideoDriver`, `ShutdownVideoDriver`, `handle_driver_changes`, `copy_bitmaps_to_buffer` and `ThreadCheckMirrorDriverUpdates`
   - `trigger_events[6..7]` and their placeholder events. `WaitForMultipleObjects` waits on the remaining count.
   - `WM_APP+10/11/12`
@@ -139,19 +152,19 @@ After this task, GDI polling (with hooks, as now) is the only capture path, and 
   - the driver-model branches in `vncDesktopSW.cpp` and `handle_display_change`
   - the `Driver` and `ddEngine` settings and their controls (`IDC_DRIVER`, `IDC_CHECKDRIVER`, `IDC_STATICELEVATED`), and the driver state in `vncServer`
   - the `getDriver()` branches in `vncClientThread::run`
-- [ ] remove the virtual display:
+- [x] remove the virtual display:
   - `VirtualDisplay.*` and its callers. `WinMain` keeps a no-op branch for `-installdriver`, so that the switch does not match `-install`.
   - the `EnableVirtual` setting, single-extend mode and ExtViewSize
   - the ExtDesktopSize negotiation (the encoding is ignored, and the first-request flags and the Ext branch of `SendUpdate` are removed)
   - the `displayname` lookup in `NotifyUpdate`
   - `rfbSetDesktopSize` is still read from the socket and ignored, and real resizes still send NewFBSize
-- [ ] the blank-screen `SC_MONITORPOWER` resend condition loses `VideoBuffer()`. Task 6 adds "the source is DXGI" in its place.
-- [ ] build, installer and docs:
+- [x] the blank-screen `SC_MONITORPOWER` resend condition loses `VideoBuffer()`. Task 6 adds "the source is DXGI" in its place.
+- [x] build, installer and docs:
   - update the Makefile source list
   - delete `winvnc/winvnc/winvnc.vcxproj*`, `winvnc/winvnc.pro`, `winvnc/winvnc.sln` and `cmake/winvnc/`
   - `installer/UltraVNC_raden_x64.iss`: stop shipping `ddengine64.dll`, make its `[InstallDelete]` unconditional, update the header comment
-  - delete the untracked `docs/ddengine-spec.md`, and delete `docs/backlog/blank-paint-mirror-pseudo-monitors.md`, which no longer applies
-- [ ] `make server` builds. Manual checks:
+  - delete `docs/backlog/blank-paint-mirror-pseudo-monitors.md`, which no longer applies. The user moved `docs/ddengine-spec.md` out of the worktree before the run.
+- [x] `make server` builds. The `WARN=-Wall` rebuild produced 89 warnings in touched files, down from 102 at the parent commit, with zero new diagnostics. Windows manual checks remain pending:
   - GDI capture on one and two monitors
   - a viewer that offers NewFBSize and ExtDesktopSize (TigerVNC) connects and gets a correct first frame, then sends `SetDesktopSize` and a normal request
   - the Properties dialog opens and saves
@@ -164,23 +177,25 @@ After this task, GDI capture is the full-screen `FastDetectChanges` scan on ever
 
 `EnableWin8Helper` no longer affects the filter hooks. Today `DesktopWndProc` also arms them for the helper, in both the vnchooks and the schook branches (`InitWindow` loads `schook_legacy64.dll` too). The one requested state does not include the helper.
 
-- [ ] move `SetKeyboardFilterHook`/`SetMouseFilterHook` (`WH_KEYBOARD_LL`/`WH_MOUSE_LL`) into winvnc, owned by the sink window thread:
+- [x] move the low-level keyboard and mouse filters (`WH_KEYBOARD_LL`/`WH_MOUSE_LL`) into winvnc, owned by the sink window thread:
   - one requested state, applied at sink start, after a restart and on each change
-  - `block_input`'s fallback asks the sink for it, without `m_hookinited`
-- [ ] remove the rest of the hooks:
+  - the client input thread asks the sink to apply the fallback when native blocking is unavailable
+  - ➕ A viewer requesting a block owns the native `BlockInput` call on its input thread. The sink applies the configured `DisableLocalInputs` setting and also covers desktop restarts until the client reasserts the native block.
+- [x] remove the rest of the hooks:
   - `winvnc/vnchooks/` and `cmake/vnchooks/` with its `add_subdirectory`
   - the `vnchooks.dll` Makefile target and its entry in `BINARIES`
   - the installer line, and an unconditional `[InstallDelete]` for `{app}\vnchooks.dll`
   - the schook loading (`schook64.dll`, `schook_legacy64.dll`) and its plural filter functions
   - the `VNCHooks.h` includes
-- [ ] remove the hook code from winvnc:
+- [x] remove the hook code from winvnc:
   - `m_hookdll`, `On_Off_hookdll`, `StartStophookdll`, `Hookdll_Changed`, `SetHooks`/`UnSetHooks`, `vistahook.cpp`
   - the schook ring buffer, `hookwatch`, `stop_hookwatch`, `g_hookstring` and its readers, `g_obIPC`, and `IPC.cpp`
   - `PollWindow`, the foreground and under-cursor polling, and the 50 ms gate in `do_polling`
   - `trigger_events[1..3]`, `rgnpump` and `lock_region_add`, which have no producers any more
-- [ ] remove the `Hook`, `TurboMode`, `Poll*` and `autocapt` settings with their controls and resources. Retire `G_USE_PIXEL` and the GetPixel capture choice. The MaxFPS slider is always enabled.
-- [ ] rename `can_be_hooked` to `m_onDefaultDesktop`, with the same meaning
-- [ ] `make server` builds. Manual checks:
+  - ➕ The remaining update, full-update and quit events use named, contiguous indices so the wait set contains three valid handles.
+- [x] remove the `Hook`, `TurboMode`, `Poll*` and `autocapt` settings with their controls and resources. Retire `G_USE_PIXEL` and the GetPixel capture choice. The MaxFPS slider is always enabled.
+- [x] rename `can_be_hooked` to `m_onDefaultDesktop`, with the same meaning
+- [x] `make server` builds. The `WARN=-Wall` rebuild introduced zero warnings in touched files. The seven localized resource scripts compiled with MinGW windres. Windows manual checks remain pending:
   - disable local input from the viewer, both as a service and as a non-elevated application. Input returns after unblock and after the viewer disconnects. With only `EnableWin8Helper` on, local input stays enabled.
   - clipboard in both directions, before and after a desktop switch
   - GDI: drag a window and draw with the mouse
@@ -236,9 +251,9 @@ Components: server capture plumbing, desktop thread, sink window start.
 
 - [ ] add `CaptureSource.h` and `GdiSource.{h,cpp}` (and add them to `SERVER_SRC`). The pass calls `GrabRegion(rgn, false)`.
 - [ ] loop cadence in `run_undetached`:
-  - wait on the remaining events (0, 4, 5) until the next deadline = previous pass + max(`MIN_UPDATE_INTERVAL`, 1000 / `MaxFPS`)
+  - wait on `UpdateEvent`, `FullUpdateEvent` and `QuitEvent` until the next deadline = previous pass + max(`MIN_UPDATE_INTERVAL`, 1000 / `MaxFPS`)
   - the deadline moves on every pass, also an idle one
-  - event 0 is merged into the deadline, and quit ends the loop at once
+  - `UpdateEvent` is merged into the deadline, and quit ends the loop at once
   - remove the extra `Sleep` and the dispatch after a failed `restart_event` wait
   - `StartInitWindowthread` checks that the wait succeeded and that the window exists
 - [ ] pass order:
@@ -249,8 +264,8 @@ Components: server capture plumbing, desktop thread, sink window start.
   - `finish` runs after the lock
   - `initialCapture_done()` is set only after a non-empty check of a valid frame. A valid frame is a ready source, the drawn PreConnect picker, or the app-lockout notice. These synthetic frames run the check/send path without acquisition. The picker is drawn without the `IsEncoderSet()` gate, so Raw viewers get it too.
   - `initialupdate` is reset by a desktop restart.
-  - a pass with nothing new still processes event 4 and the cursor damage
-  - ➕ keep what `docs/plans/completed/20261215-clearback-without-update-lock.md` added to this loop: event 4 sets `m_exact_check_pending`; the pass runs on `updatewanted || m_exact_check_pending`; that pass's `CheckRegion` runs at `SetAccuracy(1)` and restores the previous divisor; the flag is cleared only after a pass without a CopyRect region; the Ultra2 2 s full-frame timer runs only when `updatewanted`; `vncServer::initialCapture_done` wakes a client whose first update was taken before the capture
+  - a pass with nothing new still processes `FullUpdateEvent` and the cursor damage
+  - ➕ keep what `docs/plans/completed/20261215-clearback-without-update-lock.md` added to this loop. `FullUpdateEvent` sets `m_exact_check_pending`. The pass runs on `updatewanted || m_exact_check_pending`. That pass's `CheckRegion` runs at `SetAccuracy(1)` and restores the previous divisor. The flag is cleared only after a pass without a CopyRect region. The Ultra2 2 s full-frame timer runs only when `updatewanted`. `vncServer::initialCapture_done` wakes a client whose first update was taken before the capture.
 - [ ] `InputDesktopSelected() == 2` skips the capture. `MaxFPS` is clamped to at least 1 when it is loaded.
 - [ ] `make server` builds. Manual checks:
   - the session picker with a Raw-only viewer

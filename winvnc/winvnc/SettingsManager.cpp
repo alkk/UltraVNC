@@ -12,7 +12,6 @@
 #include "SettingsManager.h"
 #include <common/rfb.h>
 #include "vncpasswd.h"
-#include <VersionHelpers.h>
 #include <userenv.h>
 #include "credentials.h"
 #include <tchar.h>
@@ -406,19 +405,8 @@ void SettingsManager::setDefaults()
 
 #endif // SC_20
 
-	m_pref_ddEngine = IsWindows8OrGreater();
-	m_pref_TurboMode = TRUE;
-	m_pref_PollUnderCursor = FALSE;
-	m_pref_PollForeground = FALSE;
-	m_pref_PollFullScreen = TRUE;
-	m_pref_PollConsoleOnly = FALSE;
-	m_pref_PollOnEventOnly = FALSE;
 	m_pref_MaxCpu = 100;
 	m_pref_MaxFPS = 25;
-	m_pref_Driver = CheckVideoDriver(0);
-	m_pref_Hook = TRUE;
-	m_pref_Virtual = FALSE;
-	m_pref_autocapt = 1;
 	m_pref_ipv6_allowed = false;
 
 	m_pref_RunninAsAdministrator = false;
@@ -591,22 +579,10 @@ void SettingsManager::load()
 	m_pref_locdom2 = iniFile.ReadInt("admin_auth", "locdom2", m_pref_locdom2);
 	m_pref_locdom3 = iniFile.ReadInt("admin_auth", "locdom3", m_pref_locdom3);
 #endif // SC_20
-	m_pref_TurboMode = iniFile.ReadInt("poll", "TurboMode", m_pref_TurboMode);
-	m_pref_PollUnderCursor = iniFile.ReadInt("poll", "PollUnderCursor", m_pref_PollUnderCursor);
-	m_pref_PollForeground = iniFile.ReadInt("poll", "PollForeground", m_pref_PollForeground);
-	m_pref_PollFullScreen = iniFile.ReadInt("poll", "PollFullScreen", m_pref_PollFullScreen);
-	m_pref_PollConsoleOnly = iniFile.ReadInt("poll", "OnlyPollConsole", m_pref_PollConsoleOnly);
-	m_pref_PollOnEventOnly = iniFile.ReadInt("poll", "OnlyPollOnEvent", m_pref_PollOnEventOnly);
 	m_pref_MaxCpu = iniFile.ReadInt("poll", "MaxCpu2", m_pref_MaxCpu);
 	if (m_pref_MaxCpu == 0)
 		m_pref_MaxCpu = 100;
 	m_pref_MaxFPS = iniFile.ReadInt("poll", "MaxFPS", m_pref_MaxFPS);
-	m_pref_Driver = iniFile.ReadInt("poll", "EnableDriver", m_pref_Driver);
-	if (m_pref_Driver)
-		m_pref_Driver = CheckVideoDriver(0);
-	m_pref_Hook = iniFile.ReadInt("poll", "EnableHook", m_pref_Hook);
-	m_pref_Virtual = iniFile.ReadInt("poll", "EnableVirtual", m_pref_Virtual);
-	m_pref_autocapt = iniFile.ReadInt("poll", "autocapt", m_pref_autocapt);
 	
 	// Language setting
 	iniFile.ReadString("admin", "Language", m_pref_language, 16);
@@ -708,18 +684,8 @@ void SettingsManager::save()
 	iniFile.WriteInt("admin", "AuthRequired", m_pref_AuthRequired);
 	iniFile.WriteString("admin", "service_commandline", m_pref_service_commandline);
 	iniFile.WriteString("admin", "accept_reject_mesg", m_pref_accept_reject_mesg);
-	iniFile.WriteInt("poll", "TurboMode", m_pref_TurboMode);
-	iniFile.WriteInt("poll", "PollUnderCursor", m_pref_PollUnderCursor);
-	iniFile.WriteInt("poll", "PollForeground", m_pref_PollForeground);
-	iniFile.WriteInt("poll", "PollFullScreen", m_pref_PollFullScreen);
-	iniFile.WriteInt("poll", "OnlyPollConsole", m_pref_PollConsoleOnly);
-	iniFile.WriteInt("poll", "OnlyPollOnEvent", m_pref_PollOnEventOnly);
 	iniFile.WriteInt("poll", "MaxCpu2", m_pref_MaxCpu);
 	iniFile.WriteInt("poll", "MaxFPS", m_pref_MaxFPS);
-	iniFile.WriteInt("poll", "EnableDriver", m_pref_Driver);
-	iniFile.WriteInt("poll", "EnableHook", m_pref_Hook);
-	iniFile.WriteInt("poll", "EnableVirtual", m_pref_Virtual);
-	iniFile.WriteInt("poll", "autocapt", m_pref_autocapt);
 
 	iniFile.WriteString("admin", "cloudServer", m_pref_cloudServer);
 	iniFile.WriteInt("admin", "cloudEnabled", m_pref_cloudEnabled);

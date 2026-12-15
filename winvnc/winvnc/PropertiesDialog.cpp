@@ -366,7 +366,6 @@ int PropertiesDialog::HandleNotify(HWND hwndDlg, WPARAM wParam, LPARAM lParam)
 	}
 	return 0;
 }
-bool CheckVideoDriver(bool Box);
 
 
 BOOL CALLBACK DlgProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
@@ -804,13 +803,9 @@ bool PropertiesDialog::DlgInitDialog(HWND hwnd)
 
 	if (GetDlgItem(hwnd, IDC_SLIDERFPS)) {
 		HWND slider = GetDlgItem(hwnd, IDC_SLIDERFPS);
-			SendMessage(slider, TBM_SETRANGE, (WPARAM)1, (LPARAM)MAKELONG(5, 60));
-			SendMessage(slider, TBM_SETTICFREQ, 1, 10);
-			SendMessage(slider, TBM_SETPOS, true, settings->getMaxFPS());
-			if (settings->getddEngine())
-				EnableWindow(slider, settings->getDriver());
-			else
-				EnableWindow(slider, false);
+		SendMessage(slider, TBM_SETRANGE, (WPARAM)1, (LPARAM)MAKELONG(5, 60));
+		SendMessage(slider, TBM_SETTICFREQ, 1, 10);
+		SendMessage(slider, TBM_SETPOS, true, settings->getMaxFPS());
 	}
 
 	if (GetDlgItem(hwnd, IDC_STATICFPS)) {
@@ -819,61 +814,8 @@ bool PropertiesDialog::DlgInitDialog(HWND hwnd)
 		SetDlgItemText(hwnd, IDC_STATICFPS, temp);
 	}
 
-	if (settings->getddEngine()) {
-		if (GetDlgItem(hwnd, IDC_CHECKDRIVER))
-			ShowWindow(GetDlgItem(hwnd, IDC_CHECKDRIVER), false);
-		if (GetDlgItem(hwnd, IDC_STATICELEVATED))
-			ShowWindow(GetDlgItem(hwnd, IDC_STATICELEVATED), false);
-		if (GetDlgItem(hwnd, IDC_STATICFPS60))
-			EnableWindow(GetDlgItem(hwnd, IDC_STATICFPS60), settings->getDriver());
-		if (GetDlgItem(hwnd, IDC_STATICFPS5))
-			EnableWindow(GetDlgItem(hwnd, IDC_STATICFPS5), settings->getDriver());
-		if (GetDlgItem(hwnd, IDC_DRIVER))
-			SetWindowText(GetDlgItem(hwnd, IDC_DRIVER), "DDEngine (restart on change required)");
-	}
-	else {
-		if (GetDlgItem(hwnd, IDC_STATICFPS60))
-			EnableWindow(GetDlgItem(hwnd, IDC_STATICFPS60), false);
-		if (GetDlgItem(hwnd, IDC_STATICFPS5))
-			EnableWindow(GetDlgItem(hwnd, IDC_STATICFPS5), false);
-	}
 	if (GetDlgItem(hwnd, IDC_MAXCPU))
 		SetDlgItemInt(hwnd, IDC_MAXCPU, settings->getMaxCpu(), false);
-
-	if (GetDlgItem(hwnd, IDC_TURBOMODE))
-		SendMessage(GetDlgItem(hwnd, IDC_TURBOMODE), BM_SETCHECK, settings->getTurboMode(), 0);
-
-	if (GetDlgItem(hwnd, IDC_DRIVER))
-		SendMessage(GetDlgItem(hwnd, IDC_DRIVER), BM_SETCHECK, settings->getDriver(), 0);
-
-	if (GetDlgItem(hwnd, IDC_HOOK))
-		SendMessage(GetDlgItem(hwnd, IDC_HOOK), BM_SETCHECK, settings->getHook(), 0);
-
-	if (GetDlgItem(hwnd, IDC_POLL_FULLSCREEN))
-		SendMessage(GetDlgItem(hwnd, IDC_POLL_FULLSCREEN), BM_SETCHECK, settings->getPollFullScreen(), 0);
-
-	if (GetDlgItem(hwnd, IDC_POLL_FOREGROUND))
-		SendMessage(GetDlgItem(hwnd, IDC_POLL_FOREGROUND), BM_SETCHECK, settings->getPollForeground(), 0);
-
-	if (GetDlgItem(hwnd, IDC_POLL_UNDER_CURSOR))
-		SendMessage(GetDlgItem(hwnd, IDC_POLL_UNDER_CURSOR), BM_SETCHECK, settings->getPollUnderCursor(), 0);
-
-	if (GetDlgItem(hwnd, IDC_CONSOLE_ONLY)) {
-		SendMessage(GetDlgItem(hwnd, IDC_CONSOLE_ONLY), BM_SETCHECK, settings->getPollConsoleOnly(), 0);
-		EnableWindow(GetDlgItem(hwnd, IDC_CONSOLE_ONLY), settings->getPollUnderCursor() || settings->getPollForeground());
-	}
-
-	if (GetDlgItem(hwnd, IDC_ONEVENT_ONLY)) {
-		SendMessage(GetDlgItem(hwnd, IDC_ONEVENT_ONLY), BM_SETCHECK, settings->getPollOnEventOnly(), 0);
-		EnableWindow(GetDlgItem(hwnd, IDC_ONEVENT_ONLY), settings->getPollUnderCursor() || settings->getPollForeground());
-	}
-
-	if (GetDlgItem(hwnd, IDC_AUTOCAPT1))
-		CheckDlgButton(hwnd, IDC_AUTOCAPT1, (settings->getAutocapt() == 1) ? BST_CHECKED : BST_UNCHECKED);
-	if (GetDlgItem(hwnd, IDC_AUTOCAPT2))
-		CheckDlgButton(hwnd, IDC_AUTOCAPT2, (settings->getAutocapt() == 2) ? BST_CHECKED : BST_UNCHECKED);
-	if (GetDlgItem(hwnd, IDC_AUTOCAPT3))
-		CheckDlgButton(hwnd, IDC_AUTOCAPT3, (settings->getAutocapt() == 3) ? BST_CHECKED : BST_UNCHECKED);
 
 	if (GetDlgItem(hwnd, IDC_IDLETIME))
 		SetDlgItemInt(hwnd, IDC_IDLETIME, settings->getIdleTimeout(), FALSE);
@@ -1138,6 +1080,7 @@ void PropertiesDialog::UpdateServer()
 #ifndef SC_20
 	settings->load();
 #endif // SC_20	
+	m_server->RefreshLocalInputBlock();
 	/*if (!settings->getLoopbackOnly()) {
 		if (settings->getAuthhosts() != 0) {
 			m_server->SetAuthHosts(settings->getAuthhosts());
@@ -1297,18 +1240,6 @@ bool PropertiesDialog::onCommand( int command, HWND hwnd, int subcommand)
 		rulesListView->edit();
 		isRunning = false;
 		break;
-	case IDC_DRIVER:
-		if (m_server)
-		if (SendMessage(GetDlgItem(hwnd, IDC_DRIVER), BM_GETCHECK, 0, 0) == BST_CHECKED)
-			m_server->Driver(CheckVideoDriver(0));
-		else
-			m_server->Driver(false);
-		if (settings->getddEngine()) {
-			EnableWindow(GetDlgItem(hwnd, IDC_SLIDERFPS), settings->getDriver());
-			EnableWindow(GetDlgItem(hwnd, IDC_STATICFPS60), settings->getDriver());
-			EnableWindow(GetDlgItem(hwnd, IDC_STATICFPS5), settings->getDriver());
-		}
-		break;
 	case IDCANCEL:
 		EndDialog(PropertiesDialogHwnd, IDCANCEL);
 		m_dlgvisible = FALSE;
@@ -1319,16 +1250,6 @@ bool PropertiesDialog::onCommand( int command, HWND hwnd, int subcommand)
 	case IDOK:
 		onTabsAPPLY(hwnd);
 		onTabsOK(hwnd);
-		return TRUE;
-	case IDC_POLL_FOREGROUND:
-	case IDC_POLL_UNDER_CURSOR: {
-		BOOL enabled = (SendMessage(GetDlgItem(hwnd, IDC_POLL_FOREGROUND), BM_GETCHECK, 0, 0) == BST_CHECKED) ||
-			(SendMessage(GetDlgItem(hwnd, IDC_POLL_UNDER_CURSOR), BM_GETCHECK, 0, 0) == BST_CHECKED);
-		EnableWindow(GetDlgItem(hwnd, IDC_CONSOLE_ONLY), enabled);
-		EnableWindow(GetDlgItem(hwnd, IDC_ONEVENT_ONLY), enabled);
-		return TRUE; }
-	case IDC_CHECKDRIVER:
-		CheckVideoDriver(1);
 		return TRUE;
 #ifndef SC_20
 	case IDC_INSTALL_SERVICE:
@@ -1816,85 +1737,6 @@ void PropertiesDialog::onTabsAPPLY(HWND hwnd)
 		settings->setMaxFPS(pos);
 	}
 
-	if (GetDlgItem(hwnd, IDC_AUTOCAPT1)) {
-		HWND hcapt = GetDlgItem(hwnd, IDC_AUTOCAPT1);
-		if (SendMessage(hcapt, BM_GETCHECK, 0, 0) == BST_CHECKED)
-			settings->setAutocapt(1);
-		settings->setAutocapt(settings->getAutocapt());
-	}
-
-	if (GetDlgItem(hwnd, IDC_AUTOCAPT2)) {
-		HWND hcapt = GetDlgItem(hwnd, IDC_AUTOCAPT2);
-		if (SendMessage(hcapt, BM_GETCHECK, 0, 0) == BST_CHECKED)
-			settings->setAutocapt(2);
-		settings->setAutocapt(settings->getAutocapt());
-	}
-	if (GetDlgItem(hwnd, IDC_AUTOCAPT3)) {
-		HWND hcapt = GetDlgItem(hwnd, IDC_AUTOCAPT3);
-		if (SendMessage(hcapt, BM_GETCHECK, 0, 0) == BST_CHECKED)
-			settings->setAutocapt(3);
-		settings->setAutocapt(settings->getAutocapt());
-	}
-
-	if (GetDlgItem(hwnd, IDC_TURBOMODE)) {
-		HWND hTurboMode = GetDlgItem(hwnd, IDC_TURBOMODE);
-		settings->setTurboMode(SendMessage(hTurboMode, BM_GETCHECK, 0, 0) == BST_CHECKED);
-	}
-
-	if (GetDlgItem(hwnd, IDC_DRIVER)) {
-		HWND hDriver = GetDlgItem(hwnd, IDC_DRIVER);
-		bool result = (SendMessage(hDriver, BM_GETCHECK, 0, 0) == BST_CHECKED);
-		if (result)
-		{
-			if (m_server)
-				m_server->Driver(CheckVideoDriver(0));
-			settings->setDriver(CheckVideoDriver(0));
-		}
-		else {
-			if (m_server)
-				m_server->Driver(false);
-			settings->setDriver(false);
-		}
-	}
-
-	if (GetDlgItem(hwnd, IDC_HOOK)) {
-		HWND hHook = GetDlgItem(hwnd, IDC_HOOK);
-		if (m_server)
-			m_server->Hook(SendMessage(hHook, BM_GETCHECK, 0, 0) == BST_CHECKED);
-		settings->setHook(SendMessage(hHook, BM_GETCHECK, 0, 0) == BST_CHECKED);
-	}
-	if (m_server)
-		m_server->SetHookings();
-
-	if (GetDlgItem(hwnd, IDC_POLL_FULLSCREEN)) {
-		HWND hPollFullScreen = GetDlgItem(hwnd, IDC_POLL_FULLSCREEN);
-		settings->setPollFullScreen(SendMessage(hPollFullScreen, BM_GETCHECK, 0, 0) == BST_CHECKED);
-	}
-
-	if (GetDlgItem(hwnd, IDC_POLL_FOREGROUND)) {
-		HWND hPollForeground = GetDlgItem(hwnd, IDC_POLL_FOREGROUND);
-		settings->setPollForeground(
-			SendMessage(hPollForeground, BM_GETCHECK, 0, 0) == BST_CHECKED);
-	}
-
-	if (GetDlgItem(hwnd, IDC_POLL_UNDER_CURSOR)) {
-		HWND hPollUnderCursor = GetDlgItem(hwnd, IDC_POLL_UNDER_CURSOR);
-		settings->setPollUnderCursor(
-			SendMessage(hPollUnderCursor, BM_GETCHECK, 0, 0) == BST_CHECKED);
-	}
-
-	if (GetDlgItem(hwnd, IDC_CONSOLE_ONLY)) {
-		HWND hPollConsoleOnly = GetDlgItem(hwnd, IDC_CONSOLE_ONLY);
-		settings->setPollConsoleOnly(
-			SendMessage(hPollConsoleOnly, BM_GETCHECK, 0, 0) == BST_CHECKED);
-	}
-
-	if (GetDlgItem(hwnd, IDC_ONEVENT_ONLY)) {
-		HWND hPollOnEventOnly = GetDlgItem(hwnd, IDC_ONEVENT_ONLY);
-		settings->setPollOnEventOnly(
-			SendMessage(hPollOnEventOnly, BM_GETCHECK, 0, 0) == BST_CHECKED);
-	}
-
 	if (GetDlgItem(hwnd, IDC_EDIT_PATH)) {
 		char path[512];
 		int lenpath = GetDlgItemText(hwnd, IDC_EDIT_PATH, (LPSTR)&path, 512);
@@ -2001,6 +1843,8 @@ void PropertiesDialog::onTabsAPPLY(HWND hwnd)
 	if (GetDlgItem(hwnd, IDC_DISABLE_LOCAL_INPUTS)) {
 		HWND hDisableLocalInputs = GetDlgItem(hwnd, IDC_DISABLE_LOCAL_INPUTS);
 		settings->setDisableLocalInputs(SendMessage(hDisableLocalInputs, BM_GETCHECK, 0, 0) == BST_CHECKED);
+		if (m_server)
+			m_server->RefreshLocalInputBlock();
 	}
 
 	if (GetDlgItem(hwnd, IDC_JAP_INPUTS)) {
