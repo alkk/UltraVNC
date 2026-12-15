@@ -104,14 +104,14 @@ Build, shared code (`common/`), tests.
 
 Build.
 
-- [ ] these are deleted:
+- [x] these are deleted:
   - `cmake/`, `vcpkg.json`, `vcpkg-configuration.json`, `vcpkg.json.license`, `triplets/`, `qt/`
   - every `*.sln`, `*.vcxproj*`, `*.vcproj`, `*.pro`, `*.dsp`, `*.dsw` and `Directory.Build.props`
   - `rdr/Makefile.bcc32`, `rdr/Makefile.in`, `rfb/Makefile.in`, `omnithread/build-bcc32.bat`
   - the upstream `installer/UltraVNC_installer_x64.iss` and `x86.iss`
   - `winvnc/UltraVnc/*.vdproj`, `winvnc/building.txt`, `winvnc/winvnc/cpp.hint`
-- [ ] `make clipboard-test` builds `tests/clipboard.exe` with mingw from `tests/clipboard.cpp`, `common/Clipboard.cpp`, `rdr/ZlibInStream.cxx` and `rdr/ZlibOutStream.cxx`, with `-D_VCPKG`, the deps stamp as a prerequisite (it provides `zlib.h` and `zstd.h`), and static zlib. `make` and `make test` do not build or run it. The target is run once in this task
-- [ ] Phase 1 check: all objects and resources are the same
+- [x] `make clipboard-test` builds `tests/clipboard.exe` with mingw from `tests/clipboard.cpp`, `common/Clipboard.cpp`, `rdr/ZlibInStream.cxx` and `rdr/ZlibOutStream.cxx`, with `-D_VCPKG`, the deps stamp as a prerequisite (it provides `zlib.h` and `zstd.h`), and static zlib. `make` and `make test` do not build or run it. The target is run once in this task
+- [x] Phase 1 check: all objects and resources are the same
 
 ### Task 3: Remove files that nothing builds
 

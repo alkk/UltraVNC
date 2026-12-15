@@ -193,7 +193,8 @@ RES_O       := $(OBJDIR)/winvnc/winvnc/winvnc.rc.o
 
 SETPASSWD_OBJ := $(call obj,$(addprefix setpasswd/setpasswd/,inifile.cpp setpasswd.cpp stdafx.cpp setpasswd.rc))
 SETCAD_OBJ    := $(call obj,$(addprefix setcad/setcad/,setcad.cpp stdafx.cpp setcad.rc))
-ALL_OBJ       := $(SERVER_OBJ) $(BUILDTIME_O) $(SETPASSWD_OBJ) $(SETCAD_OBJ)
+CLIPBOARD_TEST_O := $(call obj,tests/clipboard.cpp)
+ALL_OBJ       := $(SERVER_OBJ) $(BUILDTIME_O) $(SETPASSWD_OBJ) $(SETCAD_OBJ) $(CLIPBOARD_TEST_O)
 
 DEFINES  := -DNDEBUG -D__WIN32__ -DWIN32 -D_WINDOWS -DXMD_H -D_WINSTATIC \
             -D_X64 -D_XZ -D_RDPMODE -D_VCPKG -DLZMA_API_STATIC -DSODIUM_STATIC
@@ -212,7 +213,7 @@ SYSLIBS := -lws2_32 -lwinmm -lversion -lwtsapi32 -luserenv -ld3d11 -ldxgi -lbcry
 
 BINARIES := $(addprefix $(BUILD)/,winvnc.exe setpasswd.exe setcad.exe)
 
-.PHONY: all server deps installer test clean distclean FORCE
+.PHONY: all server deps installer test clipboard-test clean distclean FORCE
 .DELETE_ON_ERROR:
 .DEFAULT_GOAL := all
 
@@ -268,6 +269,11 @@ $(BUILD)/host/capture_geometry_test: tests/capture_geometry_test.cpp winvnc/winv
 	@mkdir -p $(dir $@)
 	$(HOSTCXX) -std=c++17 -Wall -Wextra -O2 -Iwinvnc/winvnc -o $@ $<
 
+clipboard-test: tests/clipboard.exe
+
+tests/clipboard.exe: $(CLIPBOARD_TEST_O) $(call obj,common/Clipboard.cpp rdr/ZlibInStream.cxx rdr/ZlibOutStream.cxx)
+	$(CXX) -static -o $@ $^ $(LDFLAGS) -L$(NDEPS)/lib -lz -luser32
+
 ISCC     ?= $(or $(shell command -v iscc),/c/Program Files (x86)/Inno Setup 6/ISCC.exe)
 SIGNTOOL ?= C:\signtool\signtool.cmd
 
@@ -277,9 +283,10 @@ installer: $(BINARIES)
 		$(if $(SIGNTOOL),/DSign '/Ssigntool=$(SIGNTOOL) $$f') installer/UltraVNC_raden_x64.iss
 
 clean:
-	rm -rf $(OBJDIR) $(BINARIES)
+	rm -rf $(OBJDIR) $(BINARIES) tests/clipboard.exe
 
 distclean:
 	rm -rf $(BUILD) $(DL)
+	rm -f tests/clipboard.exe
 
 -include $(ALL_OBJ:.o=.d)
