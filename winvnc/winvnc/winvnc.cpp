@@ -86,7 +86,6 @@ int port_int;
 
 // [v1.0.2-jp1 fix] Load resouce from dll
 HINSTANCE	hInstResDLL;
-//BOOL G_HTTP;
 
 
 //HACK to use name in autoreconnect from service with dyn dns

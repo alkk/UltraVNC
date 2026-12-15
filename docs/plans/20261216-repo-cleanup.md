@@ -173,11 +173,14 @@ Server (key injection, desktop sink, settings, Properties).
 
 Server (listener, sockets, server object, settings, Properties), resources, build, submodule.
 
-- [ ] the HTTP dispatch on the RFB listener (`vncHTTPClaimBridgedPeer`, `maybeHandleHTTPRequest`) is removed, with the bridge parts of `VSocket` (`SetForwardedPeerName`, `IsForwarded`, `m_forwardedPeer`, the forwarded branch in `GetPeerName`, `CreateBindLoopback4`, `GetSockPort`) and their checks in `CheckLoopBack` and `InitSocket`
-- [ ] `vnchttpconnect.*` and `SchannelTLS.*` with their `SERVER_SRC` entries, the `TLSCallbacks` hooks and `SendExactHTTP`/`ReadExactHTTP` in `vsocket`, `m_httpConn`/`m_httpsConn`, `vncMenu::port_http`, the `-httpproxy` constant and `HTTP_PORT_OFFSET`/`DISPLAY_TO_HPORT`/`HPORT_TO_DISPLAY` are removed
-- [ ] `vncServer::SetPorts` takes only the RFB port. In Properties, the Auto/Manual choice and the RFB value alone control the RFB field and its save in `onTabsAPPLY`, `DlgInitDialog` and `InitPortSettings`
-- [ ] `EnableHTTPConnect`, `HTTPPortNumber`, `TLSPort`, `TLSCertThumbprint`, the other TLS settings and their controls (`IDC_CONNECT_HTTP`, `IDC_STATIC_HTTPPORT`, `IDC_PORTHTTP`, `IDC_PORTHTTPS`, `IDC_TLS`) are removed
-- [ ] `res/webviewer_index.html`, the `IDR_WEBVIEWER_*` resources, `3rdparty/`, `.gitmodules` and the `NOVNC` Makefile rule are removed
+- [x] the HTTP dispatch on the RFB listener (`vncHTTPClaimBridgedPeer`, `maybeHandleHTTPRequest`) is removed, with the bridge parts of `VSocket` (`SetForwardedPeerName`, `IsForwarded`, `m_forwardedPeer`, the forwarded branch in `GetPeerName`, `CreateBindLoopback4`, `GetSockPort`) and their checks in `CheckLoopBack` and `InitSocket`
+- [x] `vnchttpconnect.*` and `SchannelTLS.*` with their `SERVER_SRC` entries, the `TLSCallbacks` hooks and `SendExactHTTP`/`ReadExactHTTP` in `vsocket`, `m_httpConn`/`m_httpsConn`, `vncMenu::port_http`, the `-httpproxy` constant and `HTTP_PORT_OFFSET`/`DISPLAY_TO_HPORT`/`HPORT_TO_DISPLAY` are removed
+- [x] `vncServer::SetPorts` takes only the RFB port. In Properties, the Auto/Manual choice and the RFB value alone control the RFB field and its save in `onTabsAPPLY`, `DlgInitDialog` and `InitPortSettings`
+- [x] `EnableHTTPConnect`, `HTTPPortNumber`, `TLSPort`, `TLSCertThumbprint`, the other TLS settings and their controls (`IDC_CONNECT_HTTP`, `IDC_STATIC_HTTPPORT`, `IDC_PORTHTTP`, `IDC_PORTHTTPS`, `IDC_TLS`) are removed
+- [x] `res/webviewer_index.html`, the `IDR_WEBVIEWER_*` resources, `3rdparty/`, `.gitmodules` and the `NOVNC` Makefile rule are removed
+- ➕ `vncServer::SetPorts` is renamed `SetPort`, since it takes one port. `VSocket::ConnectLoopback4` and `GetPeerPort` go too: only the bridge used them
+- ➕ `DlgInitDialog` now checks the Auto radio from `AutoPortSelect`, as `InitPortSettings` does. Before, it only set Manual (and only when the ports were not a standard display pair), so on open with Auto on neither radio was checked, and OK saved `AutoPortSelect=0`
+- ➕ the Incoming tab rows below the removed HTTP row move up 13 units, and the group box shrinks by the same amount
 
 ### Task 10: Remove MS-Logon
 

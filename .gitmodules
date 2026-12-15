@@ -1,3 +1,0 @@
-[submodule "3rdparty/noVNC"]
-	path = 3rdparty/noVNC
-	url = https://github.com/ultravnc/noVNC.git

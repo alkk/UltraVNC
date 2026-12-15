@@ -287,13 +287,8 @@ void SettingsManager::setDefaults()
 	m_pref_Primary = true;
 	m_pref_Secondary = false;
 	m_pref_AutoPortSelect = TRUE;
-	m_pref_EnableHTTPConnect = TRUE;
 	m_pref_PortNumber = RFB_PORT_OFFSET;
 	m_pref_EnableConnection = TRUE;
-	m_pref_HttpPortNumber = DISPLAY_TO_HPORT(PORT_TO_DISPLAY(m_pref_PortNumber));
-	m_pref_EnableTLS = FALSE;
-	m_pref_TLSPort = 6080;
-	memset(m_pref_TLSCertThumbprint, 0, sizeof(m_pref_TLSCertThumbprint));
 
 	m_pref_QuerySetting = 2;
 	m_pref_QueryTimeout = 10;
@@ -484,13 +479,8 @@ void SettingsManager::load()
 	m_pref_Primary = iniFile.ReadInt("admin", "primary", m_pref_Primary);
 	m_pref_Secondary = iniFile.ReadInt("admin", "secondary", m_pref_Secondary);
 	m_pref_EnableConnection = iniFile.ReadInt("admin", "SocketConnect", m_pref_EnableConnection);
-	m_pref_EnableHTTPConnect = iniFile.ReadInt("admin", "HTTPConnect", m_pref_EnableHTTPConnect);
-	m_pref_EnableTLS = iniFile.ReadInt("admin", "EnableTLS", m_pref_EnableTLS);
-	m_pref_TLSPort   = iniFile.ReadInt("admin", "TLSPort",   m_pref_TLSPort);
-	iniFile.ReadString("admin", "TLSCertThumbprint", m_pref_TLSCertThumbprint, sizeof(m_pref_TLSCertThumbprint));
 	m_pref_AutoPortSelect = iniFile.ReadInt("admin", "AutoPortSelect", m_pref_AutoPortSelect);
 	m_pref_PortNumber = iniFile.ReadInt("admin", "PortNumber", m_pref_PortNumber);
-	m_pref_HttpPortNumber = iniFile.ReadInt("admin", "HTTPPortNumber", DISPLAY_TO_HPORT(PORT_TO_DISPLAY(m_pref_PortNumber)));
 	m_pref_IdleTimeout = iniFile.ReadInt("admin", "IdleTimeout", m_pref_IdleTimeout);
 	m_pref_QuerySetting = iniFile.ReadInt("admin", "QuerySetting", m_pref_QuerySetting);
 	m_pref_QueryTimeout = iniFile.ReadInt("admin", "QueryTimeout", m_pref_QueryTimeout);
@@ -583,15 +573,9 @@ void SettingsManager::save()
 	iniFile.WriteInt("admin", "primary", m_pref_Primary);
 	iniFile.WriteInt("admin", "secondary", m_pref_Secondary);
 	iniFile.WriteInt("admin", "SocketConnect", m_pref_EnableConnection);
-	iniFile.WriteInt("admin", "HTTPConnect", m_pref_EnableHTTPConnect);
-	iniFile.WriteInt("admin", "EnableTLS", m_pref_EnableTLS);
-	iniFile.WriteInt("admin", "TLSPort",   (int)m_pref_TLSPort);
-	iniFile.WriteString("admin", "TLSCertThumbprint", m_pref_TLSCertThumbprint);
 	iniFile.WriteInt("admin", "AutoPortSelect", m_pref_AutoPortSelect);
-	if (!m_pref_AutoPortSelect) {
+	if (!m_pref_AutoPortSelect)
 		iniFile.WriteInt("admin", "PortNumber", m_pref_PortNumber);
-		iniFile.WriteInt("admin", "HTTPPortNumber", m_pref_HttpPortNumber);
-	}
 	iniFile.WriteInt("admin", "InputsEnabled", m_pref_EnableRemoteInputs);
 	iniFile.WriteInt("admin", "LocalInputsDisabled", m_pref_DisableLocalInputs);
 	iniFile.WriteInt("admin", "IdleTimeout", m_pref_IdleTimeout);

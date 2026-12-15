@@ -31,7 +31,6 @@ class vncServer;
 
 // Custom
 #include "vncsockconnect.h"
-#include "vnchttpconnect.h"
 #include "vncclient.h"
 #include "rfbRegion.h"
 #include "vncpasswd.h"
@@ -134,7 +133,6 @@ public:
 	omni_mutex			m_clientsLock_notifyList;
 
 	UINT				m_port;
-	UINT				m_port_http; // TightVNC 1.2.7
 	int					m_autocapt;
 
 	virtual void ShutdownServer();
@@ -164,7 +162,7 @@ public:
 	virtual void UpdateLocalClipTextEx(ExtendedClipboardDataMessage& extendedClipboardDataMessage, vncClient* sourceClient);
 
 	virtual void SetName(const char * name);
-	virtual void SetPorts(const UINT port_rfb, const UINT port_http);	
+	virtual void SetPort(const UINT port_rfb);
 	virtual void KillSockConnect();
 	virtual void SetAutoPortSelect(const BOOL autoport);
 	virtual void EnableRemoteInputs(BOOL enable);
@@ -185,9 +183,6 @@ public:
 
 	// Tray icon disposition
 	virtual void SetNoScreensaver(BOOL NoScreensaver);
-
-	// HTTP daemon handling
-	virtual BOOL EnableHTTPConnect(BOOL enable);
 
 	virtual void GetScreenInfo(int &width, int &height, int &depth);
 
@@ -284,9 +279,6 @@ protected:
 
 	// Connection servers
 	vncSockConnect		*m_socketConn;
-	vncHTTPConnect		*m_httpConn;
-	vncHTTPConnect		*m_httpsConn;
-	BOOL				m_enableHttpConn;
 
 
 	// The desktop handler

@@ -171,7 +171,7 @@ SERVER_SRC := \
 		HelperFunctions.cpp HideDesktop.cpp LayeredWindows.cpp \
 		MouseSimulator.cpp PropertiesDialog.cpp rfbRegion_win32.cpp \
 		rfbRegion_X11.cxx rfbUpdateTracker.cpp RulesListView.cpp \
-		SchannelTLS.cpp SettingsManager.cpp \
+		SettingsManager.cpp \
 		stdhdrs.cpp TextChat.cpp translate.cpp \
 		UltraVNCService.cpp vncabout.cpp \
 		vncacceptdialog.cpp vncauth.c vncbuffer.cpp vncclient.cpp \
@@ -180,7 +180,7 @@ SERVER_SRC := \
 		vncencoder.cpp vncencoderCursor.cpp vncencoderre.cpp \
 		vncEncodeTight.cpp vncEncodeUltra.cpp vncEncodeUltra2.cpp \
 		vncEncodeXZ.cpp vncEncodeZlib.cpp vncEncodeZlibHex.cpp \
-		vncencodezrle.cpp vnchttpconnect.cpp vncinsthandler.cpp vnckeymap.cpp \
+		vncencodezrle.cpp vncinsthandler.cpp vnckeymap.cpp \
 		vncListDlg.cpp vnclog.cpp vncmenu.cpp vncMultiMonitor.cpp vncntlm.cpp \
 		vncOSVersion.cpp vncserver.cpp vncsetauth.cpp vncsockconnect.cpp \
 		vnctimedmsgbox.cpp vsocket.cpp winvnc.cpp)
@@ -247,13 +247,6 @@ $(OBJDIR)/%.cxx.o: %.cxx $(STAMP)
 $(BUILDTIME_O): winvnc/winvnc/buildtime.cpp FORCE
 	@mkdir -p $(dir $@)
 	$(CXX) $(ALL_CXXFLAGS) -c $< -o $@
-
-NOVNC := 3rdparty/noVNC/core/base64.js
-
-$(NOVNC):
-	git submodule update --init 3rdparty/noVNC
-
-$(RES_O): | $(NOVNC)
 
 # windres resolves paths in a .rc file against the current directory.
 $(OBJDIR)/%.rc.o: %.rc

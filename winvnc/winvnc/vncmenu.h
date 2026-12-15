@@ -96,7 +96,6 @@ protected:
 	BOOL bConnectSock;
 	BOOL bAutoPort;
 	UINT port_rfb;
-	UINT port_http;
 	BOOL ports_set;
 
 	bool IsIconSet;

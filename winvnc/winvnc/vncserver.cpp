@@ -127,13 +127,9 @@ vncServer::vncServer()
 	AutoReconnect_counter = 0;
 	// Initialise some important stuffs...
 	m_socketConn = NULL;
-	m_httpConn = NULL;
-	m_httpsConn = NULL;
-	m_enableHttpConn = false;
 	m_desktop = NULL;
 	m_name = NULL;
 	m_port = DISPLAY_TO_PORT(0);
-	m_port_http = DISPLAY_TO_HPORT(0); // TightVNC 1.2.7
 	m_blacklist = 0;
 	{
 		vncPasswd::FromClear clearPWD(settings->getSecure());
@@ -187,16 +183,6 @@ vncServer::ShutdownServer()
 	if (m_socketConn != NULL) {
 		delete m_socketConn;
 		m_socketConn = NULL;
-	}
-
-	if (m_httpConn != NULL) {
-		delete m_httpConn;
-		m_httpConn = NULL;
-	}
-
-	if (m_httpsConn != NULL) {
-		delete m_httpsConn;
-		m_httpsConn = NULL;
 	}
 
 	if (retrysock != NULL)
@@ -1105,14 +1091,11 @@ vncServer::SetName(const char* name)
 	m_name = _strdup(name);
 }
 
-// TightVNC 1.2.7
 void
-vncServer::SetPorts(const UINT port_rfb, const UINT port_http)
+vncServer::SetPort(const UINT port_rfb)
 {
-	if (m_port != port_rfb || m_port_http != port_http) {
-		// Set port numbers to use
+	if (m_port != port_rfb) {
 		m_port = port_rfb;
-		m_port_http = port_http;
 
 		// If there is already a listening socket then close and re-open it...
 		BOOL socketon = SockConnected();
@@ -1195,7 +1178,6 @@ vncServer::EnableConnections(BOOL On)
 				// Yes, so cycle through the ports, looking for a free one!
 				for (int i = 0; i < 99; i++) {
 					m_port = DISPLAY_TO_PORT(i);
-					m_port_http = DISPLAY_TO_HPORT(i);
 
 					vnclog.Print(LL_CLIENTS, VNCLOG("trying port number %d\n"), m_port);
 
@@ -1229,9 +1211,6 @@ vncServer::EnableConnections(BOOL On)
 					return FALSE;
 				}
 			}
-
-			// Now let's start the HTTP connection stuff
-			EnableHTTPConnect(m_enableHttpConn);
 		}
 	}
 	else {
@@ -1248,9 +1227,6 @@ vncServer::EnableConnections(BOOL On)
 			delete m_socketConn;
 			m_socketConn = NULL;
 		}
-
-		// Is there an HTTP socket active?
-		EnableHTTPConnect(m_enableHttpConn);
 	}
 
 	return TRUE;
@@ -1260,58 +1236,6 @@ BOOL
 vncServer::SockConnected()
 {
 	return m_socketConn != NULL;
-}
-
-BOOL
-vncServer::EnableHTTPConnect(BOOL enable)
-{
-	m_enableHttpConn = enable;
-	if (enable && m_socketConn)
-	{
-		if (m_httpConn == NULL)
-		{
-			m_httpConn = new vncHTTPConnect;
-			if (m_httpConn != NULL) {
-				// Start up the HTTP server
-				// TODO: allow applet params handling like in TightVNC 1.2.7
-				if (!m_httpConn->Init(this, m_port_http)) {
-					delete m_httpConn;
-					m_httpConn = NULL;
-					return FALSE;
-				}
-			}
-		}
-		// Start TLS HTTPS listener if enabled
-		if (settings->getEnableTLS() && m_httpsConn == NULL)
-		{
-			m_httpsConn = new vncHTTPConnect;
-			if (m_httpsConn != NULL) {
-				if (!m_httpsConn->InitTLS(this, (UINT)settings->getTLSPort(),
-										  settings->getTLSCertThumbprint())) {
-					delete m_httpsConn;
-					m_httpsConn = NULL;
-					vnclog.Print(LL_CONNERR, VNCLOG("Failed to start HTTPS listener on port %d\n"),
-								(int)settings->getTLSPort());
-				} else {
-					vnclog.Print(LL_CLIENTS, VNCLOG("HTTPS listener started on port %d\n"),
-								(int)settings->getTLSPort());
-				}
-			}
-		}
-	}
-	else {
-		if (m_httpConn != NULL) {
-			// Close the socket
-			delete m_httpConn;
-			m_httpConn = NULL;
-		}
-		if (m_httpsConn != NULL) {
-			delete m_httpsConn;
-			m_httpsConn = NULL;
-		}
-	}
-
-	return TRUE;
 }
 
 BOOL

@@ -214,41 +214,36 @@ IDD_FORM_Incoming DIALOGEX 0, 0, 361, 209
 STYLE DS_SETFONT | DS_FIXEDSYS | WS_CHILD
 FONT 11, "MS Shell Dlg", 400, 0, 0x0
 BEGIN
-    CONTROL         "Allow Loopback Connections",IDC_ALLOWLOOPBACK,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,8,43,132,10
-    CONTROL         "LoopbackOnly",IDC_LOOPBACKONLY,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,160,43,58,10
-    CONTROL         "Allow IPv6 mode (restart required)",IDC_IPV6,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,15,56,130,10
-    GROUPBOX        "Incoming connection",IDC_STATIC,7,7,344,195
+    CONTROL         "Allow Loopback Connections",IDC_ALLOWLOOPBACK,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,8,30,132,10
+    CONTROL         "LoopbackOnly",IDC_LOOPBACKONLY,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,160,30,58,10
+    CONTROL         "Allow IPv6 mode (restart required)",IDC_IPV6,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,15,43,130,10
+    GROUPBOX        "Incoming connection",IDC_STATIC,7,7,344,182
     CONTROL         "Enable incoming port",IDC_CONNECT_SOCK,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,8,16,132,11
     CONTROL         "Manual",IDC_SPECPORT,"Button",BS_AUTORADIOBUTTON,304,30,37,10
     CONTROL         "Auto",IDC_PORTNO_AUTO,"Button",BS_AUTORADIOBUTTON,304,19,34,9
     LTEXT           "RFB port",IDC_STATIC,193,17,36,8
     EDITTEXT        IDC_PORTRFB,252,16,29,12,ES_AUTOHSCROLL
-    LTEXT           "HTTP port",IDC_STATIC_HTTPPORT,193,30,38,10
-    EDITTEXT        IDC_PORTHTTP,252,30,29,12,ES_AUTOHSCROLL
-    CONTROL         "Enable UltraVNC WebViewer",IDC_CONNECT_HTTP,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,18,28,122,10
-    CONTROL         "Do Nothing",IDC_LOCKSETTING_NOTHING,"Button",BS_AUTORADIOBUTTON | WS_GROUP,20,82,48,11
+    CONTROL         "Do Nothing",IDC_LOCKSETTING_NOTHING,"Button",BS_AUTORADIOBUTTON | WS_GROUP,20,69,48,11
     CONTROL         "Lock Workstation (Windows 2000)",IDC_LOCKSETTING_LOCK,
-                    "Button",BS_AUTORADIOBUTTON,94,82,120,11
-    CONTROL         "Log-off Workstation",IDC_LOCKSETTING_LOGOFF,"Button",BS_AUTORADIOBUTTON,240,82,72,11
-    CONTROL         "Disconnect all existing connections",IDC_MV1,"Button",BS_AUTORADIOBUTTON | WS_GROUP,20,111,140,10
-    CONTROL         "Keep existing connections",IDC_MV2,"Button",BS_AUTORADIOBUTTON,20,121,140,10
-    CONTROL         "Refuse the new connection",IDC_MV3,"Button",BS_AUTORADIOBUTTON,183,111,159,10
-    CONTROL         "Refuse all new connection",IDC_MV4,"Button",BS_AUTORADIOBUTTON,183,121,159,10
-    EDITTEXT        IDC_KINTERVAL,92,160,19,12,ES_AUTOHSCROLL
-    LTEXT           "Keepalive interval",IDC_STATIC,15,162,75,9
-    LTEXT           "Idle timeout: (input)",IDC_STATIC,15,142,75,9
-    EDITTEXT        IDC_IDLETIMEINPUT,92,141,19,12,ES_AUTOHSCROLL
-    LTEXT           "Send keepalive each x seconds",IDC_STATIC,139,162,166,8
-    LTEXT           "Instruct viewer to disconnect when idle for x sec.  0 = disabled",IDC_STATIC,139,139,163,15
-    EDITTEXT        IDC_MAXVIEWERS,62,187,18,12,ES_AUTOHSCROLL
-    LTEXT           "Max Viewers",IDC_STATIC,15,188,46,8
-    CONTROL         "Refuse",IDC_MAXREFUSE,"Button",BS_AUTORADIOBUTTON,155,188,46,10
-    CONTROL         "Disconnect oldest",IDC_MAXDISCONNECT,"Button",BS_AUTORADIOBUTTON,204,188,101,10
-    LTEXT           "Action",IDC_STATIC,91,188,49,10
-    LTEXT           "On last viewer disconnect",IDC_STATIC,8,71,132,8
-    LTEXT           "On multi viewer connection",IDC_STATIC,15,100,87,8
-    CONTROL         "TLS",IDC_TLS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,141,28,42,10
-    EDITTEXT        IDC_PORTHTTPS,252,30,29,12,ES_AUTOHSCROLL
+                    "Button",BS_AUTORADIOBUTTON,94,69,120,11
+    CONTROL         "Log-off Workstation",IDC_LOCKSETTING_LOGOFF,"Button",BS_AUTORADIOBUTTON,240,69,72,11
+    CONTROL         "Disconnect all existing connections",IDC_MV1,"Button",BS_AUTORADIOBUTTON | WS_GROUP,20,98,140,10
+    CONTROL         "Keep existing connections",IDC_MV2,"Button",BS_AUTORADIOBUTTON,20,108,140,10
+    CONTROL         "Refuse the new connection",IDC_MV3,"Button",BS_AUTORADIOBUTTON,183,98,159,10
+    CONTROL         "Refuse all new connection",IDC_MV4,"Button",BS_AUTORADIOBUTTON,183,108,159,10
+    EDITTEXT        IDC_KINTERVAL,92,147,19,12,ES_AUTOHSCROLL
+    LTEXT           "Keepalive interval",IDC_STATIC,15,149,75,9
+    LTEXT           "Idle timeout: (input)",IDC_STATIC,15,129,75,9
+    EDITTEXT        IDC_IDLETIMEINPUT,92,128,19,12,ES_AUTOHSCROLL
+    LTEXT           "Send keepalive each x seconds",IDC_STATIC,139,149,166,8
+    LTEXT           "Instruct viewer to disconnect when idle for x sec.  0 = disabled",IDC_STATIC,139,126,163,15
+    EDITTEXT        IDC_MAXVIEWERS,62,174,18,12,ES_AUTOHSCROLL
+    LTEXT           "Max Viewers",IDC_STATIC,15,175,46,8
+    CONTROL         "Refuse",IDC_MAXREFUSE,"Button",BS_AUTORADIOBUTTON,155,175,46,10
+    CONTROL         "Disconnect oldest",IDC_MAXDISCONNECT,"Button",BS_AUTORADIOBUTTON,204,175,101,10
+    LTEXT           "Action",IDC_STATIC,91,175,49,10
+    LTEXT           "On last viewer disconnect",IDC_STATIC,8,58,132,8
+    LTEXT           "On multi viewer connection",IDC_STATIC,15,87,87,8
 END
 
 IDD_EDIT_IP_ACESS_CONTROL DIALOGEX 0, 0, 227, 147
@@ -635,129 +630,6 @@ BEGIN
         MENUITEM "&Close VNC Connections",      ID_CLOSE
     END
 END
-
-
-/////////////////////////////////////////////////////////////////////////////
-//
-// JS
-//
-
-IDR_WEBVIEWER_CORE_BASE64_JS JS                      "../../3rdparty/noVNC/core/base64.js"
-IDR_WEBVIEWER_CORE_CLIPBOARD_JS JS                   "../../3rdparty/noVNC/core/clipboard.js"
-
-IDR_WEBVIEWER_CORE_CRYPTO_AES_JS JS                      "../../3rdparty/noVNC/core/crypto/aes.js"
-
-IDR_WEBVIEWER_CORE_CRYPTO_BIGINT_JS JS                      "../../3rdparty/noVNC/core/crypto/bigint.js"
-
-IDR_WEBVIEWER_CORE_CRYPTO_CRYPTO_JS JS                      "../../3rdparty/noVNC/core/crypto/crypto.js"
-
-IDR_WEBVIEWER_CORE_CRYPTO_DES_JS JS                      "../../3rdparty/noVNC/core/crypto/des.js"
-
-IDR_WEBVIEWER_CORE_CRYPTO_DH_JS JS                      "../../3rdparty/noVNC/core/crypto/dh.js"
-
-IDR_WEBVIEWER_CORE_CRYPTO_MD5_JS JS                      "../../3rdparty/noVNC/core/crypto/md5.js"
-
-IDR_WEBVIEWER_CORE_CRYPTO_RSA_JS JS                      "../../3rdparty/noVNC/core/crypto/rsa.js"
-
-IDR_WEBVIEWER_CORE_DECODERS_COPYRECT_JS JS                      "../../3rdparty/noVNC/core/decoders/copyrect.js"
-
-IDR_WEBVIEWER_CORE_DECODERS_H264_JS JS                      "../../3rdparty/noVNC/core/decoders/h264.js"
-
-IDR_WEBVIEWER_CORE_DECODERS_HEXTILE_JS JS                      "../../3rdparty/noVNC/core/decoders/hextile.js"
-
-IDR_WEBVIEWER_CORE_DECODERS_JPEG_JS JS                      "../../3rdparty/noVNC/core/decoders/jpeg.js"
-
-IDR_WEBVIEWER_CORE_DECODERS_RAW_JS JS                      "../../3rdparty/noVNC/core/decoders/raw.js"
-
-IDR_WEBVIEWER_CORE_DECODERS_RRE_JS JS                      "../../3rdparty/noVNC/core/decoders/rre.js"
-
-IDR_WEBVIEWER_CORE_DECODERS_TIGHT_JS JS                      "../../3rdparty/noVNC/core/decoders/tight.js"
-
-IDR_WEBVIEWER_CORE_DECODERS_TIGHTPNG_JS JS                      "../../3rdparty/noVNC/core/decoders/tightpng.js"
-
-IDR_WEBVIEWER_CORE_DECODERS_ZLIB_JS JS                      "../../3rdparty/noVNC/core/decoders/zlib.js"
-
-IDR_WEBVIEWER_CORE_DECODERS_ZRLE_JS JS                      "../../3rdparty/noVNC/core/decoders/zrle.js"
-
-IDR_WEBVIEWER_CORE_DEFLATOR_JS JS                      "../../3rdparty/noVNC/core/deflator.js"
-
-IDR_WEBVIEWER_CORE_DISPLAY_JS JS                      "../../3rdparty/noVNC/core/display.js"
-
-IDR_WEBVIEWER_CORE_ENCODINGS_JS JS                      "../../3rdparty/noVNC/core/encodings.js"
-
-IDR_WEBVIEWER_CORE_INFLATOR_JS JS                      "../../3rdparty/noVNC/core/inflator.js"
-
-IDR_WEBVIEWER_CORE_INPUT_DOMKEYTABLE_JS JS                      "../../3rdparty/noVNC/core/input/domkeytable.js"
-
-IDR_WEBVIEWER_CORE_INPUT_FIXEDKEYS_JS JS                      "../../3rdparty/noVNC/core/input/fixedkeys.js"
-
-IDR_WEBVIEWER_CORE_INPUT_GESTUREHANDLER_JS JS                      "../../3rdparty/noVNC/core/input/gesturehandler.js"
-
-IDR_WEBVIEWER_CORE_INPUT_KEYBOARD_JS JS                      "../../3rdparty/noVNC/core/input/keyboard.js"
-
-IDR_WEBVIEWER_CORE_INPUT_KEYSYM_JS JS                      "../../3rdparty/noVNC/core/input/keysym.js"
-
-IDR_WEBVIEWER_CORE_INPUT_KEYSYMDEF_JS JS                      "../../3rdparty/noVNC/core/input/keysymdef.js"
-
-IDR_WEBVIEWER_CORE_INPUT_UTIL_JS JS                      "../../3rdparty/noVNC/core/input/util.js"
-
-IDR_WEBVIEWER_CORE_INPUT_VKEYS_JS JS                      "../../3rdparty/noVNC/core/input/vkeys.js"
-
-IDR_WEBVIEWER_CORE_INPUT_XTSCANCODES_JS JS                      "../../3rdparty/noVNC/core/input/xtscancodes.js"
-
-IDR_WEBVIEWER_CORE_RA2_JS JS                      "../../3rdparty/noVNC/core/ra2.js"
-
-IDR_WEBVIEWER_CORE_RFB_JS JS                      "../../3rdparty/noVNC/core/rfb.js"
-
-IDR_WEBVIEWER_CORE_UTIL_BROWSER_JS JS                      "../../3rdparty/noVNC/core/util/browser.js"
-
-IDR_WEBVIEWER_CORE_UTIL_CURSOR_JS JS                      "../../3rdparty/noVNC/core/util/cursor.js"
-
-IDR_WEBVIEWER_CORE_UTIL_ELEMENT_JS JS                      "../../3rdparty/noVNC/core/util/element.js"
-
-IDR_WEBVIEWER_CORE_UTIL_EVENTS_JS JS                      "../../3rdparty/noVNC/core/util/events.js"
-
-IDR_WEBVIEWER_CORE_UTIL_EVENTTARGET_JS JS                      "../../3rdparty/noVNC/core/util/eventtarget.js"
-
-IDR_WEBVIEWER_CORE_UTIL_INT_JS JS                      "../../3rdparty/noVNC/core/util/int.js"
-
-IDR_WEBVIEWER_CORE_UTIL_LOGGING_JS JS                      "../../3rdparty/noVNC/core/util/logging.js"
-
-IDR_WEBVIEWER_CORE_UTIL_STRINGS_JS JS                      "../../3rdparty/noVNC/core/util/strings.js"
-
-IDR_WEBVIEWER_CORE_WEBSOCK_JS JS                      "../../3rdparty/noVNC/core/websock.js"
-
-IDR_WEBVIEWER_VENDOR_PAKO_LIB_UTILS_COMMON_JS JS                      "../../3rdparty/noVNC/vendor/pako/lib/utils/common.js"
-
-IDR_WEBVIEWER_VENDOR_PAKO_LIB_ZLIB_ADLER32_JS JS                      "../../3rdparty/noVNC/vendor/pako/lib/zlib/adler32.js"
-
-IDR_WEBVIEWER_VENDOR_PAKO_LIB_ZLIB_CONSTANTS_JS JS                      "../../3rdparty/noVNC/vendor/pako/lib/zlib/constants.js"
-
-IDR_WEBVIEWER_VENDOR_PAKO_LIB_ZLIB_CRC32_JS JS                      "../../3rdparty/noVNC/vendor/pako/lib/zlib/crc32.js"
-
-IDR_WEBVIEWER_VENDOR_PAKO_LIB_ZLIB_DEFLATE_JS JS                      "../../3rdparty/noVNC/vendor/pako/lib/zlib/deflate.js"
-
-IDR_WEBVIEWER_VENDOR_PAKO_LIB_ZLIB_GZHEADER_JS JS                      "../../3rdparty/noVNC/vendor/pako/lib/zlib/gzheader.js"
-
-IDR_WEBVIEWER_VENDOR_PAKO_LIB_ZLIB_INFFAST_JS JS                      "../../3rdparty/noVNC/vendor/pako/lib/zlib/inffast.js"
-
-IDR_WEBVIEWER_VENDOR_PAKO_LIB_ZLIB_INFLATE_JS JS                      "../../3rdparty/noVNC/vendor/pako/lib/zlib/inflate.js"
-
-IDR_WEBVIEWER_VENDOR_PAKO_LIB_ZLIB_INFTREES_JS JS                      "../../3rdparty/noVNC/vendor/pako/lib/zlib/inftrees.js"
-
-IDR_WEBVIEWER_VENDOR_PAKO_LIB_ZLIB_MESSAGES_JS JS                      "../../3rdparty/noVNC/vendor/pako/lib/zlib/messages.js"
-
-IDR_WEBVIEWER_VENDOR_PAKO_LIB_ZLIB_TREES_JS JS                      "../../3rdparty/noVNC/vendor/pako/lib/zlib/trees.js"
-
-IDR_WEBVIEWER_VENDOR_PAKO_LIB_ZLIB_ZSTREAM_JS JS                      "../../3rdparty/noVNC/vendor/pako/lib/zlib/zstream.js"
-
-
-/////////////////////////////////////////////////////////////////////////////
-//
-// HTML
-//
-
-IDR_WEBVIEWER_INDEX_HTML HTML                    "res/webviewer_index.html"
 
 
 /////////////////////////////////////////////////////////////////////////////

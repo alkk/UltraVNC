@@ -447,49 +447,26 @@ bool PropertiesDialog::DlgInitDialog(HWND hwnd)
 	}
 
 	// Set display/ports settings
-	BOOL bConnectHttp = settings->getHTTPConnect();
 	BOOL bAutoPort = settings->getAutoPortSelect();
 	UINT port_rfb = settings->getPortNumber();
-	UINT port_http = settings->getHttpPortNumber();
-	int d1 = PORT_TO_DISPLAY(port_rfb);
-	int d2 = HPORT_TO_DISPLAY(port_http);
-	BOOL bValidDisplay = (d1 == d2 && d1 >= 0 && d1 <= 99);
 
 	if (GetDlgItem(hwnd, IDC_CHANGEPASSWORDADMIN)) {
 		SetWindowText(GetDlgItem(hwnd, IDC_CHANGEPASSWORDADMIN), settings->isAdminPasswordSet() ? "CHANGE" : "SET");
 	}
 
+	if (GetDlgItem(hwnd, IDC_PORTNO_AUTO)) {
+		CheckDlgButton(hwnd, IDC_PORTNO_AUTO, bAutoPort ? BST_CHECKED : BST_UNCHECKED);
+		EnableWindow(GetDlgItem(hwnd, IDC_PORTNO_AUTO), bConnectSock);
+	}
+
 	if (GetDlgItem(hwnd, IDC_SPECPORT)) {
-		CheckDlgButton(hwnd, IDC_SPECPORT,
-			(!bAutoPort && !bValidDisplay) ? BST_CHECKED : BST_UNCHECKED);
+		CheckDlgButton(hwnd, IDC_SPECPORT, bAutoPort ? BST_UNCHECKED : BST_CHECKED);
 		EnableWindow(GetDlgItem(hwnd, IDC_SPECPORT), bConnectSock);
 	}
 
 	if (GetDlgItem(hwnd, IDC_PORTRFB)) {
 		SetDlgItemInt(hwnd, IDC_PORTRFB, port_rfb, FALSE);
-		EnableWindow(GetDlgItem(hwnd, IDC_PORTRFB),
-			bConnectSock && !bAutoPort && !bValidDisplay);
-	}
-
-	if (GetDlgItem(hwnd, IDC_PORTHTTP)) {
-		SetDlgItemInt(hwnd, IDC_PORTHTTP, port_http, FALSE);
-		EnableWindow(GetDlgItem(hwnd, IDC_PORTHTTP),
-			bConnectSock && !bAutoPort && !bValidDisplay && bConnectHttp);
-	}
-
-	if (GetDlgItem(hwnd, IDC_CONNECT_HTTP))
-		SendMessage(GetDlgItem(hwnd, IDC_CONNECT_HTTP), BM_SETCHECK, settings->getHTTPConnect(), 0);
-
-	if (GetDlgItem(hwnd, IDC_TLS)) {
-		BOOL bTLS = settings->getEnableTLS();
-		SendMessage(GetDlgItem(hwnd, IDC_TLS), BM_SETCHECK, bTLS, 0);
-		if (GetDlgItem(hwnd, IDC_PORTHTTP))
-			ShowWindow(GetDlgItem(hwnd, IDC_PORTHTTP), bTLS ? SW_HIDE : SW_SHOW);
-		if (GetDlgItem(hwnd, IDC_PORTHTTPS)) {
-			ShowWindow(GetDlgItem(hwnd, IDC_PORTHTTPS), bTLS ? SW_SHOW : SW_HIDE);
-			if (bTLS)
-				SetDlgItemInt(hwnd, IDC_PORTHTTPS, settings->getTLSPort(), FALSE);
-		}
+		EnableWindow(GetDlgItem(hwnd, IDC_PORTRFB), bConnectSock && !bAutoPort);
 	}
 
 	if (GetDlgItem(hwnd, IDC_FILETRANSFER))
@@ -1070,7 +1047,6 @@ void PropertiesDialog::UpdateServer()
 
 	m_server->SetNoScreensaver(settings->getnoscreensaver());
 	m_server->SetLoopbackOnly(settings->getLoopbackOnly());
-	m_server->EnableHTTPConnect(settings->getHTTPConnect());
 	m_server->EnableRemoteInputs(settings->getEnableRemoteInputs());
 	m_server->EnableJapInput(settings->getEnableJapInput());
 	m_server->ForceCursorShape(settings->getForceCursorShape());
@@ -1081,7 +1057,7 @@ void PropertiesDialog::UpdateServer()
 	// Now change the listening port settings
 	m_server->SetAutoPortSelect(settings->getAutoPortSelect());
 	if (!settings->getAutoPortSelect())
-		m_server->SetPorts(settings->getPortNumber(), settings->getHttpPortNumber());
+		m_server->SetPort(settings->getPortNumber());
 
 	m_server->EnableConnections(settings->getEnableConnections());
 
@@ -1092,7 +1068,6 @@ void PropertiesDialog::UpdateServer()
 		m_server->SetDSMPlugin(false); // clears any pending activation
 
 	// adzm - 2010-07 - Disable more effects or font smoothing
-	m_server->EnableHTTPConnect(settings->getHTTPConnect());
 	m_server->EnableRemoteInputs(settings->getEnableRemoteInputs());
 	m_server->EnableJapInput(settings->getEnableJapInput());
 	m_server->ForceCursorShape(settings->getForceCursorShape());
@@ -1101,7 +1076,7 @@ void PropertiesDialog::UpdateServer()
 	// Now change the listening port settings
 	m_server->SetAutoPortSelect(settings->getAutoPortSelect());
 	if (!settings->getAutoPortSelect()) {
-		m_server->SetPorts(settings->getPortNumber(), settings->getHttpPortNumber());
+		m_server->SetPort(settings->getPortNumber());
 	}
 
 	m_server->EnableConnections(settings->getEnableConnections());
@@ -1148,7 +1123,7 @@ static bool isRunning = false;
 bool PropertiesDialog::onCommand( int command, HWND hwnd, int subcommand)
 {
 	if ((command != IDC_SERVICE_COMMANDLINE && command != IDC_IDLETIMEINPUT && command != IDC_STARTLOG &&
-		command != IDC_KINTERVAL && command != IDC_PORTRFB && command != IDC_PORTHTTP &&
+		command != IDC_KINTERVAL && command != IDC_PORTRFB &&
 		command != IDC_SCALE && command != IDC_CHECKIP && command != IDC_STARTREP && 
 		command != IDC_INSTALL_SERVICE && command != IDC_UNINSTALL_SERVICE  && command != IDC_START_SERVICE 
 		&& command != IDC_STOP_SERVICE )|| subcommand == 1024)
@@ -1267,34 +1242,12 @@ bool PropertiesDialog::onCommand( int command, HWND hwnd, int subcommand)
 					:"SHOW ALL LOGS");
 	break;
 
-	case IDC_CONNECT_HTTP:
-		EnableWindow(GetDlgItem(hwnd, IDC_PORTHTTP),
-			(SendDlgItemMessage(hwnd, IDC_CONNECT_HTTP,
-				BM_GETCHECK, 0, 0) == BST_CHECKED));
-		break;
-
-	case IDC_TLS:
-	{
-		BOOL bTLS = (SendDlgItemMessage(hwnd, IDC_TLS, BM_GETCHECK, 0, 0) == BST_CHECKED);
-		if (GetDlgItem(hwnd, IDC_PORTHTTP))
-			ShowWindow(GetDlgItem(hwnd, IDC_PORTHTTP), bTLS ? SW_HIDE : SW_SHOW);
-		if (GetDlgItem(hwnd, IDC_PORTHTTPS)) {
-			ShowWindow(GetDlgItem(hwnd, IDC_PORTHTTPS), bTLS ? SW_SHOW : SW_HIDE);
-			if (bTLS)
-				SetDlgItemInt(hwnd, IDC_PORTHTTPS, settings->getTLSPort(), FALSE);
-		}
-	}
-	break;
-
 	case IDC_CONNECT_SOCK:
 		// TightVNC 1.2.7 method
 		// The user has clicked on the socket connect tickbox
 	{
 		BOOL bConnectSock =
 			(SendDlgItemMessage(hwnd, IDC_CONNECT_SOCK,
-				BM_GETCHECK, 0, 0) == BST_CHECKED);
-		BOOL bConnectHttp =
-			(SendDlgItemMessage(hwnd, IDC_CONNECT_HTTP,
 				BM_GETCHECK, 0, 0) == BST_CHECKED);
 
 		HWND hPortNoAuto = GetDlgItem(hwnd, IDC_PORTNO_AUTO);
@@ -1303,8 +1256,6 @@ bool PropertiesDialog::onCommand( int command, HWND hwnd, int subcommand)
 		EnableWindow(hSpecPort, bConnectSock);
 		EnableWindow(GetDlgItem(hwnd, IDC_PORTRFB), bConnectSock &&
 			(SendMessage(hSpecPort, BM_GETCHECK, 0, 0) == BST_CHECKED));
-		EnableWindow(GetDlgItem(hwnd, IDC_PORTHTTP), bConnectSock &&
-			(SendMessage(hSpecPort, BM_GETCHECK, 0, 0) == BST_CHECKED) && bConnectHttp);
 	}
 	return TRUE;
 
@@ -1312,23 +1263,14 @@ bool PropertiesDialog::onCommand( int command, HWND hwnd, int subcommand)
 	case IDC_PORTNO_AUTO:
 	{
 		EnableWindow(GetDlgItem(hwnd, IDC_PORTRFB), FALSE);
-		EnableWindow(GetDlgItem(hwnd, IDC_PORTHTTP), FALSE);
 		SetDlgItemText(hwnd, IDC_PORTRFB, "");
-		SetDlgItemText(hwnd, IDC_PORTHTTP, "");
 	}
 	return TRUE;
 
 	case IDC_SPECPORT:
 		{
-			BOOL bConnectHttp =
-				(SendDlgItemMessage(hwnd, IDC_CONNECT_HTTP,
-					BM_GETCHECK, 0, 0) == BST_CHECKED);
-
 			EnableWindow(GetDlgItem(hwnd, IDC_PORTRFB), TRUE);
-			EnableWindow(GetDlgItem(hwnd, IDC_PORTHTTP), bConnectHttp);
-
 			SetDlgItemInt(hwnd, IDC_PORTRFB, settings->getPortNumber(), FALSE);
-			SetDlgItemInt(hwnd, IDC_PORTHTTP, settings->getHttpPortNumber(), FALSE);
 
 			SetFocus(GetDlgItem(hwnd, IDC_PORTRFB));
 			SendDlgItemMessage(hwnd, IDC_PORTRFB, EM_SETSEL, 0, (LPARAM)-1);
@@ -1744,19 +1686,16 @@ void PropertiesDialog::onTabsAPPLY(HWND hwnd)
 		settings->setAutoPortSelect(state == BST_CHECKED);
 	}
 
-	if (GetDlgItem(hwnd, IDC_PORTHTTP) && GetDlgItem(hwnd, IDC_PORTRFB)) {
+	if (GetDlgItem(hwnd, IDC_PORTRFB)) {
 
-		// Save port numbers if we're not auto selecting
+		// Save the port number if we're not auto selecting
 		if (!settings->getAutoPortSelect()) {
-			// Assuming that port numbers were specified
-			BOOL ok1{}, ok2{};
-			UINT port_rfb = GetDlgItemInt(hwnd, IDC_PORTRFB, &ok1, TRUE);
-			UINT port_http = GetDlgItemInt(hwnd, IDC_PORTHTTP, &ok2, TRUE);
-			if (ok1 && ok2) {
+			BOOL ok{};
+			UINT port_rfb = GetDlgItemInt(hwnd, IDC_PORTRFB, &ok, TRUE);
+			if (ok) {
 				if (m_server)
-					m_server->SetPorts(port_rfb, port_http);
+					m_server->SetPort(port_rfb);
 				settings->setPortNumber(port_rfb);
-				settings->setHttpPortNumber(port_http);
 			}
 		}
 	}
@@ -1770,24 +1709,6 @@ void PropertiesDialog::onTabsAPPLY(HWND hwnd)
 
 	if (m_server)
 		InitPortSettings(hwnd);
-
-	if (GetDlgItem(hwnd, IDC_PORTNO_AUTO)) {
-		HWND hConnectHTTP = GetDlgItem(hwnd, IDC_CONNECT_HTTP);
-		if (m_server)
-			m_server->EnableHTTPConnect(SendMessage(hConnectHTTP, BM_GETCHECK, 0, 0) == BST_CHECKED);
-		settings->setHTTPConnect(SendMessage(hConnectHTTP, BM_GETCHECK, 0, 0) == BST_CHECKED);
-	}
-
-	if (GetDlgItem(hwnd, IDC_TLS)) {
-		BOOL bTLS = (SendDlgItemMessage(hwnd, IDC_TLS, BM_GETCHECK, 0, 0) == BST_CHECKED);
-		settings->setEnableTLS(bTLS);
-		if (bTLS && GetDlgItem(hwnd, IDC_PORTHTTPS)) {
-			BOOL ok{};
-			UINT tlsPort = GetDlgItemInt(hwnd, IDC_PORTHTTPS, &ok, FALSE);
-			if (ok)
-				settings->setTLSPort(tlsPort);
-		}
-	}
 
 	if (GetDlgItem(hwnd, IDC_DISABLE_INPUTS)) {
 		HWND hEnableRemoteInputs = GetDlgItem(hwnd, IDC_DISABLE_INPUTS);
@@ -2102,13 +2023,8 @@ void PropertiesDialog::onTabsOK(HWND hwnd)
 void PropertiesDialog::InitPortSettings(HWND hwnd)
 {
 	BOOL bConnectSock = m_server ? m_server->SockConnected() : false;
-	BOOL bConnectHttp = settings->getHTTPConnect();
 	BOOL bAutoPort = settings->getAutoPortSelect();
 	UINT port_rfb = settings->getPortNumber();
-	UINT port_http = settings->getHttpPortNumber();
-	int d1 = PORT_TO_DISPLAY(port_rfb);
-	int d2 = HPORT_TO_DISPLAY(port_http);
-	BOOL bValidDisplay = (d1 == d2 && d1 >= 0 && d1 <= 99);
 
 	if (GetDlgItem(hwnd, IDC_PORTNO_AUTO)) {
 		CheckDlgButton(hwnd, IDC_PORTNO_AUTO,
@@ -2118,12 +2034,7 @@ void PropertiesDialog::InitPortSettings(HWND hwnd)
 
 	if (GetDlgItem(hwnd, IDC_PORTRFB)) {
 		SetDlgItemInt(hwnd, IDC_PORTRFB, port_rfb, FALSE);
-		EnableWindow(GetDlgItem(hwnd, IDC_PORTRFB), bConnectSock && !bAutoPort && !bValidDisplay);
-	}
-
-	if (GetDlgItem(hwnd, IDC_PORTHTTP)) {
-		SetDlgItemInt(hwnd, IDC_PORTHTTP, port_http, FALSE);
-		EnableWindow(GetDlgItem(hwnd, IDC_PORTHTTP), bConnectSock && !bAutoPort && !bValidDisplay && bConnectHttp);
+		EnableWindow(GetDlgItem(hwnd, IDC_PORTRFB), bConnectSock && !bAutoPort);
 	}
 }
 
