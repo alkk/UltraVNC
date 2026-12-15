@@ -474,19 +474,6 @@ int CheckUserGroupPasswordUni2(char* userin, char* password, const char* machine
 	// If we reach this place auth failed
 	/////////////////////////////////////////////////
 	{
-		typedef BOOL(*LogeventFn)(char* machine, char* user, char* szMslogonLog);
-		LogeventFn Logevent = 0;
-		char szCurrentDir[MAX_PATH];
-		strcpy_s(szCurrentDir, winvncFolder);
-		strcat_s(szCurrentDir, "\\logging.dll");
-		
-		HMODULE hModule = LoadLibrary(szCurrentDir);
-		if (hModule)
-		{
-			Logevent = (LogeventFn)GetProcAddress(hModule, "LOGFAILEDUSERV2");
-			Logevent((char*)clientname, userin, settings->getLogFile());
-			FreeLibrary(hModule);
-		}
 		if (hModuleAdmin) FreeLibrary(hModuleAdmin);
 		if (hModuleWorkgroup) FreeLibrary(hModuleWorkgroup);
 		if (hModuleLdapAuth) FreeLibrary(hModuleLdapAuth);
@@ -502,21 +489,6 @@ int CheckUserGroupPasswordUni2(char* userin, char* password, const char* machine
 
 accessOK://full access
 	{
-		typedef BOOL(*LogeventFn)(char* machine, char* user, char* szMslogonLog);
-		LogeventFn Logevent = 0;
-		char szCurrentDir[MAX_PATH];
-		strcpy_s(szCurrentDir, winvncFolder);
-		strcat_s(szCurrentDir, "\\logging.dll");
-		
-		HMODULE hModule = LoadLibrary(szCurrentDir);
-		if (hModule)
-		{
-			Logevent = (LogeventFn)GetProcAddress(hModule, "LOGLOGONUSERV2");
-			Logevent((char*)clientname, userin, settings->getLogFile());
-			FreeLibrary(hModule);
-		}
-
-
 		if (hModuleAdmin) FreeLibrary(hModuleAdmin);
 		if (hModuleWorkgroup) FreeLibrary(hModuleWorkgroup);
 		if (hModuleLdapAuth) FreeLibrary(hModuleLdapAuth);
@@ -533,19 +505,6 @@ accessOK://full access
 
 accessOK2://readonly
 	{
-		typedef BOOL(*LogeventFn)(char* machine, char* user, char* szMslogonLog);
-		LogeventFn Logevent = 0;
-		char szCurrentDir[MAX_PATH];
-		strcpy_s(szCurrentDir, winvncFolder);
-		strcat_s(szCurrentDir, "\\logging.dll");
-
-		HMODULE hModule = LoadLibrary(szCurrentDir);
-		if (hModule)
-		{
-			Logevent = (LogeventFn)GetProcAddress(hModule, "LOGLOGONUSERV2");
-			Logevent((char*)clientname, userin, settings->getLogFile());
-			FreeLibrary(hModule);
-		}
 		if (hModuleAdmin) FreeLibrary(hModuleAdmin);
 		if (hModuleWorkgroup) FreeLibrary(hModuleWorkgroup);
 		if (hModuleLdapAuth) FreeLibrary(hModuleLdapAuth);

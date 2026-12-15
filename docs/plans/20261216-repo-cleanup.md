@@ -146,10 +146,11 @@ Server (listener).
 
 Server (client auth, MS-Logon checks), add-ons.
 
-- [ ] all seven `logging.dll` loads are removed, in `vncclient.cpp` and `vncntlm.cpp`
-- [ ] the `vnclog.Print` failure message in `vncClientThread::LogAuthResult`, the permission check next to the info log in `InitAuthenticate`, and the DLL cleanup in `vncntlm.cpp` stay
-- [ ] `addon/eventMessageLogger/` and `addon/ms-logon/logging/` are deleted
-- [ ] code that only fed the DLL goes: the `isconnected` parameter of `LogAuthResult`, the `connected` parameter of `AuthenticateClient`, and `vncClient::GetClientDomainUsername`
+- [x] all seven `logging.dll` loads are removed, in `vncclient.cpp` and `vncntlm.cpp`
+- [x] the `vnclog.Print` failure message in `vncClientThread::LogAuthResult`, the permission check next to the info log in `InitAuthenticate`, and the DLL cleanup in `vncntlm.cpp` stay
+- [x] `addon/eventMessageLogger/` and `addon/ms-logon/logging/` are deleted
+- [x] code that only fed the DLL goes: the `isconnected` parameter of `LogAuthResult`, the `connected` parameter of `AuthenticateClient`, and `vncClient::GetClientDomainUsername`
+- ⚠️ `AuthenticateLegacyClient(bool isconnected)` was already ignoring its parameter before this task (the only caller passes `true`, the body never reads it). It stays; Task 10 rewrites that function
 
 ### Task 7: Remove AVILOG
 

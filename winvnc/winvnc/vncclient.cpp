@@ -1261,43 +1261,10 @@ void vncClientThread::SendConnFailed(const char* szMessage)
 	m_socket->SendExact(szMessage, (const VCard)strlen(szMessage));
 }
 
-void vncClientThread::LogAuthResult(bool success, bool isconnected)
+void vncClientThread::LogAuthResult(bool success)
 {
 	if (!success)
-	{
 		vnclog.Print(LL_CONNERR, VNCLOG("authentication failed\n"));
-		typedef BOOL(*LogeventFn)(char* machine, char* szMslogonLog);
-		LogeventFn Logevent = 0;
-		char szCurrentDir[MAX_PATH];
-		strcpy_s(szCurrentDir, winvncFolder);
-		strcat_s(szCurrentDir, "\\logging.dll");
-		HMODULE hModule = LoadLibrary(szCurrentDir);
-		if (hModule)
-		{
-			Logevent = (LogeventFn)GetProcAddress(hModule, "LOGFAILEDV2");
-			Logevent((char*)m_client->GetClientNameName(), settings->getLogFile());
-			FreeLibrary(hModule);
-		}
-	}
-	else
-	{
-		typedef BOOL(*LogeventFn)(char* machine, int clientId, bool isinteractive, char* szMsLogonLog);
-		LogeventFn Logevent = 0;
-		char szCurrentDir[MAX_PATH];
-		strcpy_s(szCurrentDir, winvncFolder);
-		strcat_s(szCurrentDir, "\\logging.dll");
-		HMODULE hModule = LoadLibrary(szCurrentDir);
-		if (hModule)
-		{
-			if (!isconnected) {
-				Logevent = (LogeventFn)GetProcAddress(hModule, "LOGCONNV2");
-			} else {
-				Logevent = (LogeventFn)GetProcAddress(hModule, "LOGLOGONV2");
-			}
-			Logevent((char*)m_client->GetClientNameName(), m_client->GetClientId(), m_client->m_keyboardenabled && m_client->m_pointerenabled, settings->getLogFile());
-			FreeLibrary(hModule);
-		}
-	}
 }
 
 BOOL
@@ -1330,7 +1297,7 @@ vncClientThread::InitAuthenticate()
 	//adzm 2010-09 - Do the actual authentication
 	if (m_minor >= 7) {
 		std::vector<CARD8> current_auth;
-		if (!AuthenticateClient(current_auth, false)) {
+		if (!AuthenticateClient(current_auth)) {
 			return FALSE;
 		}
 	}
@@ -1395,23 +1362,6 @@ vncClientThread::InitAuthenticate()
 	}
 
 	// Check the FilterClients thing after final auth
-	if (strlen(m_client->infoMsg) > 0)
-	{
-		typedef BOOL(*LogeventFn)(char* info, char* szMslogonLog);
-		LogeventFn Logevent = NULL;
-		char szCurrentDir[MAX_PATH];
-		strcpy_s(szCurrentDir, winvncFolder);
-		strcat_s(szCurrentDir, "\\logging.dll");
-		HMODULE hModule = LoadLibrary(szCurrentDir);
-		if (hModule)
-		{
-			Logevent = (LogeventFn)GetProcAddress(hModule, "LOGEXTRAINFOV2");
-			
-			if (Logevent)
-				Logevent((char*)m_client->infoMsg, settings->getLogFile());
-			FreeLibrary(hModule);
-		}
-	}
 	if ((m_minor >= 7) && !FilterClients_Ask_Permission())
 	{
 		vnclog.Print(LL_CLIENTS, VNCLOG("Your connection has been rejected.\n"));
@@ -1453,7 +1403,7 @@ vncClientThread::InitAuthenticate()
 	return m_server->Authenticated(m_client->GetClientId());
 }
 
-BOOL vncClientThread::AuthenticateClient(std::vector<CARD8>& current_auth, bool connected)
+BOOL vncClientThread::AuthenticateClient(std::vector<CARD8>& current_auth)
 {
 	// adzm 2010-09 - Gather all authentication types we support
 	std::vector<CARD8> auth_types;
@@ -1620,7 +1570,7 @@ BOOL vncClientThread::AuthenticateClient(std::vector<CARD8>& current_auth, bool 
 	}
 	// Log authentication success or failure
 	if (!auth_is_mslogon) {
-		LogAuthResult(auth_success ? true : false, connected);
+		LogAuthResult(auth_success ? true : false);
 	}
 
 	// Return the result
@@ -1707,7 +1657,7 @@ BOOL vncClientThread::AuthenticateClient(std::vector<CARD8>& current_auth, bool 
 		return FALSE;
 
 	if (auth_success && auth_result == rfbVncAuthContinue) {
-		if (!AuthenticateClient(current_auth, true)) {
+		if (!AuthenticateClient(current_auth)) {
 			return FALSE;
 		}
 	}
@@ -1804,7 +1754,7 @@ BOOL vncClientThread::AuthenticateLegacyClient(bool isconnected)
 
 	// Log authentication success or failure
 	if (!auth_is_mslogon) {
-		LogAuthResult(auth_success ? true : false, false);
+		LogAuthResult(auth_success ? true : false);
 	}
 
 	// Return the result
@@ -5448,21 +5398,6 @@ vncClientThread::run(void* arg)
 	vnclog.Print(LL_CLIENTS, VNCLOG("client disconnected : %s (%hd)\n"),
 		m_client->GetClientNameName(),
 		m_client->GetClientId());
-	//////////////////
-	// LOG it also in the event
-	//////////////////
-	typedef BOOL(*LogeventFn)(char* machine, char* user, int clientId, bool isinteractive, char* szMslogonLog);
-	LogeventFn Logevent = 0;
-	char szCurrentDir[MAX_PATH];
-	strcpy_s(szCurrentDir, winvncFolder);
-	strcat_s(szCurrentDir, "\\logging.dll");
-	HMODULE hModule = LoadLibrary(szCurrentDir);
-	if (hModule)
-	{
-		Logevent = (LogeventFn)GetProcAddress(hModule, "LOGEXITV2");
-		Logevent((char*)m_client->GetClientNameName(), (char*)m_client->GetClientDomainUsername(), m_client->GetClientId(), m_client->m_keyboardenabled && m_client->m_pointerenabled, settings->getLogFile());
-		FreeLibrary(hModule);
-	}
 
 	// Disable the protocol to ensure that the update thread
 	// is not accessing the desktop and buffer objects
@@ -6001,12 +5936,6 @@ vncClient::SetNewSWSize(long w, long h, BOOL Desktop)
 	EnableProtocol_no_mutex();
 
 	return TRUE;
-}
-
-const char*
-vncClient::GetClientDomainUsername()
-{
-	return m_client_domain_username;
 }
 
 // Functions used to set and retrieve the client settings

@@ -231,7 +231,6 @@ public:
 	virtual void SetCapability(int capability) {m_capability = capability;};
 
 	virtual int GetCapability() {return m_capability;};
-	virtual const char *GetClientDomainUsername();
 	virtual const char *GetClientNameName();
 	const char* GetClientNameAddress();
 	virtual vncClientId GetClientId() {return m_id;};
@@ -665,7 +664,7 @@ public:
 	BOOL InitGiiVersion();
 #endif
 	virtual BOOL InitAuthenticate();
-	virtual BOOL AuthenticateClient(std::vector<CARD8>& current_auth, bool isconnected);
+	virtual BOOL AuthenticateClient(std::vector<CARD8>& current_auth);
 	virtual BOOL AuthenticateLegacyClient(bool isconnected);
 
 	BOOL AuthSecureVNCPlugin(std::string& auth_message); // must SetHandshakeComplete after sending auth result!
@@ -682,7 +681,7 @@ public:
 	BOOL FilterClients_Ask_Permission();
 	BOOL CheckEmptyPasswd();
 	BOOL CheckLoopBack();
-	void LogAuthResult(bool success, bool isconnected);
+	void LogAuthResult(bool success);
 	void SendConnFailed(const char* szMessage);
 
 	// adzm 2010-08
