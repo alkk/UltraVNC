@@ -62,7 +62,7 @@ namespace {
 			(digits[4] << 4) | digits[5]);
 	}
 
-	bool IsAbsoluteBlankLogo(const char* path)
+	bool IsAbsoluteBlankPath(const char* path)
 	{
 		const bool hasDriveLetter =
 			((path[0] >= 'A' && path[0] <= 'Z') ||
@@ -71,15 +71,15 @@ namespace {
 		return hasDriveLetter || path[0] == '\\' || path[0] == '/';
 	}
 
-	void ResolveBlankLogo(const char* iniPath, const char* logoPath,
+	void ResolveBlankPath(const char* iniPath, const char* path,
 		char* resolvedPath, size_t resolvedPathSize)
 	{
 		resolvedPath[0] = '\0';
-		if (logoPath[0] == '\0')
+		if (path[0] == '\0')
 			return;
 
-		if (IsAbsoluteBlankLogo(logoPath)) {
-			strncpy_s(resolvedPath, resolvedPathSize, logoPath, _TRUNCATE);
+		if (IsAbsoluteBlankPath(path)) {
+			strncpy_s(resolvedPath, resolvedPathSize, path, _TRUNCATE);
 			return;
 		}
 
@@ -90,11 +90,11 @@ namespace {
 			return;
 
 		*fileName = '\0';
-		if (strlen(fullIniPath) + strlen(logoPath) >= resolvedPathSize)
+		if (strlen(fullIniPath) + strlen(path) >= resolvedPathSize)
 			return;
 
 		strcpy_s(resolvedPath, resolvedPathSize, fullIniPath);
-		strcat_s(resolvedPath, resolvedPathSize, logoPath);
+		strcat_s(resolvedPath, resolvedPathSize, path);
 	}
 
 	void ExpandBlankTextNewlines(char* value)
@@ -111,6 +111,65 @@ namespace {
 			}
 		}
 		*destination = '\0';
+	}
+
+	// Rejects instead of truncating, so the text never ends inside a UTF-8 sequence.
+	// Paths in the log lines are capped: vnclog formats into 1024 chars and leaves a longer line unterminated.
+	void ReadBlankTextFile(const char* iniPath, const char* rawPath, wchar_t* text, size_t textSize)
+	{
+		text[0] = L'\0';
+
+		char path[MAX_PATH * 4] = {};
+		ResolveBlankPath(iniPath, rawPath, path, sizeof(path));
+		if (path[0] == '\0') {
+			vnclog.Print(LL_INTERR, VNCLOG("cannot resolve BlankTextFile %.900s\n"), rawPath);
+			return;
+		}
+
+		HANDLE file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+			OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+		if (file == INVALID_HANDLE_VALUE) {
+			vnclog.Print(LL_INTERR, VNCLOG("cannot open BlankTextFile %.900s (error %lu)\n"), path, GetLastError());
+			return;
+		}
+
+		char bytes[kBlankTextFileMaxBytes + 1];
+		DWORD length = 0;
+		BOOL readOk = ReadFile(file, bytes, sizeof(bytes), &length, NULL);
+		DWORD readError = GetLastError();
+		CloseHandle(file);
+		if (!readOk) {
+			vnclog.Print(LL_INTERR, VNCLOG("cannot read BlankTextFile %.900s (error %lu)\n"), path, readError);
+			return;
+		}
+		if (length > kBlankTextFileMaxBytes) {
+			vnclog.Print(LL_INTERR, VNCLOG("BlankTextFile %.900s is larger than %lu bytes\n"), path, kBlankTextFileMaxBytes);
+			return;
+		}
+		if (memchr(bytes, 0, length) != NULL) {
+			vnclog.Print(LL_INTERR, VNCLOG("BlankTextFile %.900s contains a zero byte\n"), path);
+			return;
+		}
+
+		const char* utf8 = bytes;
+		if (length >= 3 && memcmp(utf8, "\xEF\xBB\xBF", 3) == 0) {
+			utf8 += 3;
+			length -= 3;
+		}
+		if (length == 0)
+			return;
+
+		int count = MultiByteToWideChar(CP_UTF8, 0, utf8, static_cast<int>(length), text, static_cast<int>(textSize - 1));
+		text[count] = L'\0';
+
+		wchar_t* destination = text;
+		for (const wchar_t* source = text; *source != L'\0'; source++) {
+			if (*source != L'\r')
+				*destination++ = *source;
+		}
+		if (destination != text && destination[-1] == L'\n')
+			destination--;
+		*destination = L'\0';
 	}
 }
 
@@ -292,7 +351,8 @@ void SettingsManager::setDefaults()
 	m_pref_EnableBlankMonitor = TRUE;
 	m_pref_BlankInputsOnly = FALSE;
 	m_pref_BlankLogo[0] = '\0';
-	m_pref_BlankText[0] = '\0';
+	m_pref_BlankText[0] = L'\0';
+	m_pref_BlankTextFileSet = false;
 	m_pref_BlankBackground = kDefaultBlankBackground;
 	m_pref_BlankTextColor = kDefaultBlankTextColor;
 	strcpy_s(m_pref_BlankFont, "Segoe UI");
@@ -431,12 +491,30 @@ void SettingsManager::load()
 	m_pref_EnableBlankMonitor = iniFile.ReadInt("admin", "BlankMonitorEnabled", m_pref_EnableBlankMonitor);
 	char blankLogo[sizeof(m_pref_BlankLogo)] = {};
 	iniFile.ReadString("admin", "BlankLogo", blankLogo, sizeof(blankLogo));
-	ResolveBlankLogo(iniFile.strIniFile, blankLogo, m_pref_BlankLogo, sizeof(m_pref_BlankLogo));
+	char resolvedBlankLogo[sizeof(m_pref_BlankLogo)] = {};
+	ResolveBlankPath(iniFile.strIniFile, blankLogo, resolvedBlankLogo, sizeof(resolvedBlankLogo));
 
-	char blankText[sizeof(m_pref_BlankText)] = {};
-	iniFile.ReadString("admin", "BlankText", blankText, sizeof(blankText));
-	ExpandBlankTextNewlines(blankText);
-	strcpy_s(m_pref_BlankText, blankText);
+	char blankTextFile[MAX_PATH * 4] = {};
+	iniFile.ReadString("admin", "BlankTextFile", blankTextFile, sizeof(blankTextFile));
+	const bool blankTextFileSet = blankTextFile[0] != '\0';
+	wchar_t blankText[kBlankTextCapacity] = {};
+	if (blankTextFileSet) {
+		ReadBlankTextFile(iniFile.strIniFile, blankTextFile, blankText, _countof(blankText));
+	}
+	else {
+		char legacyBlankText[4096] = {};
+		iniFile.ReadString("admin", "BlankText", legacyBlankText, sizeof(legacyBlankText));
+		ExpandBlankTextNewlines(legacyBlankText);
+		size_t legacyLength = strlen(legacyBlankText);
+		// A lone \n keeps the layout on, as it did before the final \n was stripped.
+		if (legacyLength > 1 && legacyBlankText[legacyLength - 1] == '\n')
+			legacyBlankText[legacyLength - 1] = '\0';
+		MultiByteToWideChar(CP_ACP, 0, legacyBlankText, -1, blankText, _countof(blankText));
+	}
+
+	strcpy_s(m_pref_BlankLogo, resolvedBlankLogo);
+	wcscpy_s(m_pref_BlankText, blankText);
+	m_pref_BlankTextFileSet = blankTextFileSet;
 
 	char blankBackground[16] = {};
 	iniFile.ReadString("admin", "BlankBackground", blankBackground, sizeof(blankBackground));

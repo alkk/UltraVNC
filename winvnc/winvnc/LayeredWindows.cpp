@@ -129,10 +129,10 @@ namespace {
 struct BlankLayout {
     bool enabled;
     char logo[MAX_PATH * 4];
-    char text[4096];
+    wchar_t text[kBlankTextCapacity];
     COLORREF background;
     COLORREF textColor;
-    char font[LF_FACESIZE];
+    wchar_t font[LF_FACESIZE];
     int fontSize;
     bool useLogo;
 };
@@ -218,13 +218,17 @@ BOOL CALLBACK DecodeBlankLogo(PINIT_ONCE, PVOID path, PVOID*)
 
 void LoadBlankLayout()
 {
-    strcpy_s(blankLayout.logo, settings->getBlankLogo());
-    strcpy_s(blankLayout.text, settings->getBlankText());
+    // A settings reload can race with this copy, so the buffers are copied whole and terminated here.
+    memcpy(blankLayout.logo, settings->getBlankLogo(), sizeof(blankLayout.logo));
+    blankLayout.logo[_countof(blankLayout.logo) - 1] = '\0';
+    memcpy(blankLayout.text, settings->getBlankText(), sizeof(blankLayout.text));
+    blankLayout.text[_countof(blankLayout.text) - 1] = L'\0';
     blankLayout.background = settings->getBlankBackground();
     blankLayout.textColor = settings->getBlankTextColor();
-    strcpy_s(blankLayout.font, settings->getBlankFont());
+    MultiByteToWideChar(CP_ACP, 0, settings->getBlankFont(), -1, blankLayout.font, _countof(blankLayout.font));
+    blankLayout.font[_countof(blankLayout.font) - 1] = L'\0';
     blankLayout.fontSize = settings->getBlankFontSize();
-    blankLayout.enabled = blankLayout.logo[0] != '\0' || blankLayout.text[0] != '\0';
+    blankLayout.enabled = blankLayout.logo[0] != '\0' || blankLayout.text[0] != L'\0' || settings->getBlankTextFileSet();
     blankLayout.useLogo = false;
 }
 
@@ -248,6 +252,55 @@ struct PaintContext {
     POINT origin;
 };
 
+template <typename Visit>
+void ForEachBlankLine(const wchar_t* text, Visit visit)
+{
+    const wchar_t* line = text;
+    for (;;) {
+        const wchar_t* end = wcschr(line, L'\n');
+        visit(line, end != NULL ? static_cast<int>(end - line) : static_cast<int>(wcslen(line)));
+        if (end == NULL)
+            return;
+        line = end + 1;
+    }
+}
+
+// CT_CTYPE2 values are enumerated, not bit flags.
+bool IsRightToLeftLine(const wchar_t* line, int length)
+{
+    WORD types[256];
+    for (int start = 0; start < length; start += _countof(types)) {
+        int count = (std::min)(length - start, static_cast<int>(_countof(types)));
+        if (!GetStringTypeW(CT_CTYPE2, line + start, count, types))
+            return false;
+        for (int index = 0; index < count; index++) {
+            if (types[index] == C2_RIGHTTOLEFT)
+                return true;
+            if (types[index] == C2_LEFTTORIGHT)
+                return false;
+        }
+    }
+    return false;
+}
+
+UINT BlankLineFormat(const wchar_t* line, int length)
+{
+    UINT format = DT_CENTER | DT_WORDBREAK | DT_NOPREFIX;
+    if (IsRightToLeftLine(line, length))
+        format |= DT_RTLREADING;
+    return format;
+}
+
+// DrawTextW measures an empty string as zero height, so an empty line takes one text row.
+int BlankLineHeight(HDC hdc, const wchar_t* line, int length, int width, int emptyHeight)
+{
+    if (length == 0)
+        return emptyHeight;
+    RECT measure = { 0, 0, width, 0 };
+    DrawTextW(hdc, line, length, &measure, BlankLineFormat(line, length) | DT_CALCRECT);
+    return measure.bottom - measure.top;
+}
+
 BOOL CALLBACK PaintBlankMonitor(HMONITOR, HDC, LPRECT monitorRect, LPARAM param)
 {
     const PaintContext* context = reinterpret_cast<const PaintContext*>(param);
@@ -258,21 +311,22 @@ BOOL CALLBACK PaintBlankMonitor(HMONITOR, HDC, LPRECT monitorRect, LPARAM param)
     int monitorHeight = monitor.bottom - monitor.top;
 
     int fontHeight = blankLayout.fontSize > 0 ? blankLayout.fontSize : monitorHeight * 6 / 100;
-    HFONT font = CreateFontA(-fontHeight, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+    HFONT font = CreateFontW(-fontHeight, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
         OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, blankLayout.font);
     HGDIOBJ oldFont = SelectObject(hdc, font);
 
-    TEXTMETRICA metrics = {};
-    GetTextMetricsA(hdc, &metrics);
+    TEXTMETRICW metrics = {};
+    GetTextMetricsW(hdc, &metrics);
 
-    const bool hasText = blankLayout.text[0] != '\0';
     int textWidth = monitorWidth * 90 / 100;
     int textHeight = 0;
-    if (hasText) {
-        RECT measure = { 0, 0, textWidth, 0 };
-        DrawTextA(hdc, blankLayout.text, -1, &measure, DT_CALCRECT | DT_CENTER | DT_WORDBREAK | DT_NOPREFIX);
-        textHeight = measure.bottom - measure.top;
-    }
+    bool hasText = false;
+    ForEachBlankLine(blankLayout.text, [&](const wchar_t* line, int length) {
+        textHeight += BlankLineHeight(hdc, line, length, textWidth, metrics.tmHeight);
+        hasText = hasText || length > 0;
+    });
+    if (!hasText)
+        textHeight = 0;
 
     int gap = (context->logoDC != NULL && hasText) ? metrics.tmHeight : 0;
     int logoWidth = 0;
@@ -309,14 +363,17 @@ BOOL CALLBACK PaintBlankMonitor(HMONITOR, HDC, LPRECT monitorRect, LPARAM param)
     }
 
     if (hasText) {
-        RECT textRect;
-        textRect.left = monitor.left + (monitorWidth - textWidth) / 2;
-        textRect.right = textRect.left + textWidth;
-        textRect.top = top;
-        textRect.bottom = (std::min<LONG>)(top + textHeight, monitor.bottom);
         SetBkMode(hdc, TRANSPARENT);
         SetTextColor(hdc, blankLayout.textColor);
-        DrawTextA(hdc, blankLayout.text, -1, &textRect, DT_CENTER | DT_WORDBREAK | DT_NOPREFIX);
+        int textLeft = monitor.left + (monitorWidth - textWidth) / 2;
+        ForEachBlankLine(blankLayout.text, [&](const wchar_t* line, int length) {
+            int lineHeight = BlankLineHeight(hdc, line, length, textWidth, metrics.tmHeight);
+            if (length > 0 && top < monitor.bottom) {
+                RECT lineRect = { textLeft, top, textLeft + textWidth, (std::min<LONG>)(top + lineHeight, monitor.bottom) };
+                DrawTextW(hdc, line, length, &lineRect, BlankLineFormat(line, length));
+            }
+            top += lineHeight;
+        });
     }
 
     SelectObject(hdc, oldFont);

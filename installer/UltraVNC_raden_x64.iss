@@ -8,7 +8,8 @@
 ;   ddengine64.dll  Desktop Duplication capture engine, from an official UltraVNC release
 ;   ultravnc.ini    preconfigured settings, installed only when the kiosk has none
 ;   logo.png        blank-screen logo, used only when ultravnc.ini sets BlankLogo=logo.png
-;                   Upgrades leave the kiosk's existing INI and logo in place.
+;   blank.txt       UTF-8 blank-screen text, used only when ultravnc.ini sets BlankTextFile=blank.txt
+;                   Upgrades leave the kiosk's existing INI, logo and text file in place.
 ;
 ; To sign the binaries, the setup and the uninstaller, define Sign and a sign tool:
 ;   ISCC.exe /DSign "/Ssigntool=signtool.exe sign /fd sha256 /tr http://timestamp.digicert.com /td sha256 /a $f" installer\UltraVNC_raden_x64.iss
@@ -86,6 +87,7 @@ Source: "{#BinDir}\setcad.exe"; DestDir: "{app}"; Flags: ignoreversion {#SignFla
 Source: "{#RadenDir}\ddengine64.dll"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist {#SignFlag}
 Source: "{#RadenDir}\ultravnc.ini"; DestDir: "{commonappdata}\UltraVNC"; Flags: onlyifdoesntexist uninsneveruninstall skipifsourcedoesntexist
 Source: "{#RadenDir}\logo.png"; DestDir: "{commonappdata}\UltraVNC"; Flags: onlyifdoesntexist uninsneveruninstall skipifsourcedoesntexist
+Source: "{#RadenDir}\blank.txt"; DestDir: "{commonappdata}\UltraVNC"; Flags: onlyifdoesntexist uninsneveruninstall skipifsourcedoesntexist
 
 [Run]
 Filename: "{app}\setcad.exe"; Flags: runhidden; StatusMsg: "Enabling software Ctrl+Alt+Del..."

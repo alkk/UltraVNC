@@ -18,6 +18,9 @@
 #define MAXMSPWLEN 32
 #define MAX_HOST_NAME_LEN 250
 
+constexpr DWORD kBlankTextFileMaxBytes = 16384;
+constexpr size_t kBlankTextCapacity = kBlankTextFileMaxBytes + 1;
+
 class SettingsManager
 {
 public:
@@ -47,7 +50,8 @@ public:
 	BOOL getEnableBlankMonitor() { return m_pref_EnableBlankMonitor; };
 	BOOL getBlankInputsOnly() { return m_pref_BlankInputsOnly; };
 	const char* getBlankLogo() { return m_pref_BlankLogo; };
-	const char* getBlankText() { return m_pref_BlankText; };
+	const wchar_t* getBlankText() { return m_pref_BlankText; };
+	bool getBlankTextFileSet() { return m_pref_BlankTextFileSet; };
 	COLORREF getBlankBackground() { return m_pref_BlankBackground; };
 	COLORREF getBlankTextColor() { return m_pref_BlankTextColor; };
 	const char* getBlankFont() { return m_pref_BlankFont; };
@@ -351,7 +355,8 @@ private:
 	BOOL m_pref_EnableBlankMonitor;
 	BOOL m_pref_BlankInputsOnly;
 	char m_pref_BlankLogo[MAX_PATH * 4];
-	char m_pref_BlankText[4096];
+	wchar_t m_pref_BlankText[kBlankTextCapacity];
+	bool m_pref_BlankTextFileSet;
 	COLORREF m_pref_BlankBackground;
 	COLORREF m_pref_BlankTextColor;
 	char m_pref_BlankFont[LF_FACESIZE];
