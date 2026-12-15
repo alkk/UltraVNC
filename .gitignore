@@ -226,3 +226,4 @@ winvnc/winvnc/vcpkg_installed/
 rdr/vcpkg_installed/
 installer/raden/
 installer/setupfile/
+.revmux/tasks
