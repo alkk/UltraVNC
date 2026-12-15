@@ -143,8 +143,6 @@ vncServer::vncServer()
 	m_update_tracker.init(this);
 	// Signal set when a client quits
 	m_clientquitsig = new omni_condition(&m_clientsLock);
-	// sf@2002 - Data Stream Modification Plugin handling
-	m_pDSMPlugin = new CDSMPlugin();
 	m_fXRichCursor = false;
 	// sf@2003 - Autoreconnect
 	m_fAutoReconnect = false;
@@ -158,7 +156,6 @@ vncServer::vncServer()
 	m_fSendExtraMouse = TRUE;
 	retryThreadHandle = NULL;
 	retrysock = NULL;
-	m_pendingDSMPlugin = FALSE;
 	char* generatedcode = generateCode();
 	if (generatedcode != NULL) {
 		strcpy_s(code, generatedcode);
@@ -230,14 +227,6 @@ vncServer::ShutdownServer()
 	{
 		delete m_clientquitsig;
 		m_clientquitsig = NULL;
-	}
-
-	// Modif sf@2002 - DSMPlugin handling
-	if (m_pDSMPlugin != NULL)
-	{
-		delete(m_pDSMPlugin);
-		m_pDSMPlugin = NULL;
-		vnclog.Print(LL_SOCKINFO, VNCLOG("ShutdownServer m_pDSMPlugin = NULL \n"));
 	}
 
 	// Free the host blacklist
@@ -926,12 +915,6 @@ vncServer::RemoveClient(vncClientId clientid)
 		m_desktop = NULL;
 		vnclog.Print(LL_STATE, VNCLOG("desktop deleted\n"));
 	}
-	// If encryption was enabled while clients were connected, apply it now
-	if (m_authClients.empty() && m_pendingDSMPlugin) {
-		vnclog.Print(LL_INTINFO, VNCLOG("Applying pending DSM plugin activation\n"));
-		SetDSMPlugin(false);
-	}
-
 	// Notify anyone interested of the change
 	DoNotify(WM_SRV_CLIENT_DISCONNECT, 0, 0);
 	vnclog.Print(LL_INTINFO, VNCLOG("RemoveClient() done\n"));
@@ -1654,82 +1637,6 @@ vncServer::SetScreenOffset(int x, int y, bool single_display)
 	}
 }
 
-//
-// Load if necessary and initialize the current DSMPlugin
-// If clients are connected, the activation is queued and applied when
-// the last client disconnects, so a server restart is not required.
-//
-BOOL vncServer::SetDSMPlugin(BOOL bForceReload)
-{
-	//vnclog.Print(LL_INTINFO, VNCLOG("$$$$$$$$$$ SetDSMPlugin - Entry \n"));
-	if (AuthClientCount() > 0) {
-		// Encryption can only be activated when no clients are connected.
-		// Queue the change so it is applied automatically when they disconnect.
-		m_pendingDSMPlugin = settings->getUseDSMPlugin();
-		return FALSE;
-	}
-	if (!settings->getUseDSMPlugin()) {
-		m_pendingDSMPlugin = FALSE;
-		return FALSE;
-	}
-	if (m_pDSMPlugin->IsLoaded()) {
-		//vnclog.Print(LL_INTINFO, VNCLOG("$$$$$$$$$$ SetDSMPlugin - Is Loaded \n"));
-
-		// sf@2003 - We check if the loaded plugin is the same than
-		// the currently selected one or not
-		m_pDSMPlugin->DescribePlugin();
-		if ( bForceReload) {
-			//if (bForceReload)
-			//	vnclog.Print(LL_INTINFO, VNCLOG("$$$$$$$$$$ SetDSMPlugin - FORCE RELOADING OF THE PLUGIN \n"));
-			//vnclog.Print(LL_INTINFO, VNCLOG("$$$$$$$$$$ SetDSMPlugin - New one - Unload the current \n"));
-			m_pDSMPlugin->SetEnabled(false);
-			m_pDSMPlugin->UnloadPlugin();
-		}
-	}
-
-	if (!m_pDSMPlugin->IsLoaded()) {
-		//vnclog.Print(LL_INTINFO, VNCLOG("$$$$$$$$$$ SetDSMPlugin - Plugin NOT loaded - Try to load it \n"));
-		if (!m_pDSMPlugin->LoadPlugin(settings->getSzDSMPlugin(), false)) {
-			vnclog.Print(LL_INTINFO, VNCLOG("$$$$$$$$$$ DSMPlugin cannot be loaded\n"));
-			return FALSE;
-		}
-	}
-
-	vnclog.Print(LL_INTINFO, VNCLOG("$$$$$$$$$$ SetDSMPlugin - Plugin successfully loaded \n"));
-
-	// Now that it is loaded, init it
-	if (m_pDSMPlugin->InitPlugin())
-	{
-		//vnclog.Print(LL_INTINFO, VNCLOG("$$$$$$$$$$ SetDSMPlugin - Init plugin call \n"));
-		char szParams[MAXPWLEN + 64];
-		// Does the plugin need the VNC password to do its job ?
-		if (!_stricmp(m_pDSMPlugin->GetPluginParams(), "VNCPasswordNeeded"))
-			strcpy_s(szParams, vncDecryptPasswd((char*)settings->getPasswd(), settings->getSecure()));
-		else
-			strcpy_s(szParams, "NoPassword");
-
-		// The second parameter tells the plugin the kind of program is using it
-		// (in UltraVNC Server : "server-app" or "server-svc"
-		strcat_s(szParams, ",");
-		strcat_s(szParams, settings->RunningFromExternalService() ? "server-svc" : "server-app");
-		if (m_pDSMPlugin->SetPluginParams(NULL, szParams, settings->getDSMPluginConfig(), NULL)) {
-			m_pDSMPlugin->SetEnabled(true); // The plugin is ready to be used
-			vnclog.Print(LL_INTINFO, VNCLOG("DSMPlugin Params OK\n"));
-			m_pendingDSMPlugin = FALSE;
-			return TRUE;
-		}
-		else {
-			m_pDSMPlugin->SetEnabled(false);
-			vnclog.Print(LL_INTINFO, VNCLOG("Unable to set DSMPlugin Params\n"));
-		}
-	}
-	else {
-		m_pDSMPlugin->SetEnabled(false);
-		vnclog.Print(LL_INTINFO, VNCLOG("Unable to init DSMPlugin\n"));
-	}
-	m_pendingDSMPlugin = FALSE;
-	return TRUE;
-}
 //
 // sgf@2002 - for now, we disable cache rects when more than one client
 //

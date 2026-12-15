@@ -348,7 +348,7 @@ void TextChat::SendTextChatRequest(int nMsg)
     tcm.type = rfbTextChat;
 	tcm.length = Swap32IfLE(nMsg);
 	omni_mutex_lock l(m_pCC->GetUpdateLock(), 82);
-    m_pCC->m_socket->SendExact((char *)&tcm, sz_rfbTextChatMsg, rfbTextChat);
+    m_pCC->m_socket->SendExact((char *)&tcm, sz_rfbTextChatMsg);
 	return;
 }
 
@@ -489,7 +489,7 @@ void TextChat::SendLocalText(void)
 	tcm.length = Swap32IfLE(sendLen);
 	//adzm 2010-09 - minimize packets. SendExact flushes the queue.
 	omni_mutex_lock l(m_pCC->GetUpdateLock(), 82);
-    m_pCC->m_socket->SendExactQueue((char *)&tcm, sz_rfbTextChatMsg, rfbTextChat);
+    m_pCC->m_socket->SendExactQueue((char *)&tcm, sz_rfbTextChatMsg);
 	if (sendLen > 0) {
 		m_pCC->m_socket->SendExact((char *)sendBytes, (const VCard)sendLen);
 	}
@@ -671,13 +671,9 @@ INT_PTR CALLBACK TextChat::TextChatDlgProc(  HWND hWnd,  UINT uMsg,  WPARAM wPar
 			memset(_this->m_szLastLocalText, 0, TEXTMAXSIZE); // Future retype functionnality
 			memset(_this->m_szTextBoxBuffer, 0, TEXTMAXSIZE); // Clear Chat area 
 				//  Load and display diclaimer message
-				// sf@2005 - Only if the DSMplugin is used
-			if (!_this->m_pCC->m_server->GetDSMPluginPointer()->IsEnabled())
-				{
-					//	[v1.0.2-jp1 fix]
-					if (LoadString(hInstResDLL,IDS_WARNING,_this->m_szRemoteText, TEXTMAXSIZE -1) )
-						_this->PrintMessage(_this->m_szRemoteText, NULL ,GREY);
-				}
+			//	[v1.0.2-jp1 fix]
+			if (LoadString(hInstResDLL,IDS_WARNING,_this->m_szRemoteText, TEXTMAXSIZE -1) )
+				_this->PrintMessage(_this->m_szRemoteText, NULL ,GREY);
 
 
 			

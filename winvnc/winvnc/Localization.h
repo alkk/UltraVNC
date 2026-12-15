@@ -44,7 +44,6 @@ char sz_ID_SERV_MK_UNREG[64];  // "The UltraVNC Server service is already marked
 char sz_ID_SERV_NT_FOUND[64];
 char sz_ID_WINVNC_ERROR[64];
 char sz_ID_WINVNC_WARNIN[64];  //  "UltraVNC Server - Warning"
-char sz_ID_PLUGIN_LOADIN[64];  //  "Plugin Loading"
 char sz_ID_NO_PASSWD_NO_OVERRIDE_ERR[200];
 char sz_ID_NO_PASSWD_NO_OVERRIDE_WARN[160];
 char sz_ID_NO_PASSWD_NO_LOGON_WARN [140]; // "WARNING : This machine has no default password set. UltraVNC Server will present the Default Properties dialog now to allow one to be entered.";
@@ -52,7 +51,6 @@ char sz_ID_NO_OVERRIDE_ERR [200];
 char sz_ID_NO_CURRENT_USER_ERR [128]; // = "The UltraVNC Server settings for the current user are unavailable at present.";
 char sz_ID_CANNOT_EDIT_DEFAULT_PREFS [128]; // = "You do not have sufficient priviliges to edit the default local UltraVNC Server settings.";
 char sz_ID_NO_PASSWORD_WARN [200]; 
-char sz_ID_PLUGIN_NOT_LOAD [200]; //  "The Plugin cannot be loaded.\n\rPlease check its integrity.";
 char sz_ID_MB1 [10]; //  "MB1";
 char sz_ID_WVNC [10]; //  "WVNC";
 char sz_ID_WARNING [64] ; //  "WARNING";
@@ -68,7 +66,6 @@ char sz_ID_SERV_SUCCESS_REG[200];
 char sz_ID_SERV_SUCCESS_UNREG[64]; //    "The UltraVNC Server service has been unregistered";
 char sz_ID_ULTRAVNC_TEXTCHAT[128]; // "The selected client is not an UltraVNC Viewer!\n" "It presumably does not support Text Chat\n";
 char sz_ID_ULTRAVNC_WARNING [64]; //     "UltraVNC Warning";
-char sz_ID_NO_PLUGIN_DETECT [64]; // "No Plugin detected..."
 
 char sz_ID_CHAT_WITH_S_ULTRAVNC [64]; //   "UltraVNC Server - Chat with <%s>"
 char sz_ID_CURRENT_USER_PROP [64]; //   "UltraVNC Server: Current User Properties"
@@ -133,7 +130,6 @@ int Load_Localization(HINSTANCE hInstance)
    LoadString(hInstance, ID_SERV_NT_FOUND, sz_ID_SERV_NT_FOUND, 64 -1);
    LoadString(hInstance, ID_WINVNC_ERROR, sz_ID_WINVNC_ERROR, 64 -1);
    LoadString(hInstance, ID_WINVNC_WARNIN, sz_ID_WINVNC_WARNIN, 64 -1); 
-   LoadString(hInstance, ID_PLUGIN_LOADIN, sz_ID_PLUGIN_LOADIN, 64 -1); 
    LoadString(hInstance, ID_NO_PASSWD_NO_OVERRIDE_ERR, sz_ID_NO_PASSWD_NO_OVERRIDE_ERR, 200 -1);
    LoadString(hInstance, ID_NO_PASSWD_NO_OVERRIDE_WARN, sz_ID_NO_PASSWD_NO_OVERRIDE_WARN, 160 -1);
    LoadString(hInstance, ID_NO_PASSWD_NO_LOGON_WARN, sz_ID_NO_PASSWD_NO_LOGON_WARN , 140 -1); 
@@ -141,7 +137,6 @@ int Load_Localization(HINSTANCE hInstance)
    LoadString(hInstance, ID_NO_CURRENT_USER_ERR, sz_ID_NO_CURRENT_USER_ERR , 128 -1);
    LoadString(hInstance, ID_CANNOT_EDIT_DEFAULT_PREFS, sz_ID_CANNOT_EDIT_DEFAULT_PREFS , 128 -1); 
    LoadString(hInstance, ID_NO_PASSWORD_WARN, sz_ID_NO_PASSWORD_WARN , 200 -1); 
-   LoadString(hInstance, ID_PLUGIN_NOT_LOAD, sz_ID_PLUGIN_NOT_LOAD , 200 -1);
    LoadString(hInstance, ID_MB1, sz_ID_MB1 , 10 -1); 
    LoadString(hInstance, ID_WVNC, sz_ID_WVNC , 10 -1); 
    LoadString(hInstance, ID_WARNING, sz_ID_WARNING , 64 -1) ; 
@@ -157,7 +152,6 @@ int Load_Localization(HINSTANCE hInstance)
    LoadString(hInstance, ID_SERV_SUCCESS_UNREG, sz_ID_SERV_SUCCESS_UNREG, 64 -1); 
    LoadString(hInstance, ID_ULTRAVNC_TEXTCHAT, sz_ID_ULTRAVNC_TEXTCHAT, 128 -1); 
    LoadString(hInstance, ID_ULTRAVNC_WARNING, sz_ID_ULTRAVNC_WARNING , 64 -1); 
-   LoadString(hInstance, ID_NO_PLUGIN_DETECT, sz_ID_NO_PLUGIN_DETECT , 64 -1); 
    LoadString(hInstance, ID_CHAT_WITH_S_ULTRAVNC, sz_ID_CHAT_WITH_S_ULTRAVNC, 64 -1);
    LoadString(hInstance, ID_CURRENT_USER_PROP, sz_ID_CURRENT_USER_PROP, 64 -1); 
    LoadString(hInstance, ID_DEFAULT_SYST_PROP, sz_ID_DEFAULT_SYST_PROP, 64 -1); 
@@ -223,7 +217,6 @@ extern char sz_ID_SERV_MK_UNREG[64];  // "The UltraVNC Server service is already
 extern char sz_ID_SERV_NT_FOUND[64];
 extern char sz_ID_WINVNC_ERROR[64];
 extern char sz_ID_WINVNC_WARNIN[64];  //  "UltraVNC Server - Warning"
-extern char sz_ID_PLUGIN_LOADIN[64];  //  "Plugin Loading"
 extern char sz_ID_NO_PASSWD_NO_OVERRIDE_ERR[200];
 extern char sz_ID_NO_PASSWD_NO_OVERRIDE_WARN[160];
 extern char sz_ID_NO_PASSWD_NO_LOGON_WARN [140]; // "WARNING : This machine has no default password set. UltraVNC Server will present the Default Properties dialog now to allow one to be entered.";
@@ -231,7 +224,6 @@ extern char sz_ID_NO_OVERRIDE_ERR [200];
 extern char sz_ID_NO_CURRENT_USER_ERR [128]; // = "The UltraVNC Server settings for the current user are unavailable at present.";
 extern char sz_ID_CANNOT_EDIT_DEFAULT_PREFS [128]; // = "You do not have sufficient priviliges to edit the default local UltraVNC Server settings.";
 extern char sz_ID_NO_PASSWORD_WARN [200]; 
-extern char sz_ID_PLUGIN_NOT_LOAD [200]; //  "The Plugin cannot be loaded.\n\rPlease check its integrity.";
 extern char sz_ID_MB1 [10]; //  "MB1";
 extern char sz_ID_WVNC [10]; //  "WVNC";
 extern char sz_ID_WARNING [64] ; //  "WARNING";
@@ -248,7 +240,6 @@ extern char sz_ID_SERV_SUCCESS_UNREG[64]; //    "The UltraVNC Server service has
 extern char sz_ID_ULTRAVNC_TEXTCHAT[128]; // "The selected client is not an UltraVNC Viewer!\n" "It presumably does not support Text Chat\n";
 extern char sz_ID_ULTRAVNC_WARNING [64]; //     "UltraVNC Warning";
 
-extern char sz_ID_NO_PLUGIN_DETECT [64]; // "No Plugin detected..."
 
 extern char sz_ID_CHAT_WITH_S_ULTRAVNC [64]; //   "UltraVNC Server - Chat with <%s>"
 extern char sz_ID_CURRENT_USER_PROP [64]; //   "UltraVNC Server: Current User Properties"

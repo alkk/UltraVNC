@@ -42,9 +42,6 @@ namespace rdr {
     unsigned int kbitsPerSecond();
     unsigned int timeWaited() { return timeWaitedIn100us; }
 
-	void SetDSMMode(bool fDSMMode){m_fDSMMode = fDSMMode;}; // sf@2002 
-	void SetReadFromMemoryBuffer(int nReadSize, char* pMemBuffer); // sf@2002 
-	bool GetReadFromMemoryBuffer(void) {return m_fReadFromNetRectBuf;}; // sf@2002 
 	__int64 GetBytesRead() {return m_nBytesRead;};
 	int Check_if_buffer_has_data();
 
@@ -68,16 +65,7 @@ namespace rdr {
     int offset;
     U8* start;
 
-	// sf@2002 - DSMPlugin hack
-	bool m_fDSMMode;
-	char* m_pNetRectBuf;
-	bool m_fReadFromNetRectBuf; 
-	int m_nNetRectBufOffset;
-	int m_nReadSize;
 	__int64 m_nBytesRead;
-    const U8* m_pNetRectSavePtr;
-    const U8* m_pNetRectSaveEnd;
-    U8* m_pNetRectSaveStart;
   };
 
 } // end of namespace rdr

@@ -55,7 +55,6 @@
 #include "rfb/HighResolutionWheel.h"
 #include "vncauth.h"
 
-#include <sodium.h>
 
 #ifdef _VCPKG
 #include <zlib.h>
@@ -158,8 +157,7 @@ std::string get_real_filename(std::string name)
 }
 
 // Returns true if the supplied peer address is a loopback address.
-// Used to decide whether the opt-in AllowLoopbackWithoutDSM / AllowLoopbackWithoutAuth
-// shortcuts may be applied. Only the addresses actually returned by VSocket::GetPeerName
+// Only the addresses actually returned by VSocket::GetPeerName
 // for IPv4/IPv6 loopback are recognised here.
 static bool IsLoopbackAddress(const char* addr)
 {
@@ -742,8 +740,7 @@ vncClientUpdateThread::run_undetached(void* arg)
 					rsfb.buffer_h = Swap16IfLE(ViewerSize.br.y);
 					omni_mutex_lock l(m_client->GetUpdateLock(), 82);
 					m_client->m_socket->SendExact((char*)&rsfb,
-						sz_rfbPalmVNCReSizeFrameBufferMsg,
-						rfbPalmVNCReSizeFrameBuffer);
+						sz_rfbPalmVNCReSizeFrameBufferMsg);
 				}
 				else // eSVNC-UltraVNC Scaling
 				{
@@ -754,8 +751,7 @@ vncClientUpdateThread::run_undetached(void* arg)
 					rsmsg.framebufferHeigth = Swap16IfLE(ViewerSize.br.y);
 					omni_mutex_lock l(m_client->GetUpdateLock(), 82);
 					m_client->m_socket->SendExact((char*)&rsmsg,
-						sz_rfbResizeFrameBufferMsg,
-						rfbResizeFrameBuffer);
+						sz_rfbResizeFrameBufferMsg);
 					m_client->m_ScaledScreen = m_client->m_encodemgr.m_buffer->GetViewerSize();
 					m_client->m_nScale = m_client->m_encodemgr.m_buffer->GetScale();
 				}
@@ -1052,10 +1048,6 @@ vncClientThread::InitVersion()
 		return FALSE;
 
 	m_client->SetUltraViewer(false);
-	if ((m_minor >= 7) && m_socket->IsUsePluginEnabled() && m_server->GetDSMPluginPointer()->IsEnabled() && m_socket->GetIntegratedPlugin() != NULL) {
-		m_socket->SetPluginStreamingIn();
-		m_socket->SetPluginStreamingOut();
-	}
 
 	return TRUE;
 }
@@ -1406,7 +1398,6 @@ BOOL vncClientThread::AuthenticateClient(std::vector<CARD8>& current_auth)
 	std::vector<CARD8> auth_types;
 
 	// obviously needs to be one that we suggested in the first place
-	bool bSecureVNCPluginActive = std::find(current_auth.begin(), current_auth.end(), rfbUltraVNC_SecureVNCPluginAuth_new) != current_auth.end();
 	bool bSCPromptActive = std::find(current_auth.begin(), current_auth.end(), rfbUltraVNC_SCPrompt) != current_auth.end();
 
 	if (current_auth.empty()) {
@@ -1415,15 +1406,7 @@ BOOL vncClientThread::AuthenticateClient(std::vector<CARD8>& current_auth)
 		auth_types.push_back(rfbClientInitExtraMsgSupportNew);
 	}	
 
-	// encryption takes priority over everything, for now at least.
-	// would be useful to have a host list to configure these settings.
-	// Include the SecureVNCPluginAuth type for those that support it but are not UltraVNC Viewers
-	if (!bSecureVNCPluginActive && m_socket->IsUsePluginEnabled() && m_server->GetDSMPluginPointer()->IsEnabled() && m_socket->GetIntegratedPlugin() != NULL)
-	{
-		auth_types.push_back(rfbUltraVNC_SecureVNCPluginAuth_new);
-		auth_types.push_back(rfbUltraVNC_SecureVNCPluginAuth);
-	}
-	else if ((settings->getScPrompt() || settings->getScExit()) && !bSCPromptActive)
+	if ((settings->getScPrompt() || settings->getScExit()) && !bSCPromptActive)
 	{
 		// adzm 2010-10 - Add the SCPrompt pseudo-auth
 		auth_types.push_back(rfbUltraVNC_SCPrompt);
@@ -1471,22 +1454,12 @@ BOOL vncClientThread::AuthenticateClient(std::vector<CARD8>& current_auth)
 
 	// Authenticate the connection, if required
 	BOOL auth_success = FALSE;
-	BOOL version_warning = FALSE;
 	switch (auth_accepted)
 	{
 	case rfbUltraVNC:
 		m_client->SetUltraViewer(true);
 		vnclog.Print(LL_LOGSCREEN, "UltraVNC Viewer");
 		auth_success = true;
-		break;
-	case rfbUltraVNC_SecureVNCPluginAuth_new:
-		auth_success = AuthSecureVNCPlugin(auth_message);
-		vnclog.Print(LL_LOGSCREEN, "AuthSecureVNCPlugin success = %d", auth_success);
-		break;
-	case rfbUltraVNC_SecureVNCPluginAuth:
-		auth_success = AuthSecureVNCPlugin_old(auth_message);
-		auth_success = 0;
-		version_warning = 1;
 		break;
 	case rfbVncAuth:
 		auth_success = AuthVnc(auth_message);
@@ -1532,31 +1505,11 @@ BOOL vncClientThread::AuthenticateClient(std::vector<CARD8>& current_auth)
 	if (!m_socket->SendExactQueue((char*)&auth_result_msg, sizeof(auth_result_msg)))
 		return FALSE;
 
-	//adzm 2010-09 - Set handshake complete if integrated plugin finished auth
-	/*if ((auth_success || auth_accepted == rfbUltraVNC_SecureVNCPluginAuth) && (auth_accepted == rfbUltraVNC_SecureVNCPluginAuth_new || auth_accepted == rfbUltraVNC_SecureVNCPluginAuth) && m_socket->GetIntegratedPlugin()) {
-		m_socket->GetIntegratedPlugin()->SetHandshakeComplete();
-	}*/
-	if ((auth_success || auth_accepted == rfbUltraVNC_SecureVNCPluginAuth) && (auth_accepted == rfbUltraVNC_SecureVNCPluginAuth) && m_socket->GetIntegratedPlugin()) {
-		m_socket->GetIntegratedPlugin()->SetHandshakeComplete();
-	}
-
 	// Send a failure reason
-	if (!auth_success && !version_warning) {
+	if (!auth_success) {
 		if (auth_message.empty()) {
 			vnclog.Print(LL_LOGSCREEN, "Authentication failed");
 			auth_message = "authentication rejected";
-		}
-		CARD32 auth_message_length = Swap32IfLE(auth_message.length());
-		if (!m_socket->SendExactQueue((char*)&auth_message_length, sizeof(auth_message_length)))
-			return FALSE;
-		if (!m_socket->SendExact(auth_message.c_str(), (const VCard)auth_message.length()))
-			return FALSE;
-		return FALSE;
-	}
-
-	else if (!auth_success) {
-		if (auth_message.empty()) {
-			auth_message = "Server require a higher viewer version.";
 		}
 		CARD32 auth_message_length = Swap32IfLE(auth_message.length());
 		if (!m_socket->SendExactQueue((char*)&auth_message_length, sizeof(auth_message_length)))
@@ -1589,11 +1542,7 @@ BOOL vncClientThread::AuthenticateLegacyClient()
 
 	CARD32 auth_type = rfbInvalidAuth;
 
-	if (m_socket->IsUsePluginEnabled() && m_server->GetDSMPluginPointer()->IsEnabled() && m_socket->GetIntegratedPlugin() != NULL)
-	{
-		auth_type = rfbLegacy_SecureVNCPlugin;
-	}
-	else if (strlen(plain) > 0)
+	if (strlen(plain) > 0)
 	{
 		auth_type = rfbVncAuth;
 	}
@@ -1624,9 +1573,6 @@ BOOL vncClientThread::AuthenticateLegacyClient()
 	std::string auth_message;
 	switch (auth_type)
 	{
-	case rfbLegacy_SecureVNCPlugin:
-		auth_success = AuthSecureVNCPlugin(auth_message);
-		break;
 	case rfbVncAuth:
 		auth_success = AuthVnc(auth_message);
 		break;
@@ -1653,206 +1599,7 @@ BOOL vncClientThread::AuthenticateLegacyClient()
 			return FALSE;
 	}
 
-	//adzm 2010-09 - Set handshake complete if integrated plugin finished auth
-	if (auth_success && auth_type == rfbLegacy_SecureVNCPlugin && m_socket->GetIntegratedPlugin()) {
-		m_socket->GetIntegratedPlugin()->SetHandshakeComplete();
-	}
-
 	if (auth_success) {
-		return TRUE;
-	}
-	else {
-		return FALSE;
-	}
-}
-
-// must SetHandshakeComplete after sending auth result!
-BOOL vncClientThread::AuthSecureVNCPlugin(std::string& auth_message)
-{
-	bool bPassphrase = false;
-	vncPasswd::ToText plain(settings->getPasswd(), settings->getSecure());
-	vncPasswd::ToText plainViewOnly(settings->getPasswdViewOnly(), settings->getSecure());
-	ConfigHelper ConfigHelpervar(settings->getDSMPluginConfig());
-	if (strlen(ConfigHelpervar.m_szPassphrase) > 0)
-	{
-		bPassphrase = true;
-		ConfigHelpervar.SetConfigHelper(ConfigHelpervar.m_dwFlags, "");
-		m_socket->SetDSMPluginConfig(ConfigHelpervar.m_szConfig);
-	}
-	else
-	{
-		m_socket->SetDSMPluginConfig(settings->getDSMPluginConfig());
-	}
-
-	BOOL auth_ok = FALSE;
-
-	const char* plainPassword = plain;
-	const char* plainPasswordViewOnly = plainViewOnly;
-
-	int nSequenceNumber = 0;
-	bool bSendChallenge = true;
-	do
-	{
-		BYTE* pChallenge = NULL;
-		int nChallengeLength = 0;
-		if (!m_socket->GetIntegratedPlugin()->GetChallenge(pChallenge, nChallengeLength, nSequenceNumber)) {
-			m_socket->GetIntegratedPlugin()->FreeMemory(pChallenge);
-			auth_message = m_socket->GetIntegratedPlugin()->GetLastErrorString();
-			return FALSE;
-		}
-
-		WORD wChallengeLength = (WORD)nChallengeLength;
-
-		if (!m_socket->SendExactQueue((const char*)&wChallengeLength, sizeof(wChallengeLength))) {
-			m_socket->GetIntegratedPlugin()->FreeMemory(pChallenge);
-			return FALSE;
-		}
-
-		if (!m_socket->SendExact((const char*)pChallenge, nChallengeLength)) {
-			m_socket->GetIntegratedPlugin()->FreeMemory(pChallenge);
-			return FALSE;
-		}
-
-		char passphraseused = bPassphrase;
-		if (strlen(plainPassword) == 0) passphraseused = 2;
-		if (!m_socket->SendExact((const char*)&passphraseused, 1)) {
-			m_socket->GetIntegratedPlugin()->FreeMemory(pChallenge);
-			return FALSE;
-		}
-
-		m_socket->GetIntegratedPlugin()->FreeMemory(pChallenge);
-		WORD wResponseLength = 0;
-		if (!m_socket->ReadExact((char*)&wResponseLength, sizeof(wResponseLength))) {
-			return FALSE;
-		}
-		if (wResponseLength > 2024) return FALSE;
-		BYTE* pResponseData = new BYTE[wResponseLength];
-		ZeroMemory(pResponseData, wResponseLength);
-		if (!m_socket->ReadExact((char*)pResponseData, wResponseLength)) {
-			delete[] pResponseData;
-			return FALSE;
-		}
-
-		if (!m_socket->GetIntegratedPlugin()->HandleResponse(pResponseData, (int)wResponseLength, nSequenceNumber, bSendChallenge)) {
-			auth_message = m_socket->GetIntegratedPlugin()->GetLastErrorString();
-			auth_ok = FALSE;
-			bSendChallenge = false;
-		}
-		else if (!bSendChallenge) {
-			auth_ok = TRUE;
-		}
-
-		delete[] pResponseData;
-
-		m_socket->GetIntegratedPlugin()->SetHandshakeComplete();
-
-		if (strlen(plainPassword) != 0 || strlen(plainPasswordViewOnly) != 0)
-		{
-			if (!m_socket->ReadExact((char*)&wResponseLength, sizeof(wResponseLength))) {
-				return FALSE;
-			}
-			if (wResponseLength > 2024) return FALSE;
-			pResponseData = new BYTE[wResponseLength];
-
-			if (!m_socket->ReadExact((char*)pResponseData, wResponseLength)) {
-				delete[] pResponseData;
-				return FALSE;
-			}
-			if (bPassphrase == false)
-			{
-				size_t plainLen = strlen(plain);
-				if (plainLen == 0 || wResponseLength < plainLen || sodium_memcmp(plain, pResponseData, plainLen) != 0) 
-						auth_ok = false;
-				size_t voLen = strlen(plainViewOnly);
-				if (auth_ok == false && voLen > 0 && wResponseLength >= voLen && sodium_memcmp(plainViewOnly, pResponseData, voLen) == 0) {
-					m_client->EnableKeyboard(false); //PGM
-					m_client->EnablePointer(false); //PGM
-					m_client->EnableGii(false);
-					auth_ok = true;
-				}
-			}
-			else {
-				size_t ppLen = strlen(ConfigHelpervar.m_szPassphrase);
-				if (wResponseLength < ppLen || sodium_memcmp(ConfigHelpervar.m_szPassphrase, pResponseData, ppLen) != 0) auth_ok = false;
-			}
-			delete[] pResponseData;
-		}
-		nSequenceNumber++;
-	} while (bSendChallenge);
-
-	if (auth_ok) {
-		return TRUE;
-	}
-	else {
-		return FALSE;
-	}
-}
-
-// must SetHandshakeComplete after sending auth result!
-BOOL vncClientThread::AuthSecureVNCPlugin_old(std::string& auth_message)
-{
-	vncPasswd::ToText plain(settings->getPasswd(), settings->getSecure());
-	m_socket->SetDSMPluginConfig(settings->getDSMPluginConfig());
-	BOOL auth_ok = FALSE;
-
-	const char* plainPassword = plain;
-
-	if (plainPassword && strlen(plainPassword) > 0) {
-		m_socket->GetIntegratedPlugin()->SetPasswordData((const BYTE*)plainPassword, (int)strlen(plainPassword));
-	}
-
-	int nSequenceNumber = 0;
-	bool bSendChallenge = true;
-	do
-	{
-		BYTE* pChallenge = NULL;
-		int nChallengeLength = 0;
-		if (!m_socket->GetIntegratedPlugin()->GetChallenge(pChallenge, nChallengeLength, nSequenceNumber)) {
-			m_socket->GetIntegratedPlugin()->FreeMemory(pChallenge);
-			auth_message = m_socket->GetIntegratedPlugin()->GetLastErrorString();
-			return FALSE;
-		}
-
-		WORD wChallengeLength = (WORD)nChallengeLength;
-
-		if (!m_socket->SendExactQueue((const char*)&wChallengeLength, sizeof(wChallengeLength))) {
-			m_socket->GetIntegratedPlugin()->FreeMemory(pChallenge);
-			return FALSE;
-		}
-
-		if (!m_socket->SendExact((const char*)pChallenge, nChallengeLength)) {
-			m_socket->GetIntegratedPlugin()->FreeMemory(pChallenge);
-			return FALSE;
-		}
-
-		m_socket->GetIntegratedPlugin()->FreeMemory(pChallenge);
-		WORD wResponseLength = 0;
-		if (!m_socket->ReadExact((char*)&wResponseLength, sizeof(wResponseLength))) {
-			return FALSE;
-		}
-		if (wResponseLength > 2024) return FALSE;
-
-		BYTE* pResponseData = new BYTE[wResponseLength];
-
-		if (!m_socket->ReadExact((char*)pResponseData, wResponseLength)) {
-			delete[] pResponseData;
-			return FALSE;
-		}
-
-		if (!m_socket->GetIntegratedPlugin()->HandleResponse(pResponseData, (int)wResponseLength, nSequenceNumber, bSendChallenge)) {
-			auth_message = m_socket->GetIntegratedPlugin()->GetLastErrorString();
-			auth_ok = FALSE;
-			bSendChallenge = false;
-		}
-		else if (!bSendChallenge) {
-			auth_ok = TRUE;
-		}
-
-		delete[] pResponseData;
-		nSequenceNumber++;
-	} while (bSendChallenge);
-
-	if (auth_ok) {
 		return TRUE;
 	}
 	else {
@@ -2105,18 +1852,7 @@ bool vncClientThread::InitSocket()
 		vnclog.Print(LL_INTERR, VNCLOG("failed to set socket timeout(%d)\n"), GetLastError());
 	}
 
-	// sf@2002 - DSM Plugin - Tell the client's socket where to find the DSMPlugin
-	if (m_server->GetDSMPluginPointer() != NULL)
-	{
-		m_socket->SetDSMPluginPointer(m_server->GetDSMPluginPointer());
-	}
-	else
-	{
-		vnclog.Print(LL_INTINFO, VNCLOG("Invalid DSMPlugin Pointer\n"));
-		return false;
-	}
-
-	// Detect loopback early so DSM/auth relaxation decisions can be applied before
+	// Detect loopback early so auth relaxation decisions can be applied before
 	// any protocol handshaking. The peer address comes from the OS, so it cannot be
 	// spoofed by a remote client. Always recompute (not just set-to-true): the same
 	// vncClient/socket pair can be reused across a repeater/auto-reconnect cycle
@@ -2124,36 +1860,6 @@ bool vncClientThread::InitSocket()
 	// so a stale loopback flag from a previous connection must not leak forward.
 	const char* peerAddr = m_socket->GetPeerName(false);
 	m_client->m_IsLoopback = (peerAddr != NULL && IsLoopbackAddress(peerAddr));
-
-	// LOCK INITIAL SETUP
-	// All clients have the m_protocol_ready flag set to FALSE initially, to prevent
-	// updates and suchlike interfering with the initial protocol negotiations.
-
-	// sf@2002 - DSMPlugin
-	// Use Plugin only from this point (now BEFORE Protocol handshaking)
-	if (m_server->GetDSMPluginPointer()->IsEnabled())
-	{
-		// sf@2007 - Current DSM code does not support multithreading
-		// Data mix is causing server crash and viewer drops when more than one viewer is copnnected at a time
-		// We must reject any new viewer connection BEFORE any data passes through the plugin
-		// This is a dirty workaround. We ignore all Multi Viewer connection settings...
-		//adzm 2009-06-20 - Fixed this to use multi-threaded version, so therefore we can handle multiple
-		// clients with no issues.
-		if (!m_server->GetDSMPluginPointer()->SupportsMultithreaded() && m_server->AuthClientCount() > 0)
-		{
-			vnclog.Print(LL_CLIENTS, VNCLOG("A connection using DSM already exist - client rejected to avoid crash \n"));
-			return false;
-		}
-
-		//adzm 2009-06-20 - TODO - Not sure about this. what about pending connections via the repeater?
-		if (m_server->AuthClientCount() == 0)
-			m_server->GetDSMPluginPointer()->ResetPlugin();	//SEC reset if needed
-		m_socket->EnableUsePlugin(true);
-		m_client->m_encodemgr.EnableQueuing(false);
-		// TODO: Make a more secured challenge (with time stamp)
-	}
-	else
-		m_client->m_encodemgr.EnableQueuing(true);
 
 	return true;
 }
@@ -2445,8 +2151,6 @@ vncClientThread::run(void* arg)
 	bool need_ft_version_msg = false;
 	// adzm - 2010-07 - Extended clipboard
 	bool need_notify_extended_clipboard = false;
-	// adzm 2010-09 - Notify streaming DSM plugin support
-	bool need_notify_streaming_DSM = false;
 
 	while (m_client->cl_connected)
 	{
@@ -2524,12 +2228,6 @@ vncClientThread::run(void* arg)
 			m_client->NotifyExtendedClipboardSupport();
 			need_notify_extended_clipboard = false;
 		}
-		// adzm 2010-09 - Notify streaming DSM plugin support
-		if (need_notify_streaming_DSM)
-		{
-			m_client->NotifyPluginStreamingSupport();
-			need_notify_streaming_DSM = false;
-		}
 		// Resume an ongoing file upload (server -> viewer) that yielded to incoming messages
 		if (m_client->m_fFileUploadRunning)
 		{
@@ -2540,25 +2238,11 @@ vncClientThread::run(void* arg)
 
 		// sf@2002 - v1.1.2
 		int nTO = 1; // Type offset
-		// If DSM Plugin, we must read all the transformed incoming rfb messages (type included)
-		// adzm 2010-09
-		if (!m_socket->IsPluginStreamingIn() && m_socket->IsUsePluginEnabled() && m_server->GetDSMPluginPointer()->IsEnabled())
+		// Try to read a message ID
+		if (!m_socket->ReadExact((char*)&msg.type, sizeof(msg.type)))
 		{
-			if (!m_socket->ReadExact((char*)&msg.type, sizeof(msg.type)))
-			{
-				m_client->cl_connected = FALSE;
-				break;
-			}
-			nTO = 0;
-		}
-		else
-		{
-			// Try to read a message ID
-			if (!m_socket->ReadExact((char*)&msg.type, sizeof(msg.type)))
-			{
-				m_client->cl_connected = FALSE;
-				break;
-			}
+			m_client->cl_connected = FALSE;
+			break;
 		}
 /*#ifdef _DEBUG
 		char			szText[256];
@@ -2835,13 +2519,6 @@ vncClientThread::run(void* arg)
 						need_notify_extended_clipboard = true;
 						m_client->m_clipboard.settings.m_bSupportsEx = true;
 						vnclog.Print(LL_INTINFO, VNCLOG("Extended clipboard protocol extension enabled\n"));
-						continue;
-					}
-
-					// adzm 2010-09 - Notify streaming DSM plugin support
-					if (Swap32IfLE(encoding) == rfbEncodingPluginStreaming) {
-						need_notify_streaming_DSM = true;
-						vnclog.Print(LL_INTINFO, VNCLOG("Streaming DSM support enabled\n"));
 						continue;
 					}
 
@@ -3395,7 +3072,7 @@ vncClientThread::run(void* arg)
 			const int size = preciseWheel ? sz_rfbHighResolutionWheelMsg : sz_rfbPointerEventMsg;
 			unsigned wheelAxis = rfbWheelVertical;
 			int wheelDelta = 0;
-			// Use the same DSM-aware type offset as the legacy pointer path.
+			// Use the same type offset as the legacy pointer path.
 			if (m_socket->ReadExact(((char*)&msg) + nTO, size - nTO))
 			{
 				if (preciseWheel) {
@@ -4129,7 +3806,7 @@ vncClientThread::run(void* arg)
 									ft.size = Swap32IfLE(nCSBufferSize);
 									ft.length = Swap32IfLE(nCSBufferLen);
 									//adzm 2010-09 - minimize packets. SendExact flushes the queue.
-									m_socket->SendExactQueue((char*)&ft, sz_rfbFileTransferMsg, rfbFileTransfer);
+									m_socket->SendExactQueue((char*)&ft, sz_rfbFileTransferMsg);
 									m_socket->SendExactQueue((char*)lpCSBuff.get(), nCSBufferLen);
 								}
 							}
@@ -4140,7 +3817,7 @@ vncClientThread::run(void* arg)
 					ft.size = Swap32IfLE(dwDstSize); // File Size in bytes, 0xFFFFFFFF (-1) means error
 					ft.length = Swap32IfLE(strlen(m_client->m_szFullDestName));
 					//adzm 2010-09 - minimize packets. SendExact flushes the queue.
-					m_socket->SendExactQueue((char*)&ft, sz_rfbFileTransferMsg, rfbFileTransfer);
+					m_socket->SendExactQueue((char*)&ft, sz_rfbFileTransferMsg);
 					m_socket->SendExact((char*)m_client->m_szFullDestName, (const VCard)strlen(m_client->m_szFullDestName));
 
 					if (dwDstSize == 0xFFFFFFFF)
@@ -4303,7 +3980,7 @@ vncClientThread::run(void* arg)
 								ft.size = Swap32IfLE(1);
 							else
 								ft.size = Swap32IfLE(-1);
-							m_client->m_socket->SendExact((char*)&ft, sz_rfbFileTransferMsg, rfbFileTransfer);
+							m_client->m_socket->SendExact((char*)&ft, sz_rfbFileTransferMsg);
 							m_client->fFTRequest = false;
 						}
 					}
@@ -4326,7 +4003,7 @@ vncClientThread::run(void* arg)
 							   ft.size = Swap32IfLE(1);
 							else
 							   ft.size = Swap32IfLE(-1);
-							m_client->m_socket->SendExact((char *)&ft, sz_rfbFileTransferMsg, rfbFileTransfer);
+							m_client->m_socket->SendExact((char *)&ft, sz_rfbFileTransferMsg);
 							m_client->fFTRequest = false;
 						}
 
@@ -4382,7 +4059,7 @@ vncClientThread::run(void* arg)
 						ft.contentParam = rfbADrivesList;
 						ft.length = Swap32IfLE((int)dwLen);
 						//adzm 2010-09 - minimize packets. SendExact flushes the queue.
-						m_socket->SendExactQueue((char*)&ft, sz_rfbFileTransferMsg, rfbFileTransfer);
+						m_socket->SendExactQueue((char*)&ft, sz_rfbFileTransferMsg);
 						m_socket->SendExact((char*)szDrivesList, (int)dwLen);
 					}
 					break;
@@ -4535,7 +4212,7 @@ vncClientThread::run(void* arg)
 								// Old viewers see an unrecognised contentParam with length=0 and treat it as end-of-dir.
 								ft.contentParam = rfbADirInaccessible;
 								ft.length = Swap32IfLE(0);
-								m_socket->SendExact((char*)&ft, sz_rfbFileTransferMsg, rfbFileTransfer);
+								m_socket->SendExact((char*)&ft, sz_rfbFileTransferMsg);
 								break;
 							}
 
@@ -4556,7 +4233,7 @@ vncClientThread::run(void* arg)
 							}
 							ft.contentParam = (CARD16)(rfbADirectory | rfbADirUnicode);
 							ft.length = Swap32IfLE((CARD32)strlen(szDirNoStar));
-							m_socket->SendExactQueue((char*)&ft, sz_rfbFileTransferMsg, rfbFileTransfer);
+							m_socket->SendExactQueue((char*)&ft, sz_rfbFileTransferMsg);
 							m_socket->SendExactQueue(szDirNoStar, (const VCard)strlen(szDirNoStar));
 
 							BOOL fRet = TRUE;
@@ -4592,7 +4269,7 @@ vncClientThread::run(void* arg)
 
 									ft.contentParam = (CARD16)(rfbADirectory | rfbADirUnicode);
 									ft.length = Swap32IfLE(nOptLen);
-									m_socket->SendExactQueue((char*)&ft, sz_rfbFileTransferMsg, rfbFileTransfer);
+									m_socket->SendExactQueue((char*)&ft, sz_rfbFileTransferMsg);
 									m_socket->SendExactQueue(szFileSpec, nOptLen);
 								}
 								else if (wcscmp(fdW.cFileName, L"."))
@@ -4604,7 +4281,7 @@ vncClientThread::run(void* arg)
 
 									ft.contentParam = (CARD16)(rfbAFile | rfbADirUnicode);
 									ft.length = Swap32IfLE(nOptLen);
-									m_socket->SendExactQueue((char*)&ft, sz_rfbFileTransferMsg, rfbFileTransfer);
+									m_socket->SendExactQueue((char*)&ft, sz_rfbFileTransferMsg);
 									m_socket->SendExactQueue(szFileSpec, nOptLen);
 								}
 								fRet = FindNextFileW(ff, &fdW);
@@ -4623,13 +4300,13 @@ vncClientThread::run(void* arg)
 							{
 							ft.contentParam = rfbADirInaccessible;
 								ft.length = Swap32IfLE(0);
-								m_socket->SendExact((char*)&ft, sz_rfbFileTransferMsg, rfbFileTransfer);
+								m_socket->SendExact((char*)&ft, sz_rfbFileTransferMsg);
 								break;
 							}
 
 							ft.length = Swap32IfLE(strlen(szDir) - 1);
 							//adzm 2010-09 - minimize packets. SendExact flushes the queue.
-							m_socket->SendExactQueue((char*)&ft, sz_rfbFileTransferMsg, rfbFileTransfer);
+							m_socket->SendExactQueue((char*)&ft, sz_rfbFileTransferMsg);
 							// sf@2004 - Also send back the full directory path to the viewer (necessary for Shorcuts)
 							m_socket->SendExactQueue((char*)szDir, (const VCard)(strlen(szDir) - 1));
 
@@ -4662,7 +4339,7 @@ vncClientThread::run(void* arg)
 
 									ft.length = Swap32IfLE(nOptLen);
 									//adzm 2010-09 - minimize packets. SendExact flushes the queue.
-									m_socket->SendExactQueue((char*)&ft, sz_rfbFileTransferMsg, rfbFileTransfer);
+									m_socket->SendExactQueue((char*)&ft, sz_rfbFileTransferMsg);
 									m_socket->SendExactQueue((char*)szFileSpec, nOptLen);
 								}
 								else if (strcmp(fd.cFileName, "."))
@@ -4676,7 +4353,7 @@ vncClientThread::run(void* arg)
 
 									ft.length = Swap32IfLE(nOptLen);
 									//adzm 2010-09 - minimize packets. SendExact flushes the queue.
-									m_socket->SendExactQueue((char*)&ft, sz_rfbFileTransferMsg, rfbFileTransfer);
+									m_socket->SendExactQueue((char*)&ft, sz_rfbFileTransferMsg);
 									m_socket->SendExactQueue((char*)szFileSpec, nOptLen);
 								}
 								fRet = FindNextFile(ff, &fd);
@@ -4687,7 +4364,7 @@ vncClientThread::run(void* arg)
 						// End of the transfer
 						ft.contentParam = 0;
 						ft.length = Swap32IfLE(0);
-						m_socket->SendExact((char*)&ft, sz_rfbFileTransferMsg, rfbFileTransfer);
+						m_socket->SendExact((char*)&ft, sz_rfbFileTransferMsg);
 					}
 				}  // end inner switch (rfbDirContentRequest)
 				break;
@@ -4738,7 +4415,7 @@ vncClientThread::run(void* arg)
 						ft.length = msg.ft.length;
 
 						//adzm 2010-09 - minimize packets. SendExact flushes the queue.
-						m_socket->SendExactQueue((char*)&ft, sz_rfbFileTransferMsg, rfbFileTransfer);
+						m_socket->SendExactQueue((char*)&ft, sz_rfbFileTransferMsg);
 						m_socket->SendExact((char*)szDir, (int)length);
 						if (fRet)
 							m_client->FTNewFolderHook(szDir);
@@ -4796,7 +4473,7 @@ vncClientThread::run(void* arg)
 						ft.length = Swap32IfLE(length);
 
 						//adzm 2010-09 - minimize packets. SendExact flushes the queue.
-						m_socket->SendExactQueue((char*)&ft, sz_rfbFileTransferMsg, rfbFileTransfer);
+						m_socket->SendExactQueue((char*)&ft, sz_rfbFileTransferMsg);
 						m_socket->SendExact((char*)newname.c_str(), length);
 						if (fRet)
 							m_client->FTDeleteHook(szFile, isDir);
@@ -4857,7 +4534,7 @@ vncClientThread::run(void* arg)
 						ft.length = msg.ft.length;
 
 						//adzm 2010-09 - minimize packets. SendExact flushes the queue.
-						m_socket->SendExactQueue((char*)&ft, sz_rfbFileTransferMsg, rfbFileTransfer);
+						m_socket->SendExactQueue((char*)&ft, sz_rfbFileTransferMsg);
 						m_socket->SendExact((char*)szNames, (int)length);
 						if (fRet)
 							m_client->FTRenameHook(szCurrentName, szNewName);
@@ -4892,18 +4569,6 @@ vncClientThread::run(void* arg)
 		}
 		break;
 
-		// adzm 2010-09 - Notify streaming DSM plugin support
-		case rfbNotifyPluginStreaming:
-			if (sz_rfbNotifyPluginStreamingMsg > 1)
-			{
-				if (!m_socket->ReadExact(((char*)&msg) + nTO, sz_rfbNotifyPluginStreamingMsg - nTO))
-				{
-					m_client->cl_connected = FALSE;
-					break;
-				}
-			}
-			m_socket->SetPluginStreamingIn();
-			break;
 		default:
 			// Unknown message, so fail!
 			m_client->cl_connected = FALSE;
@@ -5577,11 +5242,13 @@ vncClient::SendRFBMsg(CARD8 type, BYTE* buffer, int buflen)
 	((rfbServerToClientMsg*)buffer)->type = type;
 
 	// Send the message
-	if (!m_socket->SendExact((char*)buffer, buflen, type))
+	if (!m_socket->SendExact((char*)buffer, buflen))
 	{
 		vnclog.Print(LL_CONNERR, VNCLOG("failed to send RFB message to client\n"));
 
-		Kill();
+		// Not Kill(): callers may hold the update lock, which the chat dialog's
+		// close handler also takes. ~vncClient closes the dialog.
+		m_socket->Close();
 		return FALSE;
 	}
 	return TRUE;
@@ -5595,11 +5262,13 @@ vncClient::SendRFBMsgQueue(CARD8 type, BYTE* buffer, int buflen)
 	((rfbServerToClientMsg*)buffer)->type = type;
 
 	// Send the message
-	if (!m_socket->SendExactQueue((char*)buffer, buflen, type))
+	if (!m_socket->SendExactQueue((char*)buffer, buflen))
 	{
 		vnclog.Print(LL_CONNERR, VNCLOG("failed to send RFB message to client\n"));
 
-		Kill();
+		// Not Kill(): callers may hold the update lock, which the chat dialog's
+		// close handler also takes. ~vncClient closes the dialog.
+		m_socket->Close();
 		return FALSE;
 	}
 	return TRUE;
@@ -5857,100 +5526,12 @@ vncClient::SendRectangle(const rfb::Rect& rect)
 
 	//	Totalsend+=(ScaledRect.br.x-ScaledRect.tl.x)*(ScaledRect.br.y-ScaledRect.tl.y);
 
-	// sf@2002 - DSMPlugin
-	// Some encoders (Hextile, ZRLE, Raw..) store all the data to send into
-	// m_clientbuffer and return the total size from EncodeRect()
-	// Some Encoders (Tight, Zlib, ZlibHex..) send data on the fly and return
-	// a partial size from EncodeRect().
-	// On the viewer side, the data is read piece by piece or in one shot
-	// still depending on the encoding...
-	// It is not compatible with DSM: we need to read/write data blocks of same
-	// size on both sides in one shot
-	// We create a common method to send the data
-	// adzm 2010-09
-	if (!m_socket->IsPluginStreamingOut() && m_socket->IsUsePluginEnabled() && m_server->GetDSMPluginPointer()->IsEnabled())
-	{
-		// Tell the SendExact() calls to write into the local NetRectBuffer memory buffer
-		m_socket->SetWriteToNetRectBuffer(true);
-		m_socket->SetNetRectBufOffset(0);
-		// sf@2003 - we can't easely predict how many rects are going to be sent
-		// (for Tight encoding for instance)
-		// Then we take the worse case (screen buffer size * 1.5) for the net rect buffer size.
-		// m_socket->CheckNetRectBufferSize((int)(m_encodemgr.GetClientBuffSize() * 2));
-		m_socket->CheckNetRectBufferSize((int)(m_encodemgr.m_buffer->m_desktop->ScreenBuffSize() * 3 / 2));
-		UINT bytes = m_encodemgr.EncodeRect(ScaledRect, m_socket);
-		if (bytes == 0)
-		{
-			return true;
-		}
-		m_socket->SetWriteToNetRectBuffer(false);
+	UINT bytes = m_encodemgr.EncodeRect(ScaledRect, m_socket);
 
-		BYTE* pDataBuffer = NULL;
-		UINT TheSize = 0;
+	// if (bytes == 0) return false; // From realvnc337. No! Causes viewer disconnections/
 
-		// If SendExact() was called from inside the encoder
-		if (m_socket->GetNetRectBufOffset() > 0)
-		{
-			TheSize = m_socket->GetNetRectBufOffset();
-#ifdef _DEBUG
-			char			szText[256];
-			DWORD error = GetLastError();
-			sprintf_s(szText, " ++++++ crashtest TheSize %i \n", TheSize);
-			SetLastError(0);
-			OutputDebugString(szText);
-#endif
-			m_socket->SetNetRectBufOffset(0);
-			pDataBuffer = m_socket->GetNetRectBuf();
-			// Add the rest to the data buffer if it exists
-			if (bytes > 0)
-			{
-				memcpy(pDataBuffer + TheSize, m_encodemgr.GetClientBuffer(), bytes);
-			}
-		}
-		else // If all data was stored in m_clientbuffer
-		{
-			TheSize = bytes;
-#ifdef _DEBUG
-			char			szText[256];
-			DWORD error = GetLastError();
-			sprintf_s(szText, " ++++++ crashtest TheSize2 %i \n", TheSize);
-			SetLastError(0);
-			OutputDebugString(szText);
-#endif
-			bytes = 0;
-			pDataBuffer = m_encodemgr.GetClientBuffer();
-		}
-
-		// Send the header
-		m_socket->SendExactQueue((char*)pDataBuffer, sz_rfbFramebufferUpdateRectHeader);
-
-		// Send the size of the following rects data buffer
-		CARD32 Size = (CARD32)(TheSize + bytes - sz_rfbFramebufferUpdateRectHeader);
-#ifdef _DEBUG
-		char			szText[256];
-		DWORD error = GetLastError();
-		sprintf_s(szText, " ++++++ crashtest Size %i %i\n", Size, bytes);
-		SetLastError(0);
-		OutputDebugString(szText);
-#endif
-		Size = Swap32IfLE(Size);
-		m_socket->SendExactQueue((char*)&Size, sizeof(CARD32));
-		// Send the data buffer
-		m_socket->SendExactQueue(((char*)pDataBuffer + sz_rfbFramebufferUpdateRectHeader),
-			TheSize + bytes - sz_rfbFramebufferUpdateRectHeader
-		);
-	}
-	else // Normal case - No DSM - Symetry is not important
-	{
-		UINT bytes = m_encodemgr.EncodeRect(ScaledRect, m_socket);
-
-		// if (bytes == 0) return false; // From realvnc337. No! Causes viewer disconnections/
-
-		// Send the encoded data
-		return m_socket->SendExactQueue((char*)(m_encodemgr.GetClientBuffer()), bytes);
-	}
-
-	return true;
+	// Send the encoded data
+	return m_socket->SendExactQueue((char*)(m_encodemgr.GetClientBuffer()), bytes);
 }
 
 // Send a single CopyRect message
@@ -6008,7 +5589,7 @@ vncClient::SendPalette()
 	setcmap.nColours = Swap16IfLE(ncolours);
 
 	//adzm 2010-09 - minimize packets. SendExact flushes the queue.
-	if (!m_socket->SendExactQueue((char*)&setcmap, sz_rfbSetColourMapEntriesMsg, rfbSetColourMapEntries))
+	if (!m_socket->SendExactQueue((char*)&setcmap, sz_rfbSetColourMapEntriesMsg))
 	{
 		delete[] rgbquad;
 		return FALSE;
@@ -6650,7 +6231,7 @@ bool vncClient::SendFileChunk()
 					ft.contentType = rfbFilePacket;
 					ft.size = Swap32IfLE(2); // Means "Empty packet"// Swap32IfLE(nCS);
 					ft.length = Swap32IfLE(m_dwNbBytesRead);
-					m_socket->SendExactQueue((char*)&ft, sz_rfbFileTransferMsg, rfbFileTransfer);
+					m_socket->SendExactQueue((char*)&ft, sz_rfbFileTransferMsg);
 				}
 				else
 				{
@@ -6690,7 +6271,7 @@ bool vncClient::SendFileChunk()
 					ft.length = fCompressed ? Swap32IfLE(nMaxCompSize) : Swap32IfLE(m_dwNbBytesRead);
 
 					//adzm 2010-09 - minimize packets. SendExact flushes the queue.
-					connected = VFalse != m_socket->SendExactQueue((char*)&ft, sz_rfbFileTransferMsg, rfbFileTransfer);
+					connected = VFalse != m_socket->SendExactQueue((char*)&ft, sz_rfbFileTransferMsg);
 					if (connected) {
 						if (fCompressed)
 							connected = VFalse != m_socket->SendExact((char*)m_pCompBuff, nMaxCompSize);
@@ -6750,14 +6331,14 @@ void vncClient::FinishFileSending()
 	{
 		ft.type = rfbFileTransfer;
 		ft.contentType = rfbEndOfFile;
-		m_socket->SendExact((char*)&ft, sz_rfbFileTransferMsg, rfbFileTransfer);
+		m_socket->SendExact((char*)&ft, sz_rfbFileTransferMsg);
 	}
 	else // Error in file copy
 	{
 		// TODO : send an error msg to the client...
 		ft.type = rfbFileTransfer;
 		ft.contentType = rfbAbortFileTransfer;
-		m_socket->SendExact((char*)&ft, sz_rfbFileTransferMsg, rfbFileTransfer);
+		m_socket->SendExact((char*)&ft, sz_rfbFileTransferMsg);
 	}
 
 	helper::close_handle(m_hSrcFile);
@@ -7292,7 +6873,7 @@ void vncClient::SendServerStateUpdate(CARD32 state, CARD32 value)
 		rsmsg.state = Swap32IfLE(state);
 		rsmsg.value = Swap32IfLE(value);
 
-		m_socket->SendExact((char*)&rsmsg, sz_rfbServerStateMsg, rfbServerState);
+		m_socket->SendExact((char*)&rsmsg, sz_rfbServerStateMsg);
 	}
 }
 
@@ -7302,7 +6883,7 @@ void vncClient::SendMonitorInfo()
 	memset(&mm, 0, sizeof mm);
 	mm.type = rfbMonitorInfo;
 	mm.nbr = m_encodemgr.m_buffer->m_desktop->nr_monitors;
-	m_socket->SendExact((char*)&mm, sz_rfbMonitorMsg, rfbMonitorInfo);
+	m_socket->SendExact((char*)&mm, sz_rfbMonitorMsg);
 }
 
 void vncClient::SendKeepAlive(bool bForce)
@@ -7320,7 +6901,7 @@ void vncClient::SendKeepAlive(bool bForce)
 		memset(&kp, 0, sizeof kp);
 		kp.type = rfbKeepAlive;
 		omni_mutex_lock l(GetUpdateLock(), 255);
-		m_socket->SendExact((char*)&kp, sz_rfbKeepAliveMsg, rfbKeepAlive);
+		m_socket->SendExact((char*)&kp, sz_rfbKeepAliveMsg);
 	}
 }
 
@@ -7332,7 +6913,7 @@ void vncClient::SendFTProtocolMsg()
 	ft.contentType = rfbFileTransferProtocolVersion;
 	ft.contentParam = FT_PROTO_VERSION_4;
 	ft.size = Swap32IfLE(sz_rfbBlockSize);
-	m_socket->SendExact((char*)&ft, sz_rfbFileTransferMsg, rfbFileTransfer);
+	m_socket->SendExact((char*)&ft, sz_rfbFileTransferMsg);
 }
 
 // adzm - 2010-07 - Extended clipboard
@@ -7347,20 +6928,8 @@ void vncClient::NotifyExtendedClipboardSupport()
 	msg.length = Swap32IfLE(-extendedDataMessage.GetDataLength());
 
 	//adzm 2010-09 - minimize packets. SendExact flushes the queue.
-	m_socket->SendExactQueue((char*)&msg, sz_rfbServerCutTextMsg, rfbServerCutText);
+	m_socket->SendExactQueue((char*)&msg, sz_rfbServerCutTextMsg);
 	m_socket->SendExact((char*)(extendedDataMessage.GetData()), extendedDataMessage.GetDataLength());
-}
-
-// adzm 2010-09 - Notify streaming DSM plugin support
-void vncClient::NotifyPluginStreamingSupport()
-{
-	rfbNotifyPluginStreamingMsg msg;
-	memset(&msg, 0, sizeof(rfbNotifyPluginStreamingMsg));
-	msg.type = rfbNotifyPluginStreaming;
-
-	//adzm 2010-09 - minimize packets. SendExact flushes the queue.
-	m_socket->SendExact((char*)&msg, sz_rfbNotifyPluginStreamingMsg, rfbNotifyPluginStreaming);
-	m_socket->SetPluginStreamingOut();
 }
 
 struct FTCompressionContext
@@ -7462,7 +7031,7 @@ int  vncClient::filetransferrequestPart2(int nDirZipRet)
 		ft.size = Swap32IfLE(0xffffffffu); // File Size in bytes, 0xFFFFFFFF (-1) means error
 		ft.length = Swap32IfLE(strlen(m_szSrcFileName));
 		//adzm 2010-09 - minimize packets. SendExact flushes the queue.
-		m_socket->SendExactQueue((char*)&ft, sz_rfbFileTransferMsg, rfbFileTransfer);
+		m_socket->SendExactQueue((char*)&ft, sz_rfbFileTransferMsg);
 		m_socket->SendExactQueue((char*)m_szSrcFileName, (const VCard)strlen(m_szSrcFileName));
 		// 2 May 2008 jdp send the highpart too, else the client will hang
 		// sf@2004 - Improving huge file size handling
@@ -7561,7 +7130,7 @@ int  vncClient::filetransferrequestPart2(int nDirZipRet)
 	ft.size = Swap32IfLE(n2SrcSize.LowPart); // File Size in bytes, 0xFFFFFFFF (-1) means error
 	ft.length = Swap32IfLE(strlen(m_szSrcFileName));
 	//adzm 2010-09 - minimize packets. SendExact flushes the queue.
-	m_socket->SendExactQueue((char*)&ft, sz_rfbFileTransferMsg, rfbFileTransfer);
+	m_socket->SendExactQueue((char*)&ft, sz_rfbFileTransferMsg);
 	m_socket->SendExactQueue((char*)m_szSrcFileName, (const VCard)strlen(m_szSrcFileName));
 
 	// sf@2004 - Improving huge file size handling

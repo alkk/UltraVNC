@@ -343,8 +343,6 @@ public:
     void SendFTProtocolMsg();
 	// adzm - 2010-07 - Extended clipboard
 	void NotifyExtendedClipboardSupport();
-	// adzm 2010-09 - Notify streaming DSM plugin support
-	void NotifyPluginStreamingSupport();
 	bool cl_connected;
 	int filetransferrequestPart2(int nDirZipRet);
 	char m_szSrcFileName[MAX_PATH * 4]; // Path + timestring
@@ -665,8 +663,6 @@ public:
 	virtual BOOL AuthenticateClient(std::vector<CARD8>& current_auth);
 	virtual BOOL AuthenticateLegacyClient();
 
-	BOOL AuthSecureVNCPlugin(std::string& auth_message); // must SetHandshakeComplete after sending auth result!
-	BOOL AuthSecureVNCPlugin_old(std::string& auth_message);
 	BOOL AuthVnc(std::string& auth_message);
 	BOOL AuthSCPrompt(std::string& auth_message); // adzm 2010-10
 

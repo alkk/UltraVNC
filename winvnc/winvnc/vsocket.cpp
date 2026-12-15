@@ -124,27 +124,12 @@ VSocket::VSocket()
 	sock6 = INVALID_SOCKET;
 	sock = INVALID_SOCKET;
 
-	//vnclog.Print(LL_SOCKINFO, VNCLOG("VSocket() m_pDSMPlugin = NULL \n"));
-	m_pDSMPlugin = NULL;
-	//adzm 2009-06-20
-	m_pPluginInterface = NULL;
-	//adzm 2010-05-10
-	m_pIntegratedPluginInterface = NULL;
-	m_fUsePlugin = false;
-	
-	m_pNetRectBuf = NULL;
-	m_nNetRectBufSize = 0;
-	m_fWriteToNetRectBuf = false;
-	m_nNetRectBufOffset = 0;
 	queuebuffersize=0;
 	memset( queuebuffer, 0, sizeof( queuebuffer ) );
 
 	//adzm 2010-08-01
 	m_LastSentTick = 0;
 
-	//adzm 2010-09
-	m_fPluginStreamingIn = false;
-	m_fPluginStreamingOut = false;	
 	G_SENDBUFFER= settings->getSENDBUFFER_EX();
 }
 
@@ -154,8 +139,6 @@ VSocket::~VSocket()
 {
   // Close the socket
   Close();
-  if (m_pNetRectBuf != NULL)
- 	delete [] m_pNetRectBuf;
 }
 
 ////////////////////////////////////////////////////////////////
@@ -388,13 +371,6 @@ VSocket::Close4()
 	closesocket(sock4);
 	sock4 = INVALID_SOCKET;
 
-	//adzm 2009-06-20
-	if (m_pPluginInterface) {
-		delete m_pPluginInterface;
-		m_pPluginInterface=NULL;
-		//adzm 2010-05-10
-		m_pIntegratedPluginInterface=NULL;
-	}
 	return VTrue;
 }
 VBool
@@ -405,13 +381,6 @@ VSocket::Close6()
 	closesocket(sock6);
 	sock6 = INVALID_SOCKET;
 
-	//adzm 2009-06-20
-	if (m_pPluginInterface) {
-		delete m_pPluginInterface;
-		m_pPluginInterface = NULL;
-		//adzm 2010-05-10
-		m_pIntegratedPluginInterface = NULL;
-	}
 	return VTrue;
 }
 
@@ -430,13 +399,6 @@ VSocket::CloseIPV4()
       sock = INVALID_SOCKET;
     }
 
-  //adzm 2009-06-20
-  if (m_pPluginInterface) {
-    delete m_pPluginInterface;
-	m_pPluginInterface=NULL;
-	//adzm 2010-05-10
-	m_pIntegratedPluginInterface=NULL;
-  }
   return VTrue;
 }
 
@@ -1593,121 +1555,6 @@ VSocket::SendQueued(const char* buff, const VCard bufflen)
 }
 /////////////////////////////
 
-// sf@2002 - DSMPlugin
-VBool
-VSocket::SendExactIPV6(const char *buff, const VCard bufflen, unsigned char msgType)
-{
-	if (sock4 != INVALID_SOCKET) return SendExactSock(buff, bufflen, msgType, sock4);
-	if (sock6 != INVALID_SOCKET) return SendExactSock(buff, bufflen, msgType, sock6);
-	return false;
-}
-VBool
-VSocket::SendExactSock(const char *buff, const VCard bufflen, unsigned char msgType, SOCKET allsock)
-{
-	if (allsock == -1) return VFalse;
-	//vnclog.Print(LL_SOCKERR, VNCLOG("SendExactMsg %i\n") ,bufflen);
-	// adzm 2010-09
-	if (!IsPluginStreamingOut() && m_fUsePlugin && m_pDSMPlugin->IsEnabled())
-	{
-		// Send the transformed message type first
-		char t = (char)msgType;
-		SendExact(&t, 1);
-		// Then we send the transformed rfb message content
-		SendExact(buff, bufflen);
-	}
-	else
-		SendExact(buff, bufflen);
-
-	return VTrue;
-}
-
-VBool
-VSocket::SendExactIPV4(const char *buff, const VCard bufflen, unsigned char msgType)
-{
-	if (sock==-1) return VFalse;
-	//vnclog.Print(LL_SOCKERR, VNCLOG("SendExactMsg %i\n") ,bufflen);
-	// adzm 2010-09
-	if (!IsPluginStreamingOut() && m_fUsePlugin && m_pDSMPlugin->IsEnabled())
-	{
-		// Send the transformed message type first
-		char t = (char)msgType;
-		SendExact(&t, 1);
-		// Then we send the transformed rfb message content
-		SendExact(buff, bufflen);
-	}
-	else
-		SendExact(buff, bufflen);
-
-	return VTrue;
-}
-
-VInt
-VSocket::SendExact(const char* buff, const VCard bufflen, unsigned char msgType)
-{
-	if (settings->getIPV6())
-		return SendExactIPV6(buff, bufflen, msgType);
-	else
-		return SendExactIPV4(buff, bufflen, msgType);
-}
-
-
-VBool 
-VSocket::SendExactQueueIPV6(const char *buff, const VCard bufflen, unsigned char msgType)
-{
-	if (sock4 != INVALID_SOCKET) return SendExactQueueSock(buff, bufflen, msgType, sock4);
-	if (sock6 != INVALID_SOCKET) return SendExactQueueSock(buff, bufflen, msgType, sock6);
-	return false;
-}
-VBool 
-VSocket::SendExactQueueSock(const char *buff, const VCard bufflen, unsigned char msgType, SOCKET allsock)
-{
-	if (allsock == -1) return VFalse;
-	//vnclog.Print(LL_SOCKERR, VNCLOG("SendExactMsg %i\n") ,bufflen);
-	// adzm 2010-09
-	if (!IsPluginStreamingOut() && m_fUsePlugin && m_pDSMPlugin->IsEnabled())
-	{
-		// Send the transformed message type first
-		char t = (char)msgType;
-		SendExactQueue(&t, 1);
-		// Then we send the transformed rfb message content
-		SendExactQueue(buff, bufflen);
-	}
-	else
-		SendExactQueue(buff, bufflen);
-
-	return VTrue;
-}
-
-//adzm 2010-09 - minimize packets. SendExact flushes the queue.
-VBool 
-VSocket::SendExactQueueIPV4(const char *buff, const VCard bufflen, unsigned char msgType)
-{
-	if (sock==-1) return VFalse;
-	//vnclog.Print(LL_SOCKERR, VNCLOG("SendExactMsg %i\n") ,bufflen);
-	// adzm 2010-09
-	if (!IsPluginStreamingOut() && m_fUsePlugin && m_pDSMPlugin->IsEnabled())
-	{
-		// Send the transformed message type first
-		char t = (char)msgType;
-		SendExactQueue(&t, 1);
-		// Then we send the transformed rfb message content
-		SendExactQueue(buff, bufflen);
-	}
-	else
-		SendExactQueue(buff, bufflen);
-
-	return VTrue;
-}
-
-
-VInt
-VSocket::SendExactQueue(const char* buff, const VCard bufflen, unsigned char msgType)
-{
-	if (settings->getIPV6())
-		return SendExactQueueIPV6(buff, bufflen, msgType);
-	else
-		return SendExactQueueIPV4(buff, bufflen, msgType);
-}
 //////////////////////////////////////////
 VBool
 VSocket::SendExactIPV6(const char *buff, const VCard bufflen)
@@ -1725,39 +1572,8 @@ VSocket::SendExactSock(const char *buff, const VCard bufflen, SOCKET allsock)
 	if (bufflen <=0) {
 		return VTrue;
 	}
-//	vnclog.Print(LL_SOCKERR, VNCLOG("SendExact %i\n") ,bufflen);
-	// sf@2002 - DSMPlugin
-	VCard nBufflen = bufflen;
-	char* pBuffer = NULL;
-	if (m_fUsePlugin && m_pDSMPlugin->IsEnabled())
-	{
-		// omni_mutex_lock l(m_TransMutex);
-
-		// If required to store data into memory
-		if (m_fWriteToNetRectBuf)
-		{
-			memcpy((char*)(m_pNetRectBuf + m_nNetRectBufOffset), buff, bufflen);
-			m_nNetRectBufOffset += bufflen;
-			return VTrue;
-		}
-		else // Tell the plugin to transform data
-		{
-			int nTransDataLen = 0;
-			//adzm 2009-06-20
-			pBuffer = (char*)(TransformBuffer((BYTE*)buff, bufflen, &nTransDataLen));
-			if (pBuffer == NULL || (bufflen > 0 && nTransDataLen == 0))
-			{
-				// throw WarningException("SendExact: DSMPlugin-TransformBuffer Error.");
-			}
-			nBufflen = nTransDataLen;
-		}
-		
-	}
-	else
-		pBuffer = (char*) buff;
-	
-	VInt result=Send(pBuffer, nBufflen);
-  return result == (VInt)nBufflen;
+	VInt result = Send(buff, bufflen);
+	return result == (VInt)bufflen;
 }
 
 VBool
@@ -1768,39 +1584,8 @@ VSocket::SendExactIPV4(const char *buff, const VCard bufflen)
 	if (bufflen <=0) {
 		return VTrue;
 	}
-//	vnclog.Print(LL_SOCKERR, VNCLOG("SendExact %i\n") ,bufflen);
-	// sf@2002 - DSMPlugin
-	VCard nBufflen = bufflen;
-	char* pBuffer = NULL;
-	if (m_fUsePlugin && m_pDSMPlugin->IsEnabled())
-	{
-		// omni_mutex_lock l(m_TransMutex);
-
-		// If required to store data into memory
-		if (m_fWriteToNetRectBuf)
-		{
-			memcpy((char*)(m_pNetRectBuf + m_nNetRectBufOffset), buff, bufflen);
-			m_nNetRectBufOffset += bufflen;
-			return VTrue;
-		}
-		else // Tell the plugin to transform data
-		{
-			int nTransDataLen = 0;
-			//adzm 2009-06-20
-			pBuffer = (char*)(TransformBuffer((BYTE*)buff, bufflen, &nTransDataLen));
-			if (pBuffer == NULL || (bufflen > 0 && nTransDataLen == 0))
-			{
-				// throw WarningException("SendExact: DSMPlugin-TransformBuffer Error.");
-			}
-			nBufflen = nTransDataLen;
-		}
-		
-	}
-	else
-		pBuffer = (char*) buff;
-	
-	VInt result=Send(pBuffer, nBufflen);
-  return result == (VInt)nBufflen;
+	VInt result = Send(buff, bufflen);
+	return result == (VInt)bufflen;
 }
 
 
@@ -1829,40 +1614,8 @@ VSocket::SendExactQueueSock(const char *buff, const VCard bufflen, SOCKET allsoc
 	if (bufflen <= 0) {
 		return VTrue;
 	}
-	//	vnclog.Print(LL_SOCKERR, VNCLOG("SendExactQueue %i %i\n") ,bufflen,queuebuffersize);
-	//	vnclog.Print(LL_SOCKERR, VNCLOG("socket size %i\n") ,bufflen);
-	// sf@2002 - DSMPlugin
-	VCard nBufflen = bufflen;
-	char* pBuffer = NULL;
-	if (m_fUsePlugin && m_pDSMPlugin->IsEnabled())
-	{
-		// omni_mutex_lock l(m_TransMutex);
-
-		// If required to store data into memory
-		if (m_fWriteToNetRectBuf)
-		{
-			memcpy((char*)(m_pNetRectBuf + m_nNetRectBufOffset), buff, bufflen);
-			m_nNetRectBufOffset += bufflen;
-			return VTrue;
-		}
-		else // Tell the plugin to transform data
-		{
-			int nTransDataLen = 0;
-			//adzm 2009-06-20
-			pBuffer = (char*)(TransformBuffer((BYTE*)buff, bufflen, &nTransDataLen));
-			if (pBuffer == NULL || (bufflen > 0 && nTransDataLen == 0))
-			{
-				// throw WarningException("SendExact: DSMPlugin-TransformBuffer Error.");
-			}
-			nBufflen = nTransDataLen;
-		}
-
-	}
-	else
-		pBuffer = (char*)buff;
-
-	VInt result = SendQueued(pBuffer, nBufflen);
-	return result == (VInt)nBufflen;
+	VInt result = SendQueued(buff, bufflen);
+	return result == (VInt)bufflen;
 }
 
 VBool
@@ -1873,40 +1626,8 @@ VSocket::SendExactQueueIPV4(const char *buff, const VCard bufflen)
 	if (bufflen <=0) {
 		return VTrue;
 	}
-//	vnclog.Print(LL_SOCKERR, VNCLOG("SendExactQueue %i %i\n") ,bufflen,queuebuffersize);
-//	vnclog.Print(LL_SOCKERR, VNCLOG("socket size %i\n") ,bufflen);
-	// sf@2002 - DSMPlugin
-	VCard nBufflen = bufflen;
-	char* pBuffer = NULL;
-	if (m_fUsePlugin && m_pDSMPlugin->IsEnabled())
-	{
-		// omni_mutex_lock l(m_TransMutex);
-
-		// If required to store data into memory
-		if (m_fWriteToNetRectBuf)
-		{
-			memcpy((char*)(m_pNetRectBuf + m_nNetRectBufOffset), buff, bufflen);
-			m_nNetRectBufOffset += bufflen;
-			return VTrue;
-		}
-		else // Tell the plugin to transform data
-		{
-			int nTransDataLen = 0;
-			//adzm 2009-06-20
-			pBuffer = (char*)(TransformBuffer((BYTE*)buff, bufflen, &nTransDataLen));
-			if (pBuffer == NULL || (bufflen > 0 && nTransDataLen == 0))
-			{
-				// throw WarningException("SendExact: DSMPlugin-TransformBuffer Error.");
-			}
-			nBufflen = nTransDataLen;
-		}
-		
-	}
-	else
-		pBuffer = (char*) buff;
-	
-	VInt result=SendQueued(pBuffer, nBufflen);
-  return result == (VInt)nBufflen;
+	VInt result = SendQueued(buff, bufflen);
+	return result == (VInt)bufflen;
 }
 
 VInt
@@ -2023,90 +1744,28 @@ VSocket::ReadExactSock(char *buff, const VCard bufflen, SOCKET allsock)
 	int n;
 	VCard currlen = bufflen;
 
-	// sf@2002 - DSM Plugin
-	if (m_fUsePlugin && m_pDSMPlugin->IsEnabled())
+	while (currlen > 0)
 	{
-		//omni_mutex_lock l(m_pDSMPlugin->m_RestMutex); 
-		//adzm 2009-06-20 - don't lock if we are using the new interface
-		omni_mutex_conditional_lock l(m_pDSMPlugin->m_RestMutex, m_pPluginInterface ? false : true);
+		// Try to read some data in
+		n = Read(buff, currlen);
 
-		// Get the DSMPlugin destination buffer where to put transformed incoming data
-		// The number of bytes to read calculated from bufflen is given back in nTransDataLen
-		int nTransDataLen = 0;
-		//adzm 2009-06-20
-		BYTE* pTransBuffer = RestoreBufferStep1(NULL, bufflen, &nTransDataLen);
-		if (pTransBuffer == NULL)
+		if (n > 0)
 		{
-			// m_pDSMPlugin->RestoreBufferUnlock();
-			// throw WarningException("WriteExact: DSMPlugin-RestoreBuffer Alloc Error.");
-			vnclog.Print(LL_SOCKERR, VNCLOG("WriteExact: DSMPlugin-RestoreBuffer Alloc Error\n"));
+			// Adjust the buffer position and size
+			buff += n;
+			currlen -= n;
+		}
+		else if (n == 0) {
+			vnclog.Print(LL_SOCKERR, VNCLOG("zero bytes read2\n"));
+
 			return VFalse;
 		}
-
-		// Read bytes directly into Plugin Dest Rest. buffer
-		int nTransDataLenSave = nTransDataLen;
-		while (nTransDataLen > 0)
-		{
-			// Try to read some data in
-			n = Read((char*)pTransBuffer, nTransDataLen);
-			if (n > 0)
+		else {
+			if (WSAGetLastError() != WSAEWOULDBLOCK)
 			{
-				// Adjust the buffer position and size
-				pTransBuffer += n;
-				nTransDataLen -= n;
-			}
-			else if (n == 0) {
-				//m_pDSMPlugin->RestoreBufferUnlock();
-				vnclog.Print(LL_SOCKERR, VNCLOG("zero bytes read1\n"));
+				//int aa=WSAGetLastError();
+				//vnclog.Print(LL_SOCKERR, VNCLOG("socket error 2: %d\n"), aa);
 				return VFalse;
-			}
-			else {
-				if (WSAGetLastError() != WSAEWOULDBLOCK)
-				{
-					//m_pDSMPlugin->RestoreBufferUnlock();
-					vnclog.Print(LL_SOCKERR, VNCLOG("socket error 1: %d\n"), WSAGetLastError());
-					return VFalse;
-				}
-			}
-		}
-
-		// Ask plugin to restore data from rest. buffer into inbuf
-		int nRestDataLen = 0;
-		nTransDataLen = nTransDataLenSave;
-		//adzm 2009-06-20
-		BYTE* pPipo = RestoreBufferStep2((BYTE*)buff, nTransDataLen, &nRestDataLen);
-
-		// Check if we actually get the real original data length
-		if ((VCard)nRestDataLen != bufflen)
-		{
-			// throw WarningException("WriteExact: DSMPlugin-RestoreBuffer Error.");
-		}
-	}
-	else // Non-Transformed
-	{
-		while (currlen > 0)
-		{
-			// Try to read some data in
-			n = Read(buff, currlen);
-
-			if (n > 0)
-			{
-				// Adjust the buffer position and size
-				buff += n;
-				currlen -= n;
-			}
-			else if (n == 0) {
-				vnclog.Print(LL_SOCKERR, VNCLOG("zero bytes read2\n"));
-
-				return VFalse;
-			}
-			else {
-				if (WSAGetLastError() != WSAEWOULDBLOCK)
-				{
-					//int aa=WSAGetLastError();
-					//vnclog.Print(LL_SOCKERR, VNCLOG("socket error 2: %d\n"), aa);
-					return VFalse;
-				}
 			}
 		}
 	}
@@ -2126,84 +1785,24 @@ VSocket::ReadExactIPV4(char *buff, const VCard bufflen)
 	int n;
 	VCard currlen = bufflen;
     
-	// sf@2002 - DSM Plugin
-	if (m_fUsePlugin && m_pDSMPlugin->IsEnabled())
+	while (currlen > 0)
 	{
-		//omni_mutex_lock l(m_pDSMPlugin->m_RestMutex); 
-		//adzm 2009-06-20 - don't lock if we are using the new interface
-		omni_mutex_conditional_lock l(m_pDSMPlugin->m_RestMutex, m_pPluginInterface ? false : true);
-
-		// Get the DSMPlugin destination buffer where to put transformed incoming data
-		// The number of bytes to read calculated from bufflen is given back in nTransDataLen
-		int nTransDataLen = 0;
-		//adzm 2009-06-20
-		BYTE* pTransBuffer = RestoreBufferStep1(NULL, bufflen, &nTransDataLen);
-		if (pTransBuffer == NULL)
-		{
-			// m_pDSMPlugin->RestoreBufferUnlock();
-			// throw WarningException("WriteExact: DSMPlugin-RestoreBuffer Alloc Error.");
-			vnclog.Print(LL_SOCKERR, VNCLOG("WriteExact: DSMPlugin-RestoreBuffer Alloc Error\n"));
-			return VFalse;
-		}
+		// Try to read some data in
+		n = Read(buff, currlen);
 		
-		// Read bytes directly into Plugin Dest Rest. buffer
-		int nTransDataLenSave = nTransDataLen;
-		while (nTransDataLen > 0)
+		if (n > 0)
 		{
-			// Try to read some data in
-			n = Read((char*)pTransBuffer, nTransDataLen);
-			if (n > 0)
-			{
-				// Adjust the buffer position and size
-				pTransBuffer += n;
-				nTransDataLen -= n;
-			} else if (n == 0) {
-				//m_pDSMPlugin->RestoreBufferUnlock();
-				vnclog.Print(LL_SOCKERR, VNCLOG("zero bytes read1\n"));
-				return VFalse;
-			} else {
-				if (WSAGetLastError() != WSAEWOULDBLOCK)
-				{
-					//m_pDSMPlugin->RestoreBufferUnlock();
-					vnclog.Print(LL_SOCKERR, VNCLOG("socket error 1: %d\n"), WSAGetLastError());
-					return VFalse;
-				}
-			}
-		}
-		
-		// Ask plugin to restore data from rest. buffer into inbuf
-		int nRestDataLen = 0;
-		nTransDataLen = nTransDataLenSave;
-		//adzm 2009-06-20
-		RestoreBufferStep2((BYTE*)buff, nTransDataLen, &nRestDataLen);
-
-		// Check if we actually get the real original data length
-		if ((VCard)nRestDataLen != bufflen)
-		{
-			// throw WarningException("WriteExact: DSMPlugin-RestoreBuffer Error.");
-		}
-	}
-	else // Non-Transformed
-	{
-		while (currlen > 0)
-		{
-			// Try to read some data in
-			n = Read(buff, currlen);
+			// Adjust the buffer position and size
+			buff += n;
+			currlen -= n;
+		} else if (n == 0) {
+			vnclog.Print(LL_SOCKERR, VNCLOG("zero bytes read2\n"));
 			
-			if (n > 0)
+			return VFalse;
+		} else {
+			if (WSAGetLastError() != WSAEWOULDBLOCK)
 			{
-				// Adjust the buffer position and size
-				buff += n;
-				currlen -= n;
-			} else if (n == 0) {
-				vnclog.Print(LL_SOCKERR, VNCLOG("zero bytes read2\n"));
-				
 				return VFalse;
-			} else {
-				if (WSAGetLastError() != WSAEWOULDBLOCK)
-				{
-					return VFalse;
-				}
 			}
 		}
 	}
@@ -2221,110 +1820,6 @@ VSocket::ReadExact(char* buff, const VCard bufflen)
 	else
 		return ReadExactIPV4(buff, bufflen);
 }
-
-//
-// sf@2002 - DSMPlugin
-// 
-
-//adzm 2009-06-20
-void VSocket::SetDSMPluginPointer(CDSMPlugin* pDSMPlugin)
-{
-	m_pDSMPlugin = pDSMPlugin;
-
-	if (m_pPluginInterface) {
-		delete m_pPluginInterface;
-		m_pPluginInterface = NULL;
-		//adzm 2010-05-10
-		m_pIntegratedPluginInterface = NULL;
-	}
-
-	if (m_pDSMPlugin && m_pDSMPlugin->SupportsMultithreaded()) {
-		//adzm 2010-05-10
-		if (m_pDSMPlugin->SupportsIntegrated()) {
-			m_pIntegratedPluginInterface = m_pDSMPlugin->CreateIntegratedPluginInterface();
-			m_pPluginInterface = m_pIntegratedPluginInterface;
-		} else {
-			m_pIntegratedPluginInterface = NULL;
-			m_pPluginInterface = m_pDSMPlugin->CreatePluginInterface();
-		}
-	} else {
-		m_pPluginInterface = NULL;
-		m_pIntegratedPluginInterface = NULL;
-	}
-}
-
-//adzm 2010-05-12 - dsmplugin config
-void VSocket::SetDSMPluginConfig(char* szDSMPluginConfig)
-{
-	if (m_pIntegratedPluginInterface) {
-		m_pIntegratedPluginInterface->SetServerOptions(szDSMPluginConfig);		
-	}
-}
-
-//
-// Tell the plugin to do its transformation on the source data buffer
-// Return: pointer on the new transformed buffer (allocated by the plugin)
-// nTransformedDataLen is the number of bytes contained in the transformed buffer
-//adzm 2009-06-20
-BYTE* VSocket::TransformBuffer(BYTE* pDataBuffer, int nDataLen, int* pnTransformedDataLen)
-{
-	if (m_pPluginInterface) {
-		return m_pPluginInterface->TransformBuffer(pDataBuffer, nDataLen, pnTransformedDataLen);
-	} else {
-		return m_pDSMPlugin->TransformBuffer(pDataBuffer, nDataLen, pnTransformedDataLen);
-	}
-}
-
-
-// - If pRestoredDataBuffer = NULL, the plugin check its local buffer and return the pointer
-// - Otherwise, restore data contained in its rest. buffer and put the result in pRestoredDataBuffer
-//   pnRestoredDataLen is the number bytes put in pRestoredDataBuffers
-//adzm 2009-06-20
-BYTE* VSocket::RestoreBufferStep1(BYTE* pRestoredDataBuffer, int nDataLen, int* pnRestoredDataLen)
-{	
-	if (m_pPluginInterface) {
-		return m_pPluginInterface->RestoreBuffer(pRestoredDataBuffer, nDataLen, pnRestoredDataLen);
-	} else {
-		return m_pDSMPlugin->RestoreBufferStep1(pRestoredDataBuffer, nDataLen, pnRestoredDataLen);
-	}
-}
-
-//adzm 2009-06-20
-BYTE* VSocket::RestoreBufferStep2(BYTE* pRestoredDataBuffer, int nDataLen, int* pnRestoredDataLen)
-{	
-	if (m_pPluginInterface) {
-		return m_pPluginInterface->RestoreBuffer(pRestoredDataBuffer, nDataLen, pnRestoredDataLen);
-	} else {
-		return m_pDSMPlugin->RestoreBufferStep2(pRestoredDataBuffer, nDataLen, pnRestoredDataLen);
-	}
-}
-
-//
-// Ensures that the temporary "alignement" buffer in large enough 
-//
-void VSocket::CheckNetRectBufferSize(int nBufSize)
-{
-    omni_mutex_lock l(m_CheckMutex,3); 
-
-	if (m_nNetRectBufSize > nBufSize) return;
-
-	BYTE *newbuf = new BYTE[nBufSize + 256];
-	if (newbuf == NULL) 
-	{
-		// throw ErrorException("Insufficient memory to allocate network crypt buffer.");
-	}
-
-	if (m_pNetRectBuf != NULL)
-	{
-		// memcpy(newbuf, m_pNetRectBuf, m_nNetRectBufSize);
-		delete [] m_pNetRectBuf;
-	}
-
-	m_pNetRectBuf = newbuf;
-	m_nNetRectBufSize = nBufSize + 256;
-	// vnclog.Print(4, _T("crypt bufsize expanded to %d\n"), m_netbufsize);
-}
-
 
 VBool
 VSocket::ReadSelectIPV6(VCard to)

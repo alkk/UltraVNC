@@ -55,13 +55,6 @@ FdInStream::FdInStream(int fd_, int timeout_, int bufSize_)
 {
 	ptr = end = start = new U8[bufSize];
 
-	// sf@2002
-	m_fDSMMode = false;
-	m_fReadFromNetRectBuf = false;
-	m_nNetRectBufOffset = 0;
-	m_nReadSize = 0;
-	m_pNetRectSavePtr = m_pNetRectSaveEnd = m_pNetRectSaveStart = NULL;
-
 	m_nBytesRead = 0; // For stats
 }
 
@@ -73,13 +66,6 @@ FdInStream::FdInStream(int fd_, void (*blockCallback_)(void*),
     bufSize(bufSize_ ? bufSize_ : DEFAULT_BUF_SIZE), offset(0)
 {
 	ptr = end = start = new U8[bufSize];
-	
-	// sf@2002
-	m_fDSMMode = false;
-	m_fReadFromNetRectBuf = false;
-	m_nNetRectBufOffset = 0;
-	m_nReadSize = 0;
-	m_pNetRectSavePtr = m_pNetRectSaveEnd = m_pNetRectSaveStart = NULL;
 }
 
 FdInStream::~FdInStream()
@@ -95,14 +81,10 @@ int FdInStream::pos()
 
 void FdInStream::readBytes(void* data, int length)
 {
-	// sf@2003 - Seems to fix the ZRLE+DSM bug... 
-	if (!m_fDSMMode)
+	if (length < MIN_BULK_SIZE)
 	{
-		if (length < MIN_BULK_SIZE)
-		{
-			InStream::readBytes(data, length);
-			return;
-		}
+		InStream::readBytes(data, length);
+		return;
 	}
 	
 	U8* dataPtr = (U8*)data;
@@ -128,15 +110,6 @@ int FdInStream::overrun(int itemSize, int nItems)
 {
   if (itemSize > bufSize)
     throw Exception("FdInStream overrun: max itemSize exceeded");
-
-  if (!m_fReadFromNetRectBuf && m_pNetRectSaveStart)
-  {
-	  delete [] start;
-	  ptr = m_pNetRectSavePtr;
-	  end = m_pNetRectSaveEnd;
-	  start = m_pNetRectSaveStart;
-	  m_pNetRectSavePtr = m_pNetRectSaveEnd = m_pNetRectSaveStart = NULL;
-  }
 
   if (end - ptr != 0)
     memmove(start, ptr, end - ptr);
@@ -247,26 +220,21 @@ int FdInStream::readWithTimeoutOrCallback(void* buf, int len)
     throw SystemException("read",errno);
   }
 
-  int n=0;
-  if (!m_fReadFromNetRectBuf)
+  int n = checkReadable(fd, timeout);
+  
+  if (n < 0) throw SystemException("select",errno);
+  
+  if (n == 0)
   {
-	  n = checkReadable(fd, timeout);
-	  
-	  if (n < 0) throw SystemException("select",errno);
-	  
-	  if (n == 0)
-	  {
-		  if (timeout) 
-			  throw TimedOut();
-		  if (blockCallback) 
-			  (*blockCallback)(blockCallbackArg);
-	  }
+	  if (timeout) 
+		  throw TimedOut();
+	  if (blockCallback) 
+		  (*blockCallback)(blockCallbackArg);
   }
   if (fd==INVALID_SOCKET) {
     if (isCancelledBlockingCall(errno)) throw EndOfStream("read");
     throw SystemException("read",errno);
   }
-  bool fAlreadyCounted = false; // sf@2004 - Avoid to count the plugin processed bytes twice...
 
   while (true)
   {
@@ -274,26 +242,7 @@ int FdInStream::readWithTimeoutOrCallback(void* buf, int len)
       if (isCancelledBlockingCall(errno)) throw EndOfStream("read");
       throw SystemException("read",errno);
     }
-	// sf@2002 - DSM Plugin hack - Only necessary for ZRLE encoding
-	// If we must read already restored data from DSMPLugin memory  
-	if (m_fReadFromNetRectBuf)
-	{
-		int nRem = m_nReadSize - m_nNetRectBufOffset;
-		int nRead = (len <= nRem) ? len : nRem;
-		memcpy(buf, m_pNetRectBuf + m_nNetRectBufOffset, nRead);
-		m_nNetRectBufOffset += nRead;
-		if (m_nNetRectBufOffset == m_nReadSize)
-		{
-			// Next read calls should read the socket
-			m_fReadFromNetRectBuf = false;
-			m_nNetRectBufOffset = 0;
-			m_nReadSize = 0;
-		}
-		n = nRead;
-		fAlreadyCounted = true;
-	}
-	else
-		n = ::read(fd, buf, len);
+	n = ::read(fd, buf, len);
 
     if (n != -1 || errno != EINTR)
       break;
@@ -306,9 +255,6 @@ int FdInStream::readWithTimeoutOrCallback(void* buf, int len)
   }
   if (n == 0) 
 	  throw EndOfStream("read");
-
-  if (fAlreadyCounted)
-	  return n; 
 
   // sf@2002 - stats
   m_nBytesRead += n;
@@ -385,26 +331,6 @@ unsigned int FdInStream::kbitsPerSecond()
 }
 
 
-//
-// sf@2002 - DSMPlugin - This hack is necessary because
-// the ZRLE encoder/decoder does not use the SendExact/ReadExact functions
-// like ALL the others encoders...
-// 
-void FdInStream::SetReadFromMemoryBuffer(int nReadSize, char* pMemBuffer)
-{
-	m_nReadSize = nReadSize; // Nb of bytes to read from buffer instead of socket
-	m_pNetRectBuf = pMemBuffer; // The memory buffer containing restored data
-	m_nNetRectBufOffset = 0;   // Initial offset
-
-	m_fReadFromNetRectBuf = true; // Order to read from the buffer
-	if (end - ptr > 0)
-	{
-		m_pNetRectSavePtr = ptr;
-		m_pNetRectSaveEnd = end;
-		m_pNetRectSaveStart = start;
-		ptr = end = start = new U8[bufSize];
-	}
-}
 
 
 

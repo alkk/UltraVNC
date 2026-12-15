@@ -26,7 +26,9 @@ extern BOOL G_ipv6_allowed;
 #define _ATT_VSOCKET_DEFINED
 
 #include "vtypes.h"
-#include <DSMPlugin/DSMPlugin.h>
+#include "omnithread.h"
+#include <winsock2.h>
+#include <windows.h>
 ////////////////////////////
 #include <iphlpapi.h>
 extern "C" {
@@ -208,15 +210,9 @@ public:
   VBool SendExact(const char *buff, const VCard bufflen);
   VBool SendExactIPV6(const char* buff, const VCard bufflen);
   VBool SendExactIPV4(const char* buff, const VCard bufflen);
-  VBool SendExact(const char *buff, const VCard bufflen, unsigned char msgType);
-  VBool SendExactIPV6(const char* buff, const VCard bufflen, unsigned char msgType);
-  VBool SendExactIPV4(const char* buff, const VCard bufflen, unsigned char msgType);
   VBool SendExactQueue(const char *buff, const VCard bufflen);
   VBool SendExactQueueIPV6(const char* buff, const VCard bufflen);
   VBool SendExactQueueIPV4(const char* buff, const VCard bufflen);
-  VBool SendExactQueue(const char *buff, const VCard bufflen, unsigned char msgType);
-  VBool SendExactQueueIPV6(const char* buff, const VCard bufflen, unsigned char msgType);
-  VBool SendExactQueueIPV4(const char* buff, const VCard bufflen, unsigned char msgType);
   VBool ReadExact(char *buff, const VCard bufflen);
   VBool ReadExactIPV4(char* buff, const VCard bufflen);
   VBool ReadExactIPV6(char* buff, const VCard bufflen);
@@ -229,38 +225,12 @@ public:
   VInt SendQueuedSock(const char *buff, const VCard bufflen, SOCKET allsock);
   VInt ReadSock(char *buff, const VCard bufflen, SOCKET allsock);
   VBool SendExactSock(const char *buff, const VCard bufflen, SOCKET allsock);
-  VBool SendExactSock(const char *buff, const VCard bufflen, unsigned char msgType, SOCKET allsock);
   VBool SendExactQueueSock(const char *buff, const VCard bufflen, SOCKET allsock);
-  VBool SendExactQueueSock(const char *buff, const VCard bufflen, unsigned char msgType, SOCKET allsock);
   VBool ReadExactSock(char *buff, const VCard bufflen, SOCKET allsock);
   VBool ClearQueueSock(SOCKET allsock);
 
-  // sf@2002 - DSMPlugin
-  //adzm 2009-06-20
-  void SetDSMPluginPointer(CDSMPlugin* pDSMPlugin);
-  void EnableUsePlugin(bool fEnable) { m_fUsePlugin = fEnable;};
-  bool IsUsePluginEnabled(void) { return m_fUsePlugin;};
-  //adzm 2010-05-12 - dsmplugin config
-  void SetDSMPluginConfig(char* szDSMPluginConfig);
-  // adzm 2010-09
-  void SetPluginStreamingIn() { m_fPluginStreamingIn = true; }
-  void SetPluginStreamingOut() { m_fPluginStreamingOut = true; }
-  bool IsPluginStreamingIn(void) { return m_fPluginStreamingIn; }
-  bool IsPluginStreamingOut(void) { return m_fPluginStreamingOut; }
-
-  void SetWriteToNetRectBuffer(bool fEnable) {m_fWriteToNetRectBuf = fEnable;}; 
-  bool GetWriteToNetRectBuffer(void) {return m_fWriteToNetRectBuf;};
-  int  GetNetRectBufOffset(void) {return m_nNetRectBufOffset;};
-  void SetNetRectBufOffset(int nValue) {m_nNetRectBufOffset = nValue;};
-  BYTE* GetNetRectBuf(void) {return m_pNetRectBuf;};
-  void CheckNetRectBufferSize(int nBufSize);
-
-  //adzm 2010-05-10
-  IIntegratedPlugin* GetIntegratedPlugin() { return m_pIntegratedPluginInterface; };
-
   //adzm 2010-08-01
   DWORD GetLastSentTick() { return m_LastSentTick; };
-  IIntegratedPlugin* m_pIntegratedPluginInterface;
   ////////////////////////////
   // Internal structures
 protected:
@@ -272,28 +242,6 @@ protected:
 
   //adzm 2010-08-01
   DWORD m_LastSentTick;
-
-  CDSMPlugin* m_pDSMPlugin; // sf@2002 - DSMPlugin
-  //adzm 2009-06-20
-  IPlugin* m_pPluginInterface;
-  //adzm 2010-05-10
-  bool m_fUsePlugin;
-  bool m_fPluginStreamingIn; //adzm 2010-09
-  bool m_fPluginStreamingOut; //adzm 2010-09
-  omni_mutex m_TransMutex;
-  omni_mutex m_RestMutex;
-  omni_mutex m_CheckMutex;
-
-  //adzm 2009-06-20
-  BYTE* TransformBuffer(BYTE* pDataBuffer, int nDataLen, int* nTransformedDataLen);
-  BYTE* RestoreBufferStep1(BYTE* pDataBuffer, int nDataLen, int* nRestoredDataLen);
-  BYTE* RestoreBufferStep2(BYTE* pDataBuffer, int nDataLen, int* nRestoredDataLen);
-
-  // All this should be private with accessors -> later
-  BYTE* m_pNetRectBuf;
-  bool m_fWriteToNetRectBuf;
-  int m_nNetRectBufOffset;
-  int m_nNetRectBufSize;
 
   char queuebuffer[9000];
   DWORD queuebuffersize;

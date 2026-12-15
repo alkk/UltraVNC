@@ -213,13 +213,17 @@ Server (sockets, client thread, rectangle send, server object, settings, Propert
 
 This is the highest-risk task. A wrong branch in `vsocket` corrupts the RFB stream. Read each removed `vsocket` branch against the plain paths in "Non-obvious facts".
 
-- [ ] the plugin buffering in `vsocket` send and receive, the DSM rectangle framing and `NetRectBuffer` are removed. The plain paths keep their current behaviour
-- [ ] the `msgType` send functions are merged into the plain ones, so callers see real send errors. The commit message says so
-- [ ] `vsocket.h` includes `<winsock2.h>`, `<windows.h>` and `omnithread.h` directly. Ultra queueing stays off: `vncEncodeMgr::m_fEnableQueuing`, `vncEncodeMgr::EnableQueuing` and the `SetEncoding` call that passes it to Ultra are removed, and `vncEncodeUltra::EncodeOneRect` sets `m_queueEnable = false` with no plugin check. `m_use_queue`/`AvailableQueueEnabled` stay
-- [ ] the SecureVNC plugin auth types, `NotifyPluginStreamingSupport` and the `rfbNotifyPluginStreaming` message case are removed
-- [ ] `TextChatDlgProc` shows `IDS_WARNING` always, without the plugin lookup
-- [ ] plugin loading in `vncserver`, `UseDSMPlugin`/`DSMPlugin`/`DSMPluginConfig`, the plugin controls (`IDC_PLUGIN_CHECK`, `IDC_PLUGINS_COMBO`, `IDC_PLUGIN_BUTTON`) with the "Encryption" group box, and `DSMPlugin/` with its `SERVER_SRC` entry are removed
-- [ ] dead DSM leftovers go: the strings `ID_PLUGIN_LOADIN`, `ID_PLUGIN_NOT_LOAD`, `ID_NO_PLUGIN_DETECT`, `rdr/FdInStream` `m_fDSMMode`/`SetDSMMode` with `SetReadFromMemoryBuffer`/`GetReadFromMemoryBuffer` and the saved rectangle buffer (only the viewer used them; the short-read delegation to `InStream::readBytes` and the socket branch stay), the `rfbUltraVNC_SecureVNCPlugin*`/`rfbLegacy_SecureVNCPlugin`/`rfbNotifyPluginStreaming`/`rfbEncodingPluginStreaming` definitions in `rfb/rfbproto.h`, and the sodium include in `vncclient.cpp` if nothing there uses it
+- [x] the plugin buffering in `vsocket` send and receive, the DSM rectangle framing and `NetRectBuffer` are removed. The plain paths keep their current behaviour
+- [x] the `msgType` send functions are merged into the plain ones, so callers see real send errors. The commit message says so
+- [x] `vsocket.h` includes `<winsock2.h>`, `<windows.h>` and `omnithread.h` directly. Ultra queueing stays off: `vncEncodeMgr::m_fEnableQueuing`, `vncEncodeMgr::EnableQueuing` and the `SetEncoding` call that passes it to Ultra are removed, and `vncEncodeUltra::EncodeOneRect` sets `m_queueEnable = false` with no plugin check. `m_use_queue`/`AvailableQueueEnabled` stay
+- [x] the SecureVNC plugin auth types, `NotifyPluginStreamingSupport` and the `rfbNotifyPluginStreaming` message case are removed
+- [x] `TextChatDlgProc` shows `IDS_WARNING` always, without the plugin lookup
+- [x] plugin loading in `vncserver`, `UseDSMPlugin`/`DSMPlugin`/`DSMPluginConfig`, the plugin controls (`IDC_PLUGIN_CHECK`, `IDC_PLUGINS_COMBO`, `IDC_PLUGIN_BUTTON`) with the "Encryption" group box, and `DSMPlugin/` with its `SERVER_SRC` entry are removed
+- [x] dead DSM leftovers go: the strings `ID_PLUGIN_LOADIN`, `ID_PLUGIN_NOT_LOAD`, `ID_NO_PLUGIN_DETECT`, `rdr/FdInStream` `m_fDSMMode`/`SetDSMMode` with `SetReadFromMemoryBuffer`/`GetReadFromMemoryBuffer` and the saved rectangle buffer (only the viewer used them; the short-read delegation to `InStream::readBytes` and the socket branch stay), the `rfbUltraVNC_SecureVNCPlugin*`/`rfbLegacy_SecureVNCPlugin`/`rfbNotifyPluginStreaming`/`rfbEncodingPluginStreaming` definitions in `rfb/rfbproto.h`, and the sodium include in `vncclient.cpp` if nothing there uses it
+- ➕ also gone because nothing else used them: `vncEncodeUltra::EnableQueuing`, the `rfbNotifyPluginStreamingMsg` struct and its `rfbServerToClientMsg` member, `VSocket`'s `m_TransMutex`/`m_RestMutex`/`m_CheckMutex`, the plugin-interface cleanup in the `Close*` functions, `PropertiesDialog::ListPlugins`/`Secure_Plugin`, and the "Server require a higher viewer version" failure path (only the old SecureVNC auth set `version_warning`)
+- ➕ the `msgType` callers (33 in `vncclient.cpp`, 2 in `TextChat.cpp`) drop their third argument; `SendRFBMsg` keeps its `type` parameter, it still writes the message type
+- ➕ a viewer that still lists `0xC0A1E5CF` (plugin streaming) in SetEncodings now reaches `vncEncodeMgr::SetEncoding`'s unknown-encoding `default`, like any other unknown pseudo-encoding
+- ➕ the Authentication tab rows below the removed "Encryption" box move up 34 units
 
 ### Task 12: Windows smoke test (the user runs it)
 

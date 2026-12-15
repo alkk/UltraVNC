@@ -653,30 +653,6 @@ bool PropertiesDialog::DlgInitDialog(HWND hwnd)
 	sprintf_s(maxviewersChar, "%d", (int)maxviewers);
 	SetDlgItemText(hwnd, IDC_MAXVIEWERS, (const char*)maxviewersChar);
 
-	if (GetDlgItem(hwnd, IDC_PLUGINS_COMBO)) {
-		HWND hPlugins = GetDlgItem(hwnd, IDC_PLUGINS_COMBO);
-		int nPlugins = ListPlugins(hPlugins);
-		if (!nPlugins) {
-			SendMessage(hPlugins, CB_ADDSTRING, 0, (LPARAM)sz_ID_NO_PLUGIN_DETECT);
-			SendMessage(hPlugins, CB_SETCURSEL, 0, 0);
-		}
-		else
-			SendMessage(hPlugins, CB_SELECTSTRING, 0, (LPARAM)settings->getSzDSMPlugin());
-	}
-
-	if (GetDlgItem(hwnd, IDC_PLUGIN_CHECK)) {
-
-		TCHAR szPlugin[MAX_PATH];
-		TCHAR szPluginDefault[MAX_PATH] = "No Plugin detected...";
-		GetDlgItemText(hwnd, IDC_PLUGINS_COMBO, szPlugin, MAX_PATH);
-		bool pluginset = (strcmp(szPlugin, szPluginDefault) != 0) && strlen(szPlugin) > 0;
-		SendMessage(GetDlgItem(hwnd, IDC_PLUGIN_CHECK), BM_SETCHECK, settings->getUseDSMPlugin(), 0);
-		EnableWindow(GetDlgItem(hwnd, IDC_PLUGIN_BUTTON), (m_server == NULL || m_server->AuthClientCount() == 0)
-			? (SendMessage(GetDlgItem(hwnd, IDC_PLUGIN_CHECK), BM_GETCHECK, 0, 0) == BST_CHECKED) && pluginset
-			: BST_UNCHECKED);
-		EnableWindow(GetDlgItem(hwnd, IDC_PLUGINS_COMBO), SendMessage(GetDlgItem(hwnd, IDC_PLUGIN_CHECK), BM_GETCHECK, 0, 0) == BST_CHECKED);
-	}	
-
 	// Query window option - Taken from TightVNC advanced properties
 	if (GetDlgItem(hwnd, IDC_DREFUSE)) {
 		HWND hQuerySetting{};
@@ -1006,8 +982,6 @@ int PropertiesDialog::ShowDialog(bool standalone)
 	this->standalone = standalone;
 	int result = DialogBoxParam(hInstResDLL, DIALOG_MAKEINTRESOURCE(IDD_PROPERTIESDIALOG),
 		NULL, (DLGPROC)PropertiesDlgProc, (LONG_PTR)this);
-	// Apply settings to the running server so DSM plugin changes take effect
-	// immediately without requiring a restart.
 	UpdateServer();
 	return result;
 };
@@ -1049,12 +1023,6 @@ void PropertiesDialog::UpdateServer()
 
 	m_server->EnableConnections(settings->getEnableConnections());
 
-	// DSM Plugin prefs
-	if (settings->getUseDSMPlugin())
-		m_server->SetDSMPlugin(false);
-	else
-		m_server->SetDSMPlugin(false); // clears any pending activation
-
 	// adzm - 2010-07 - Disable more effects or font smoothing
 	m_server->EnableRemoteInputs(settings->getEnableRemoteInputs());
 	m_server->EnableJapInput(settings->getEnableJapInput());
@@ -1069,43 +1037,9 @@ void PropertiesDialog::UpdateServer()
 
 	m_server->EnableConnections(settings->getEnableConnections());
 
-	// DSM Plugin prefs
-	if (settings->getUseDSMPlugin())
-		m_server->SetDSMPlugin(false);
-
 	bConnectSock = m_server->SockConnected();
 }
 
-int PropertiesDialog::ListPlugins(HWND hComboBox)
-{
-	// TODO: Log events
-	WIN32_FIND_DATA fd;
-	HANDLE ff;
-	int fRet = 1;
-	int nFiles = 0;
-	char szCurrentDir[MAX_PATH];
-	strcpy_s(szCurrentDir, winvncFolder);
-	if (szCurrentDir[strlen(szCurrentDir) - 1] != '\\') strcat_s(szCurrentDir, "\\");
-	strcat_s(szCurrentDir, "*.dsm"); // The DSMplugin dlls must have this extension
-
-	ff = FindFirstFile(szCurrentDir, &fd);
-	if (ff == INVALID_HANDLE_VALUE)
-	{
-		// Todo: Log error here
-		return 0;
-	}
-
-	while (fRet != 0)
-	{
-		SendMessage(hComboBox, CB_ADDSTRING, 0, (LPARAM)(fd.cFileName));
-		nFiles++;
-		fRet = FindNextFile(ff, &fd);
-	}
-
-	FindClose(ff);
-
-	return nFiles;
-}
 static bool isRunning = false;
 
 bool PropertiesDialog::onCommand( int command, HWND hwnd, int subcommand)
@@ -1117,32 +1051,6 @@ bool PropertiesDialog::onCommand( int command, HWND hwnd, int subcommand)
 		&& command != IDC_STOP_SERVICE )|| subcommand == 1024)
 	EnableWindow(GetDlgItem(PropertiesDialogHwnd, IDC_APPLY), true);
 	switch (command) {
-	case IDC_PLUGINS_COMBO: {
-			HWND hCombo = GetDlgItem(hwnd, IDC_PLUGINS_COMBO);
-			bool pluginset = false;
-			TCHAR szPlugin[MAX_PATH]{};
-			TCHAR szPluginDefault[MAX_PATH] = "No Plugin detected...";
-
-			if (subcommand == CBN_SELCHANGE) {
-				int selIndex = ComboBox_GetCurSel(hCombo); // Get selected index				
-				if (selIndex != CB_ERR) {
-					ComboBox_GetLBText(hCombo, selIndex, szPlugin); // Get text of selected item								
-					pluginset = (strcmp(szPlugin, szPluginDefault) != 0) && strlen(szPlugin) > 0;
-				}
-				if (m_server)
-					EnableWindow(GetDlgItem(hwnd, IDC_PLUGIN_BUTTON), m_server->AuthClientCount() == 0
-						? (SendMessage(GetDlgItem(hwnd, IDC_PLUGIN_CHECK), BM_GETCHECK, 0, 0) == BST_CHECKED) && pluginset
-						: BST_UNCHECKED);
-				EnableWindow(GetDlgItem(hwnd, IDC_PLUGINS_COMBO), SendMessage(GetDlgItem(hwnd, IDC_PLUGIN_CHECK), BM_GETCHECK, 0, 0) == BST_CHECKED);
-			}
-			if (subcommand == CBN_EDITCHANGE) {
-				EnableWindow(GetDlgItem(hwnd, IDC_PLUGIN_BUTTON), m_server->AuthClientCount() == 0
-					? (SendMessage(GetDlgItem(hwnd, IDC_PLUGIN_CHECK), BM_GETCHECK, 0, 0) == BST_CHECKED) && pluginset
-					: BST_UNCHECKED);
-				EnableWindow(GetDlgItem(hwnd, IDC_PLUGINS_COMBO), SendMessage(GetDlgItem(hwnd, IDC_PLUGIN_CHECK), BM_GETCHECK, 0, 0) == BST_CHECKED);
-			}
-		}
-		return TRUE;
 	case IDC_REMOVE_BUTTON:
 		if (isRunning)
 			break;
@@ -1290,19 +1198,6 @@ bool PropertiesDialog::onCommand( int command, HWND hwnd, int subcommand)
 		}
 		return TRUE;
 
-	case IDC_PLUGIN_CHECK: {
-		TCHAR szPlugin[MAX_PATH];
-		TCHAR szPluginDefault[MAX_PATH] = "No Plugin detected...";
-		GetDlgItemText(hwnd, IDC_PLUGINS_COMBO, szPlugin, MAX_PATH);
-		bool pluginset = (strcmp(szPlugin, szPluginDefault) != 0) && strlen(szPlugin) > 0;
-		if (m_server)
-			EnableWindow(GetDlgItem(hwnd, IDC_PLUGIN_BUTTON), m_server->AuthClientCount() == 0
-				? (SendMessage(GetDlgItem(hwnd, IDC_PLUGIN_CHECK), BM_GETCHECK, 0, 0) == BST_CHECKED) && pluginset
-				: BST_UNCHECKED);
-		EnableWindow(GetDlgItem(hwnd, IDC_PLUGINS_COMBO), SendMessage(GetDlgItem(hwnd, IDC_PLUGIN_CHECK), BM_GETCHECK, 0, 0) == BST_CHECKED);
-		}
-		return TRUE;
-
 	case IDC_AUTHREQUIRED:{
 		bool checked = (SendMessage(GetDlgItem(hwnd, IDC_AUTHREQUIRED), BM_GETCHECK, 0, 0) == BST_CHECKED);
 		EnableWindow(GetDlgItem(hwnd, IDC_CLEARPASSWORD), checked == 0);
@@ -1405,37 +1300,6 @@ bool PropertiesDialog::onCommand( int command, HWND hwnd, int subcommand)
 		SetWindowText(GetDlgItem(hwnd, IDC_CHANGEPASSWORDVO), (!settings->isPasswdViewOnlySet()) ? "SET" : "CHANGE");
 		return true;
 	}
-	case IDC_PLUGIN_BUTTON:
-	{
-		HWND hPlugin = GetDlgItem(hwnd, IDC_PLUGIN_CHECK);
-		if (SendMessage(hPlugin, BM_GETCHECK, 0, 0) == BST_CHECKED) {
-			TCHAR szPlugin[MAX_PATH];
-			GetDlgItemText(hwnd, IDC_PLUGINS_COMBO, szPlugin, MAX_PATH);
-			PathStripPathA(szPlugin);
-			if (m_server) {
-				if (!m_server->GetDSMPluginPointer()->IsLoaded())
-					m_server->GetDSMPluginPointer()->LoadPlugin(szPlugin, false);
-				else {
-					// sf@2003 - We check if the loaded plugin is the same than
-					// the currently selected one or not
-					m_server->GetDSMPluginPointer()->DescribePlugin();
-					if (_stricmp(m_server->GetDSMPluginPointer()->GetPluginFileName(), szPlugin)) {
-						m_server->GetDSMPluginPointer()->UnloadPlugin();
-						m_server->GetDSMPluginPointer()->LoadPlugin(szPlugin, false);
-					}
-				}
-
-				if (m_server->GetDSMPluginPointer()->IsLoaded())
-					PropertiesDialog::Secure_Plugin(szPlugin);
-				else
-					MessageBoxSecure(NULL, sz_ID_PLUGIN_NOT_LOAD, sz_ID_PLUGIN_LOADIN, MB_OK | MB_ICONEXCLAMATION);
-			}
-			else
-				PropertiesDialog::Secure_Plugin(szPlugin);
-		}
-		return TRUE;
-	}
-
 	case IDC_CHECKIP: 
 		{
 		char oldAuthHost[1280];
@@ -1489,58 +1353,6 @@ bool PropertiesDialog::onCommand( int command, HWND hwnd, int subcommand)
 	}
 	return TRUE;
 }
-void PropertiesDialog::Secure_Plugin(char* szPlugin)
-{
-	auto m_pDSMPlugin = std::make_unique<CDSMPlugin>();
-	m_pDSMPlugin->LoadPlugin(szPlugin, false);
-	if (m_pDSMPlugin->IsLoaded()) {
-		char szParams[32];
-		strcpy_s(szParams, "NoPassword,");
-		strcat_s(szParams, "server-app");
-
-		HDESK desktop;
-		desktop = OpenInputDesktop(0, FALSE, DESKTOP_CREATEMENU | DESKTOP_CREATEWINDOW | DESKTOP_ENUMERATE | DESKTOP_HOOKCONTROL |
-			DESKTOP_WRITEOBJECTS | DESKTOP_READOBJECTS | DESKTOP_SWITCHDESKTOP | GENERIC_WRITE);
-
-		if (desktop == NULL)
-			vnclog.Print(LL_INTERR, VNCLOG("OpenInputdesktop Error \n"));
-
-		HDESK old_desktop = GetThreadDesktop(GetCurrentThreadId());
-		DWORD dummy{};
-
-		char new_name[256]{};
-		if (desktop) {
-			if (!GetUserObjectInformation(desktop, UOI_NAME, &new_name, 256, &dummy)) {
-				vnclog.Print(LL_INTERR, VNCLOG("!GetUserObjectInformation \n"));
-			}
-
-			vnclog.Print(LL_INTERR, VNCLOG("SelectHDESK to %s (%x) from %x\n"), new_name, desktop, old_desktop);
-
-			if (!SetThreadDesktop(desktop)) {
-				vnclog.Print(LL_INTERR, VNCLOG("SelectHDESK:!SetThreadDesktop \n"));
-			}
-		}
-
-		CoInitialize(NULL);
-		HWND hwnd2 = CreateWindowA("STATIC", "dummy", WS_VISIBLE, 0, 0, 100, 100, NULL, NULL, NULL, NULL);
-		ShowWindow(hwnd2, SW_HIDE);
-		char* szNewConfig = NULL;
-		char DSMPluginConfig[512];
-		DSMPluginConfig[0] = '\0';
-		strcpy_s(DSMPluginConfig, settings->getDSMPluginConfig());
-		m_pDSMPlugin->SetPluginParams(hwnd2, szParams, DSMPluginConfig, &szNewConfig);
-
-		if (szNewConfig != NULL && strlen(szNewConfig) > 0) {
-			strcpy_s(DSMPluginConfig, 511, szNewConfig);
-		}
-		settings->setDSMPluginConfig(DSMPluginConfig);
-
-		CoUninitialize();
-		SetThreadDesktop(old_desktop);
-		if (desktop) CloseDesktop(desktop);
-	}
-}
-
 void PropertiesDialog::onTabsAPPLY(HWND hwnd)
 {
 	if (GetDlgItem(hwnd, IDC_PRIM))
@@ -1877,25 +1689,6 @@ void PropertiesDialog::onTabsAPPLY(HWND hwnd)
 		int nDScale = GetDlgItemInt(hwnd, IDC_SCALE, NULL, FALSE);
 		if (nDScale < 1 || nDScale > 9) nDScale = 1;
 		settings->setDefaultScale(nDScale);
-	}
-
-	if (GetDlgItem(hwnd, IDC_PLUGIN_CHECK)) {
-		if (SendMessage(GetDlgItem(hwnd, IDC_PLUGIN_CHECK), BM_GETCHECK, 0, 0) == BST_CHECKED)
-		{
-			TCHAR szPlugin[MAX_PATH];
-			GetDlgItemText(hwnd, IDC_PLUGINS_COMBO, szPlugin, MAX_PATH);
-			settings->setSzDSMPlugin(szPlugin);
-			settings->setUseDSMPlugin(true);
-		}
-		else // If Use plugin unchecked but the plugin is loaded, unload it
-		{
-			settings->setUseDSMPlugin(false);
-			if (m_server && m_server->GetDSMPluginPointer()->IsLoaded())
-			{
-				m_server->GetDSMPluginPointer()->UnloadPlugin();
-				m_server->GetDSMPluginPointer()->SetEnabled(false);
-			}
-		}
 	}
 
 	if (GetDlgItem(hwnd, IDQUERYTIMEOUT)) {

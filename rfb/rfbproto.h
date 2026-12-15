@@ -287,15 +287,8 @@ typedef char rfbProtocolVersionMsg[13];	/* allow extra byte for null */
 
 #define rfbUltraVNC_SCPrompt 0x68
 // adzm 2010-09 - Ultra subtypes
-//Handshake needed to change for a possible security leak
-//Only new viewers can connect
-#define rfbUltraVNC_SecureVNCPluginAuth 0x72
-#define rfbUltraVNC_SecureVNCPluginAuth_new 0x73
 #define rfbClientInitExtraMsgSupport 0x74
 #define rfbClientInitExtraMsgSupportNew 0x75
-
-//adzm 2010-05-10 - for backwards compatibility with pre-3.8
-#define rfbLegacy_SecureVNCPlugin 17
 
 // please see ABOVE these definitions for more discussion on authentication
 
@@ -431,8 +424,6 @@ typedef struct {
 #define rfbTextChat 11 // Modif sf@2002 - Text Chat - Bidirectionnal
 #define rfbKeepAlive 13 // 16 July 2008 jdp -- bidirectional
 #define rfbPalmVNCSetScaleFactor 0xF // PalmVNC 1.4 & 2.0 SetScale Factor message
-// adzm 2010-09 - Notify streaming DSM plugin support
-#define rfbNotifyPluginStreaming 0x50
 
 #define rfbRequestSession 20
 #define rfbSetSession 21
@@ -568,8 +559,6 @@ typedef struct {
 
 // adzm - 2010-07 - Extended clipboard support
 #define rfbEncodingExtendedClipboard  0xC0A1E5CE
-  // adzm 2010-09 - Notify streaming DSM plugin support
-#define rfbEncodingPluginStreaming       0xC0A1E5CF
 
 
 /*****************************************************************************
@@ -1085,15 +1074,6 @@ typedef enum {
 
 
 
-// adzm 2010-09 - Notify streaming DSM plugin support
-typedef struct {
-    CARD8 type;			/* always rfbServerCutText */
-    CARD8 pad1;
-    CARD16 flags; // reserved - always 0
-} rfbNotifyPluginStreamingMsg;
-
-#define sz_rfbNotifyPluginStreamingMsg	4
-
 /*-----------------------------------------------------------------------------
  * // Modif sf@2002
  * FileTransferMsg - The client sends File Transfer message.
@@ -1380,7 +1360,6 @@ typedef union {
 	rfbTextChatMsg tc;
     rfbServerStateMsg ss;
     rfbKeepAliveMsg kp;
-	rfbNotifyPluginStreamingMsg nsd;
 	rfbRequestSessionMsg rs;
     rfbExtDesktopSizeMsg eds;
 } rfbServerToClientMsg;
@@ -1590,8 +1569,8 @@ typedef struct {
  * MOUSEEVENTF_HWHEEL, without multiplication, quantization or button changes.
  * Coordinates use the viewer's cached scaled pointer position and the server's
  * existing PointerEvent coordinate conversion and input permission checks.
- * Pending pointer movement precedes wheel output on the existing input queue,
- * including DSM transports. Windows/application policies can still make visible
+ * Pending pointer movement precedes wheel output on the existing input queue.
+ * Windows/application policies can still make visible
  * scrolling differ from local scrolling; no smoothing or acceleration is added.
  *
  * Provisional assignments: message 100, encoding 0xFFFF8008 (-32760), state 5.

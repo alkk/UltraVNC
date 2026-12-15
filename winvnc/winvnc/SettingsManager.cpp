@@ -266,12 +266,10 @@ void  SettingsManager::setAllowUserSettingsWithPassword(bool value)
 
 void SettingsManager::setDefaults()
 {
-	memset(reinterpret_cast<void*>(m_pref_DSMPluginConfig), 0, sizeof(m_pref_DSMPluginConfig));
 	memset(reinterpret_cast<void*>(m_pref_service_commandline), 0, sizeof(m_pref_service_commandline));
 	memset(reinterpret_cast<void*>(m_pref_accept_reject_mesg), 0, sizeof(m_pref_accept_reject_mesg));
 	memset(reinterpret_cast<void*>(m_pref_passwd), 0, sizeof(m_pref_passwd));
 	memset(reinterpret_cast<void*>(m_pref_passwdViewOnly), 0, sizeof(m_pref_passwdViewOnly));
-	memset(reinterpret_cast<void*>(m_pref_szDSMPlugin), 0, sizeof(m_pref_szDSMPlugin));
 	
 	memset(reinterpret_cast<void*>(m_pref_authhosts), 0, sizeof(m_pref_authhosts));
 	strcpy(m_pref_authhosts, "?");
@@ -317,7 +315,6 @@ void SettingsManager::setDefaults()
 	m_pref_fUseBridge = TRUE;
 	m_pref_allowproperties = TRUE;
 	m_pref_allowInjection = FALSE;
-	m_pref_UseDSMPlugin = FALSE;
 	m_pref_EnableFileTransfer = TRUE;
 	m_pref_FTUserImpersonation = TRUE;
 	memset(reinterpret_cast<void*>(m_pref_FileTransferRoot), 0, sizeof(m_pref_FileTransferRoot));
@@ -385,10 +382,7 @@ void SettingsManager::load()
 	m_pref_Noscreensaver = iniFile.ReadInt("admin", "noscreensaver", m_pref_Noscreensaver);
 	m_pref_LoopbackOnly = iniFile.ReadInt("admin", "LoopbackOnly", m_pref_LoopbackOnly);
 	m_pref_Secure = iniFile.ReadInt("admin", "Secure", m_pref_Secure);
-	m_pref_UseDSMPlugin = iniFile.ReadInt("admin", "UseDSMPlugin", m_pref_UseDSMPlugin);
-	iniFile.ReadString("admin", "DSMPlugin", m_pref_szDSMPlugin, 128);
 	m_pref_ReverseAuthRequired = iniFile.ReadInt("admin", "ReverseAuthRequired", m_pref_ReverseAuthRequired);
-	iniFile.ReadString("admin", "DSMPluginConfig", m_pref_DSMPluginConfig, 512);
 	m_pref_ipv6_allowed = iniFile.ReadInt("admin", "UseIpv6", m_pref_ipv6_allowed);
 	m_pref_AllowLoopback = iniFile.ReadInt("admin", "AllowLoopback", m_pref_AllowLoopback);
 	m_pref_AuthRequired = iniFile.ReadInt("admin", "AuthRequired", m_pref_AuthRequired);
@@ -460,9 +454,6 @@ void SettingsManager::load()
 	m_pref_BlankFontSize = iniFile.ReadInt("admin", "BlankFontSize", 0);
 	m_pref_BlankInputsOnly = iniFile.ReadInt("admin", "BlankInputsOnly", m_pref_BlankInputsOnly); //PGM
 	m_pref_DefaultScale = iniFile.ReadInt("admin", "DefaultScale", m_pref_DefaultScale);
-	m_pref_UseDSMPlugin = iniFile.ReadInt("admin", "UseDSMPlugin", m_pref_UseDSMPlugin);
-	iniFile.ReadString("admin", "DSMPlugin", m_pref_szDSMPlugin, 128);
-	iniFile.ReadString("admin", "DSMPluginConfig", m_pref_DSMPluginConfig, 512);
 	m_pref_Primary = iniFile.ReadInt("admin", "primary", m_pref_Primary);
 	m_pref_Secondary = iniFile.ReadInt("admin", "secondary", m_pref_Secondary);
 	m_pref_EnableConnection = iniFile.ReadInt("admin", "SocketConnect", m_pref_EnableConnection);
@@ -542,9 +533,6 @@ void SettingsManager::save()
 	iniFile.WriteInt("admin", "BlankMonitorEnabled", m_pref_EnableBlankMonitor);
 	iniFile.WriteInt("admin", "BlankInputsOnly", m_pref_BlankInputsOnly); //PGM
 	iniFile.WriteInt("admin", "DefaultScale", m_pref_DefaultScale);
-	iniFile.WriteInt("admin", "UseDSMPlugin", m_pref_UseDSMPlugin);
-	iniFile.WriteString("admin", "DSMPlugin", m_pref_szDSMPlugin);
-	iniFile.WriteString("admin", "DSMPluginConfig", m_pref_DSMPluginConfig);
 	iniFile.WriteString("admin", "AuthHosts", m_pref_authhosts);
 	iniFile.WriteInt("admin", "primary", m_pref_Primary);
 	iniFile.WriteInt("admin", "secondary", m_pref_Secondary);

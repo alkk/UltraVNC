@@ -152,9 +152,6 @@
 #define IDC_PATH                        1147
 #define IDC_PENDING_LISTBOX             1148
 #define IDC_PERSISTENT_CHECK            1149
-#define IDC_PLUGINS_COMBO               1150
-#define IDC_PLUGIN_BUTTON               1151
-#define IDC_PLUGIN_CHECK                1152
 #define IDC_PORTNO                      1158
 #define IDC_PORTNO_AUTO                 1159
 #define IDC_PORTNO_LABEL                1160
@@ -296,12 +293,9 @@
 #define ID_NO_PASSWD_NO_OVERRIDE_ERR    32802
 #define ID_NO_PASSWD_NO_OVERRIDE_WARN   32803
 #define ID_NO_PASSWORD_WARN             32804
-#define ID_NO_PLUGIN_DETECT             32805
 #define ID_ONLINEHELP                   32806
 #define ID_OUTGOING_CONN                32807
 #define ID_OUTGOING_CONNECTION          32808
-#define ID_PLUGIN_LOADIN                32809
-#define ID_PLUGIN_NOT_LOAD              32810
 #define ID_PROPERTIES                   32811
 #define ID_REBOOTSAFEMODE               32812
 #define ID_REBOOT_FORCE                 32813

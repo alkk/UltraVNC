@@ -201,10 +201,6 @@ public:
 	virtual UINT QueryAcceptForSave();
 	virtual UINT QueryAcceptLocked();
 
-	// sf@2002 - DSM Plugin
-	virtual BOOL SetDSMPlugin(BOOL fForceReload);
-	virtual CDSMPlugin* GetDSMPluginPointer() { return m_pDSMPlugin;};
-
 	// sf@2002 - Cursor handling
 	virtual void EnableXRichCursor(BOOL fEnable);
 	virtual BOOL IsXRichCursorEnabled() {return m_fXRichCursor;}; 
@@ -313,9 +309,6 @@ protected:
 
 	// Modif sf@2002 - v1.1.x
 
-	// sf@2002 - DSMPlugin
-	CDSMPlugin *m_pDSMPlugin;
-
 	// sf@2002 - Cursor handling
 	BOOL m_fXRichCursor; 
 
@@ -331,7 +324,6 @@ protected:
 	DWORD startTime;
     BOOL m_fSendExtraMouse;
 	bool KillAuthClientsBuzy;	
-	BOOL m_pendingDSMPlugin;
 	CloudThread* cloudThread;
 	
 };

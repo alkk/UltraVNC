@@ -125,7 +125,6 @@ public:
 	inline void AvailableXZ(BOOL enable) { m_use_xz = enable; };
 #endif
 	inline void AvailableTight(BOOL enable) { m_use_tight = enable; };
-	inline void EnableQueuing(BOOL enable) { m_fEnableQueuing = enable; };
 	inline BOOL IsMouseWheelTight();
 	// CACHE HANDLING
 	inline void EnableCache(BOOL enabled);
@@ -196,7 +195,6 @@ protected:
 	BOOL			m_use_zrle;
 	BOOL			m_use_xz;
 	BOOL			m_use_tight;
-	BOOL			m_fEnableQueuing;
 
 	// cache handling
 	BOOL	m_cache_enabled;
@@ -534,9 +532,6 @@ vncEncodeMgr::SetEncoding(CARD32 encoding, BOOL reinitialize)
 			return FALSE;
 		ultra_encoder_in_use = true;//
 
-		// sf@2003 - UltraEncoder Queing does not work with DSM - Disable it in this case until
-		// some work is done to improve Queuing/DSM compatibility
-		((vncEncodeUltra*)(m_encoder))->EnableQueuing(m_fEnableQueuing);
 		EnableXCursor(false);
 		EnableRichCursor(false);
 		EnableCache(false);
@@ -565,8 +560,6 @@ vncEncodeMgr::SetEncoding(CARD32 encoding, BOOL reinitialize)
 			return FALSE;
 		ultra2_encoder_in_use = true;//
 
-		// sf@2003 - UltraEncoder Queing does not work with DSM - Disable it in this case until
-		// some work is done to improve Queuing/DSM compatibility
 		//EnableXCursor(false);
 		//EnableRichCursor(false);
 		//EnableCache(false);

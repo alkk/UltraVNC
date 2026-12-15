@@ -65,7 +65,6 @@ public:
 	virtual void AddToQueu2(BYTE *source,int size,VSocket *outConn,int must_be_zipped);
 	virtual void SendUltrarects(VSocket *outConn);
 
-	void EnableQueuing(BOOL fEnable){ m_queueEnable = fEnable; };
 
 // Implementation
 protected:

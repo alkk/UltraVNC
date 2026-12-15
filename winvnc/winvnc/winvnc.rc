@@ -125,12 +125,8 @@ BEGIN
     LTEXT           "View-Only Password",IDC_PASSWORD_LABEL2,11,38,69,11,SS_CENTERIMAGE
     CONTROL         "None portable password",IDC_SAVEPASSWORDSECURE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,11,57,189,10
     GROUPBOX        "Authentication",IDC_STATIC,7,4,344,76
-    CONTROL         "Use",IDC_PLUGIN_CHECK,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,11,96,27,10
-    COMBOBOX        IDC_PLUGINS_COMBO,44,95,126,86,CBS_DROPDOWN | CBS_SORT | WS_VSCROLL | WS_TABSTOP
-    PUSHBUTTON      "CONFIGURE ENCRYPTION",IDC_PLUGIN_BUTTON,191,95,151,12
-    GROUPBOX        "Encryption",IDC_STATIC,7,81,344,33
-    CONTROL         "Password required",IDC_AUTHREQUIRED,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,11,127,68,9
-    LTEXT           "DISABLING THE PASSWORD IS \nNOT RECOMMENDED",IDC_STATIC,87,124,115,19
+    CONTROL         "Password required",IDC_AUTHREQUIRED,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,11,93,68,9
+    LTEXT           "DISABLING THE PASSWORD IS \nNOT RECOMMENDED",IDC_STATIC,87,90,115,19
     LTEXT           "Encrypted password can only be decrypted on this system",IDC_STATIC,20,67,251,8
     PUSHBUTTON      "SET/CHANGE...",IDC_CHANGEPASSWORD,83,15,64,14
     PUSHBUTTON      "CLEAR",IDC_CLEARPASSWORD,161,15,50,14
@@ -835,10 +831,7 @@ BEGIN
     ID_NO_PASSWD_NO_OVERRIDE_WARN 
                             "WARNING: This machine has been preconfigured to allow unauthenticated\nconnections to be accepted and to prevent users from enabling authentication."
     ID_NO_PASSWORD_WARN     "WARNING: Running UltraVNC Server without setting a password is a dangerous security risk!\nUntil you set a password, UltraVNC Server will not accept incoming connections."
-    ID_NO_PLUGIN_DETECT     "No Plugin detected..."
     ID_OUTGOING_CONNECTION  "Outgoing Connection"
-    ID_PLUGIN_LOADIN        "Plugin Loading"
-    ID_PLUGIN_NOT_LOAD      "The Plugin cannot be loaded.\n\rPlease check its integrity."
     ID_RICHED32_DLL_LD      "Rich Edit Dll Loading"
     ID_RICHED32_UNLOAD      "Unable to load the Rich Edit (RICHED32.DLL) control!"
 END

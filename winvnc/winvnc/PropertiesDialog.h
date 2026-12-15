@@ -23,7 +23,6 @@ private:
 		hTabNetwork, hTabRules, hTabCapture, hTabLog, hTabAdministration, hTabService;
 	BOOL		m_dlgvisible;
 	BOOL bConnectSock = true;
-	int ListPlugins(HWND hComboBox);
 	RulesListView *rulesListView;
 	vncServer* m_server = NULL;
 	void onTabsOK(HWND hwnd);
@@ -52,7 +51,6 @@ public:
 	bool DlgInitDialog(HWND hwnd);
 	bool onCommand(int command, HWND hwnd, int subcommand);
 
-	static void Secure_Plugin(char* szPlugin);
 	static void LogToEdit(const std::string& message);
 	static char buffer[65536];
 	static HWND hEditLog;

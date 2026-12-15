@@ -150,7 +150,6 @@ deps: $(STAMP)
 
 
 SERVER_SRC := \
-	DSMPlugin/DSMPlugin.cpp \
 	common/Clipboard.cpp \
 	common/d3des.c \
 	common/Hyperlinks.cpp \

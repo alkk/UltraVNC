@@ -88,10 +88,6 @@ public:
 	BOOL getAutoPortSelect() { return m_pref_AutoPortSelect; };
 	LONG getPortNumber() { return m_pref_PortNumber; };
 	int getLockSettings() { return m_pref_LockSettings; };
-	char* getDSMPluginConfig() { return m_pref_DSMPluginConfig; };
-	char* getSzDSMPlugin() { 
-		return m_pref_szDSMPlugin; };
-	BOOL getUseDSMPlugin() { return m_pref_UseDSMPlugin; };
 	void setService_commandline(char* value) { strcpy_s(m_pref_service_commandline, value); };
 	void setAccept_reject_mesg(char* value) { strcpy_s(m_pref_accept_reject_mesg, value); };
 	BOOL getDebugMode() { return m_pref_DebugMode; };
@@ -177,11 +173,6 @@ public:
 			memcpy(m_pref_passwdViewOnly, passwd, MAXPWLEN);
 	}
 
-	void setDSMPluginConfig(char* value) { strncpy_s(m_pref_DSMPluginConfig, sizeof(m_pref_DSMPluginConfig) - 1, value, _TRUNCATE); };
-	void setSzDSMPlugin(char* value) { 
-		strncpy_s(m_pref_szDSMPlugin, sizeof(m_pref_szDSMPlugin) - 1, value, _TRUNCATE); 
-	};
-	void setUseDSMPlugin(BOOL value) { m_pref_UseDSMPlugin = value; };
 	void setDefaultScale(int value) { m_pref_DefaultScale = value; };
 
 	void setkeepAliveInterval(int secs);
@@ -292,9 +283,6 @@ private:
 	int  m_pref_DefaultScale;
 	BOOL m_pref_Secure;
 	BOOL m_pref_ReverseAuthRequired;
-	BOOL m_pref_UseDSMPlugin;
-	char m_pref_szDSMPlugin[128];
-	char m_pref_DSMPluginConfig[512];
 	BOOL m_pref_Primary;
 	BOOL m_pref_Secondary;
 	BOOL m_pref_Frame;
