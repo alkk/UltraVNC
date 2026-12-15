@@ -245,12 +245,12 @@ This test runs on a Windows VM with the build from Task 11. If it fails, bisect 
 
 Docs.
 
-- [ ] `README.md` describes the server-only fork:
+- [x] `README.md` describes the server-only fork:
   - `make`, `make test`, `make clipboard-test`, `make installer`
   - the supported Windows versions
   - the MS-Logon upgrade note
-- [ ] the Java viewer, Visual Studio and social-media sections are removed
-- [ ] the `.gitignore` entries for MSVC, vcpkg, cmake and the deleted directories are removed
+- [x] the Java viewer, Visual Studio and social-media sections are removed
+- [x] the `.gitignore` entries for MSVC, vcpkg, cmake and the deleted directories are removed
 
 ## Tandem
 
