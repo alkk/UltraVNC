@@ -355,7 +355,6 @@ void SettingsManager::setDefaults()
 	m_pref_DebugMode = 0;
 	memset(reinterpret_cast<void*>(m_pref_DebugPath), 0, sizeof(m_pref_DebugPath));
 	m_pref_DebugLevel = 0;
-	m_pref_Avilog = 0;
 	m_pref_UseIpv6 = 0;
 	// ethernet packet 1500 - 40 tcp/ip header - 8 PPPoE info
 	// Increased from 1452 to 8192 for better file transfer throughput on fast networks
@@ -434,7 +433,6 @@ void SettingsManager::load()
 	m_pref_DebugMode = iniFile.ReadInt("admin", "DebugMode", m_pref_DebugMode);
 	iniFile.ReadString("admin", "path", m_pref_DebugPath, 512);
 	m_pref_DebugLevel = iniFile.ReadInt("admin", "DebugLevel", m_pref_DebugLevel);
-	m_pref_Avilog = iniFile.ReadInt("admin", "Avilog", m_pref_Avilog);
 	m_pref_UseIpv6 = iniFile.ReadInt("admin", "UseIpv6", m_pref_UseIpv6);
 	m_pref_EnableFileTransfer = iniFile.ReadInt("admin", "FileTransferEnabled", m_pref_EnableFileTransfer);
 	m_pref_FTUserImpersonation = iniFile.ReadInt("admin", "FTUserImpersonation", m_pref_FTUserImpersonation); // sf@2005
@@ -620,7 +618,6 @@ void SettingsManager::save()
 	iniFile.WriteInt("admin", "RemoveEffects", m_pref_RemoveEffects);
 	iniFile.WriteInt("admin", "RemoveFontSmoothing", m_pref_RemoveFontSmoothing);
 	iniFile.WriteInt("admin", "DebugMode", vnclog.GetMode());
-	iniFile.WriteInt("admin", "Avilog", vnclog.GetVideo());
 	iniFile.WriteString("admin", "path", m_pref_DebugPath);
 	iniFile.WriteInt("admin", "DebugLevel", vnclog.GetLevel());
 	iniFile.WriteInt("admin", "AllowLoopback", m_pref_AllowLoopback);

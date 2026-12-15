@@ -37,9 +37,6 @@ class vncServer;
 #include <list>
 #include <set>
 #include "TextChat.h"
-#ifdef AVILOG
-#include "avilog/avilog/AVIGenerator.h"
-#endif
 #include "common/Clipboard.h"
 #include <atomic>
 #include <mutex>
@@ -401,9 +398,6 @@ protected:
 	MonitorSelection SelectionOf(int index) const;
 
 	std::atomic<bool> m_bIsInputDisabledByClient{false};
-	#ifdef AVILOG
-	CAVIGenerator *AviGen;
-	#endif
 
 private:
 	HDESK m_input_desktop;

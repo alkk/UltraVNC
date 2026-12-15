@@ -156,9 +156,9 @@ Server (client auth, MS-Logon checks), add-ons.
 
 Server (desktop capture, settings, Properties).
 
-- [ ] the `#ifdef AVILOG` blocks are deleted with their contents in `vncdesktop.h`, `vncdesktop.cpp` and `vncdesktopthread.cpp` (`AviGen->AddFrame`)
-- [ ] the `Avilog` setting, `vnclog.SetVideo`/`GetVideo` with their calls in `winvnc.cpp` and `PropertiesDialog.cpp`, the "Log to video" control `IDC_VIDEO` with its click handler, and the `IDC_CLEAR` button with its handler and `VNCLog::ClearAviConfig` are removed
-- [ ] the Properties init still fills `IDC_EDIT_PATH` with the log path, and `IDC_EDIT_LOG` moves up on `IDD_FORM_Log`
+- [x] the `#ifdef AVILOG` blocks are deleted with their contents in `vncdesktop.h`, `vncdesktop.cpp` and `vncdesktopthread.cpp` (`AviGen->AddFrame`)
+- [x] the `Avilog` setting, `vnclog.SetVideo`/`GetVideo` with their calls in `winvnc.cpp` and `PropertiesDialog.cpp`, the "Log to video" control `IDC_VIDEO` with its click handler, and the `IDC_CLEAR` button with its handler and `VNCLog::ClearAviConfig` are removed
+- [x] the Properties init still fills `IDC_EDIT_PATH` with the log path, and `IDC_EDIT_LOG` moves up on `IDD_FORM_Log`
 
 ### Task 8: Remove the Windows 8 keyboard helper
 

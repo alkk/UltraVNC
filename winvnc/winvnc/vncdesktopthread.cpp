@@ -658,9 +658,6 @@ vncDesktopThread::run_undetached(void *arg)
 			}
 		}
 
-#ifdef AVILOG
-		if (m_desktop->AviGen) m_desktop->AviGen->AddFrame((BYTE*)m_desktop->m_DIBbits);
-#endif
 	}//while
 	looping = false;
 	m_server->KillAuthClients();

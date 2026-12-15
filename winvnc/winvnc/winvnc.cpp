@@ -1390,7 +1390,6 @@ int WinVNCAppMain()
 	vnclog.SetLevel(settings->getDebugLevel());
 	vnclog.SetMode(settings->getDebugMode());
 	vnclog.SetFile();
-	vnclog.SetVideo(settings->getAvilog());
 
 	vnclog.Print(-1, VNCLOG("WinVNCAPPMain-----Application started\n"));
 #ifdef CRASH_ENABLED

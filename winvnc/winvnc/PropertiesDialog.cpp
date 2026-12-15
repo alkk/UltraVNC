@@ -427,7 +427,6 @@ bool PropertiesDialog::DlgInitDialog(HWND hwnd)
 {
 	vnclog.SetPath(settings->getDebugPath());
 	vnclog.SetLevel(settings->getDebugLevel());
-	vnclog.SetVideo(settings->getAvilog());
 	vnclog.SetMode(settings->getDebugMode());
 	vnclog.SetFile();
 	if (GetDlgItem(hwnd, IDC_CHANGEPASSWORD)) {
@@ -551,21 +550,8 @@ bool PropertiesDialog::DlgInitDialog(HWND hwnd)
 	else
 		CheckDlgButton(hwnd, IDC_LOG, BST_UNCHECKED);
 
-	if (GetDlgItem(hwnd, IDC_VIDEO)) {
-#ifndef AVILOG
-		ShowWindow(GetDlgItem(hwnd, IDC_CLEAR), SW_HIDE);
-		ShowWindow(GetDlgItem(hwnd, IDC_VIDEO), SW_HIDE);
-#endif
-
-		if (vnclog.GetVideo()) {
-			SetDlgItemText(hwnd, IDC_EDIT_PATH, vnclog.GetPath());
-			CheckDlgButton(hwnd, IDC_VIDEO, BST_CHECKED);
-		}
-		else {
-			SetDlgItemText(hwnd, IDC_EDIT_PATH, vnclog.GetPath());
-			CheckDlgButton(hwnd, IDC_VIDEO, BST_UNCHECKED);
-		}
-	}
+	if (GetDlgItem(hwnd, IDC_EDIT_PATH))
+		SetDlgItemText(hwnd, IDC_EDIT_PATH, vnclog.GetPath());
 
 	if (GetDlgItem(hwnd, IDC_SAVEPASSWORDSECURE))
 		SendMessage(GetDlgItem(hwnd, IDC_SAVEPASSWORDSECURE), BM_SETCHECK, settings->getSecure(), 0);
@@ -1283,21 +1269,6 @@ bool PropertiesDialog::onCommand( int command, HWND hwnd, int subcommand)
 					?"HIDE ALL LOGS"
 					:"SHOW ALL LOGS");
 	break;
-
-	case IDC_VIDEO:
-	{
-		if (IsDlgButtonChecked(hwnd, IDC_VIDEO))
-			EnableWindow(GetDlgItem(hwnd, IDC_EDIT_PATH), true);
-		else
-			EnableWindow(GetDlgItem(hwnd, IDC_EDIT_PATH), false);
-		break;
-	}
-
-	case IDC_CLEAR:
-	{
-		vnclog.ClearAviConfig();
-		break;
-	}
 
 	case IDC_CONNECT_HTTP:
 		EnableWindow(GetDlgItem(hwnd, IDC_PORTHTTP),
@@ -2045,13 +2016,6 @@ void PropertiesDialog::onTabsAPPLY(HWND hwnd)
 		}
 		else
 			vnclog.SetMode(0);
-	}
-
-	if (GetDlgItem(hwnd, IDC_VIDEO)) {
-		if (IsDlgButtonChecked(hwnd, IDC_VIDEO))
-			vnclog.SetVideo(true);
-		else
-			vnclog.SetVideo(false);
 	}
 
 	if (GetDlgItem(hwnd, IDC_MSLOGON_CHECKD)) {

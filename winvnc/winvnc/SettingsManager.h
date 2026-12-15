@@ -109,7 +109,6 @@ public:
 	void setDebugMode(BOOL value) { m_pref_DebugMode = value; };
 
 	BOOL getDebugLevel() { return m_pref_DebugLevel; };
-	BOOL getAvilog() { return m_pref_Avilog; };
 	char* getDebugPath() { return m_pref_DebugPath; };
 	BOOL getAllowLoopback() { return m_pref_AllowLoopback; };
 	BOOL getAuthRequired() { return m_pref_AuthRequired; };
@@ -360,7 +359,6 @@ private:
 	BOOL m_pref_DebugMode;
 	char m_pref_DebugPath[512];
 	BOOL m_pref_DebugLevel;
-	BOOL m_pref_Avilog;
 	BOOL m_pref_UseIpv6;
 	unsigned int G_SENDBUFFER_EX;
 	char logfile[MAX_PATH];

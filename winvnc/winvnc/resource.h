@@ -71,7 +71,6 @@
 #define IDC_CHECKG2L                    1036
 #define IDC_CHECKG3D                    1037
 #define IDC_CHECKG3L                    1038
-#define IDC_CLEAR                       1039
 #define IDC_CLEAR_B                     1040
 #define IDC_CLIENTTEXT                  1041
 #define IDC_COLLABO                     1046
@@ -219,7 +218,6 @@
 #define IDC_UNICODE_INPUTS              1211
 #define IDC_UPDATE_BORDER               1212
 #define IDC_VERSION                     1213
-#define IDC_VIDEO                       1214
 #define IDC_VIEWERS_LISTBOX             1215
 #define IDC_VIEWERS_LISTBOX2            1216
 #define IDC_VIRTUAL                     1217
