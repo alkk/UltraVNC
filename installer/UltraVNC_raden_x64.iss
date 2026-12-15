@@ -1,19 +1,20 @@
 ; UltraVNC Server only, for unattended kiosk deployment.
 ;
-; Build the binaries with `make` in the repository root, then:
-;   ISCC.exe installer\UltraVNC_kiosk_x64.iss
+; `make installer` in the repository root builds the binaries and this setup,
+; signed with C:\signtool\signtool.cmd. By hand, after `make`:
+;   ISCC.exe installer\UltraVNC_raden_x64.iss
 ;
-; Optional files, picked up from installer\kiosk\ when present:
+; Optional files, picked up from installer\raden\ when present:
 ;   ddengine64.dll  Desktop Duplication capture engine, from an official UltraVNC release
 ;   ultravnc.ini    preconfigured settings, installed only when the kiosk has none
 ;   logo.png        blank-screen logo, used only when ultravnc.ini sets BlankLogo=logo.png
 ;                   Upgrades leave the kiosk's existing INI and logo in place.
 ;
 ; To sign the binaries, the setup and the uninstaller, define Sign and a sign tool:
-;   ISCC.exe /DSign "/Ssigntool=signtool.exe sign /fd sha256 /tr http://timestamp.digicert.com /td sha256 /a $f" installer\UltraVNC_kiosk_x64.iss
+;   ISCC.exe /DSign "/Ssigntool=signtool.exe sign /fd sha256 /tr http://timestamp.digicert.com /td sha256 /a $f" installer\UltraVNC_raden_x64.iss
 ;
 ; Silent install, with or without a password (random when none is set):
-;   UltraVNC_Kiosk_x64_Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /setpasswd=secret
+;   UltraVNC_Raden_x64_Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /setpasswd=secret
 ; The password is 1-8 printable ASCII characters (the VNC limit), without " or
 ; a trailing \, and not -random.
 ; It is visible in the process list and in deployment logs while setup runs.
@@ -25,7 +26,7 @@
 #ifndef BinDir
   #define BinDir "..\build\mingw64"
 #endif
-#define KioskDir "kiosk"
+#define RadenDir "raden"
 #ifdef Sign
   #define SignFlag "signonce"
 #else
@@ -39,7 +40,7 @@
 #define Build
 #define MyAppVersion GetVersionComponents(BinDir + "\winvnc.exe", Major, Minor, Rev, Build)
 #define ServiceName "uvnc_service"
-#define FirewallRule "UltraVNC Kiosk Server"
+#define FirewallRule "UltraVNC Raden Server"
 ; Narrow these for the kiosk network, e.g. /DFirewallRemoteIP=10.0.0.0/8 /DFirewallProfile=domain,private
 #ifndef FirewallRemoteIP
   #define FirewallRemoteIP "any"
@@ -49,7 +50,7 @@
 #endif
 
 [Setup]
-AppId=UltraVNC-Kiosk
+AppId=UltraVNC-Raden
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 VersionInfoVersion={#MyAppVersion}
@@ -63,7 +64,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 OutputDir=setupfile
-OutputBaseFilename=UltraVNC_Kiosk_{#MyAppVersion}_x64_Setup
+OutputBaseFilename=UltraVNC_Raden_{#MyAppVersion}_x64_Setup
 Compression=lzma2/ultra
 SolidCompression=yes
 CloseApplications=no
@@ -72,7 +73,7 @@ UninstallDisplayIcon={app}\winvnc.exe
 SignTool=signtool
 #endif
 
-#if !FileExists(AddBackslash(SourcePath) + KioskDir + "\ddengine64.dll")
+#if !FileExists(AddBackslash(SourcePath) + RadenDir + "\ddengine64.dll")
 [InstallDelete]
 Type: files; Name: "{app}\ddengine64.dll"
 #endif
@@ -82,9 +83,9 @@ Source: "{#BinDir}\winvnc.exe"; DestDir: "{app}"; Flags: ignoreversion {#SignFla
 Source: "{#BinDir}\vnchooks.dll"; DestDir: "{app}"; Flags: ignoreversion {#SignFlag}
 Source: "{#BinDir}\setpasswd.exe"; DestDir: "{app}"; Flags: ignoreversion {#SignFlag}
 Source: "{#BinDir}\setcad.exe"; DestDir: "{app}"; Flags: ignoreversion {#SignFlag}
-Source: "{#KioskDir}\ddengine64.dll"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist {#SignFlag}
-Source: "{#KioskDir}\ultravnc.ini"; DestDir: "{commonappdata}\UltraVNC"; Flags: onlyifdoesntexist uninsneveruninstall skipifsourcedoesntexist
-Source: "{#KioskDir}\logo.png"; DestDir: "{commonappdata}\UltraVNC"; Flags: onlyifdoesntexist uninsneveruninstall skipifsourcedoesntexist
+Source: "{#RadenDir}\ddengine64.dll"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist {#SignFlag}
+Source: "{#RadenDir}\ultravnc.ini"; DestDir: "{commonappdata}\UltraVNC"; Flags: onlyifdoesntexist uninsneveruninstall skipifsourcedoesntexist
+Source: "{#RadenDir}\logo.png"; DestDir: "{commonappdata}\UltraVNC"; Flags: onlyifdoesntexist uninsneveruninstall skipifsourcedoesntexist
 
 [Run]
 Filename: "{app}\setcad.exe"; Flags: runhidden; StatusMsg: "Enabling software Ctrl+Alt+Del..."
@@ -201,7 +202,7 @@ function ControlServer(const Mode: String): Integer;
 var
   ScriptFile, Script, Params: String;
 begin
-  ScriptFile := ExpandConstant('{tmp}\uvnc_kiosk_stop.ps1');
+  ScriptFile := ExpandConstant('{tmp}\uvnc_raden_stop.ps1');
   Script :=
     'param([string]$Exe, [string]$Mode)' + #13#10 +
     '$ErrorActionPreference = "Stop"' + #13#10 +

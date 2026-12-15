@@ -11,6 +11,10 @@
 # Third-party libraries are downloaded and built as static libraries under
 # $(BUILD)/deps-* on the first run. Results in $(BUILD), with the third-party
 # and GCC runtimes linked in: winvnc.exe, vnchooks.dll, setpasswd.exe, setcad.exe
+#
+# Windows only: `make installer` builds the Raden setup with Inno Setup into
+# installer/setupfile, signed with C:\signtool\signtool.cmd (`make installer SIGNTOOL=`
+# for an unsigned one).
 
 HOST    ?= x86_64-w64-mingw32
 BUILD   ?= build/mingw64
@@ -212,7 +216,7 @@ SYSLIBS := -lws2_32 -lwinmm -lversion -lwtsapi32 -luserenv -ld3d11 -ldxgi -lbcry
 
 BINARIES := $(addprefix $(BUILD)/,winvnc.exe vnchooks.dll setpasswd.exe setcad.exe)
 
-.PHONY: all server deps clean distclean FORCE
+.PHONY: all server deps installer clean distclean FORCE
 .DELETE_ON_ERROR:
 .DEFAULT_GOAL := all
 
@@ -262,6 +266,14 @@ $(RES_O): | $(NOVNC)
 $(OBJDIR)/%.rc.o: %.rc
 	@mkdir -p $(dir $@)
 	cd $(dir $<) && $(WINDRES) -DNDEBUG -D_X64 -O coff $(notdir $<) -o $(abspath $@)
+
+ISCC     ?= $(or $(shell command -v iscc),/c/Program Files (x86)/Inno Setup 6/ISCC.exe)
+SIGNTOOL ?= C:\signtool\signtool.cmd
+
+# MSYS2 would rewrite the /D and /S switches as paths.
+installer: $(BINARIES)
+	MSYS2_ARG_CONV_EXCL='*' "$(ISCC)" /DBinDir=$(call native,$(abspath $(BUILD))) \
+		$(if $(SIGNTOOL),/DSign '/Ssigntool=$(SIGNTOOL) $$f') installer/UltraVNC_raden_x64.iss
 
 clean:
 	rm -rf $(OBJDIR) $(BINARIES)
