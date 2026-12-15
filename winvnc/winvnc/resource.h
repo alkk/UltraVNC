@@ -17,20 +17,13 @@
 #define IDR_TRAYMENU1                   109
 #define IDB_BITMAP1                     111
 #define IDB_BITMAP2                     112
-#define IDB_BITMAP3                     113
 #define IDB_BITMAP4                     114
-#define IDB_COLLAPS                     115
-#define IDB_EXPAND                      116
-#define IDB_GREEN                       117
 #define IDB_LOGO64                      118
-#define IDB_RED                         119
 #define IDB_VNCLOGO                     120
-#define IDB_YELLOW                      121
 #define IDI_FLASH                       122
 #define IDD_ABOUT                       124
 #define IDD_ACCEPT_CONN                 125
 #define IDD_AUTH_DIALOG                 126
-#define IDD_DIALOGCLOUD                 127
 #define IDD_DOMAIN                      128
 #define IDD_LIST_DLG                    129
 #define IDD_LOGON                       130
@@ -76,7 +69,6 @@
 #define IDC_CHECK3                      1028
 #define IDC_CHECK4                      1029
 #define IDC_CHECK5                      1030
-#define IDC_CHECKCLOUD                  1031
 #define IDC_CHECKG1D                    1033
 #define IDC_CHECKG1L                    1034
 #define IDC_CHECKG2D                    1035
@@ -87,9 +79,6 @@
 #define IDC_CLEAR_B                     1040
 #define IDC_CLIENTTEXT                  1041
 #define IDC_CLOSE                       1042
-#define IDC_CLOUDCODE                   1043
-#define IDC_CLOUDSERVER                 1044
-#define IDC_CLOUDSTATUS                 1045
 #define IDC_COLLABO                     1046
 #define IDC_COMBO1                      1047
 #define IDC_CONNECT                     1048
@@ -130,13 +119,11 @@
 #define IDC_EDITQUERYYEXT               1082
 #define IDC_EMAIL                       1084
 #define IDC_EURO                        1085
-#define IDC_EXTERNALIPADDRESS           1086
 #define IDC_FILETRANSFER                1087
 #define IDC_FINGER                      1088
 #define IDC_FRAME                       1089
 #define IDC_FTUSERIMPERSONATION_CHECK   1090
 #define IDC_GAMMAGRAY                   1091
-#define IDC_GREEN                       1092
 #define IDC_GROUP1                      1093
 #define IDC_GROUP2                      1094
 #define IDC_GROUP3                      1095
@@ -212,7 +199,6 @@
 #define IDC_RADIONOTIFICATIONIFPROVIDED 1171
 #define IDC_RADIONOTIFICATIONON         1172
 #define IDC_RDPMODE                     1173
-#define IDC_RED                         1174
 #define IDC_REMOTETEXT_EDIT             1175
 #define IDC_REMOVE_Aero                 1176
 #define IDC_REMOVE_WALLPAPER            1177
@@ -228,7 +214,6 @@
 #define IDC_SLIDERFPS                   1187
 #define IDC_SPECDISPLAY                 1188
 #define IDC_SPECPORT                    1189
-#define IDC_STARTCLOUD                  1190
 #define IDC_STARTREP                    1191
 #define IDC_STATICFPS                   1193
 #define IDC_STATICFPS5                  1194
@@ -261,7 +246,6 @@
 #define IDC_WWW                         1222
 #define IDC_WWW2                        1223
 #define IDC_WWW3                        1224
-#define IDC_YELLOW                      1225
 #define IDC_PROPERTIESTAB               1226
 #define IDC_AUTHREQUIRED                1227
 #define IDC_IP_CHECK_RESULT_LABEL       1228

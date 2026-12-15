@@ -24,17 +24,7 @@ LANGUAGE LANG_ENGLISH, SUBLANG_NEUTRAL
 // Bitmap
 //
 
-IDB_COLLAPS             BITMAP                  "res/up.bmp"
-
-IDB_RED                 BITMAP                  "res/LedRed.bmp"
-
-IDB_GREEN               BITMAP                  "res/LedGreen.bmp"
-
-IDB_YELLOW              BITMAP                  "res/LedYellow.bmp"
-
 IDB_LOGO64              BITMAP                  "res/vnc-1.bmp"
-
-IDB_EXPAND              BITMAP                  "res/down.bmp"
 
 
 /////////////////////////////////////////////////////////////////////////////
@@ -114,25 +104,6 @@ BEGIN
     CTEXT           "Do you wish to Accept or Reject the connection?",IDC_STATIC_TEXT,7,58,172,15,SS_CENTERIMAGE
     CTEXT           "AutoReject:",IDC_ACCEPT_TIMEOUT,60,74,70,14,SS_CENTERIMAGE
     CONTROL         IDB_LOGO64,IDC_ACCEPTLOGO,"Static",SS_BITMAP,130,7,43,39
-END
-
-IDD_DIALOGCLOUD DIALOGEX 0, 0, 311, 103
-STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
-CAPTION "UltraVNC Server - Cloud connect"
-FONT 11, "MS Shell Dlg", 400, 0, 0x0
-BEGIN
-    DEFPUSHBUTTON   "SAVE",IDOK,253,82,50,14
-    CONTROL         "Auto start",IDC_CHECKCLOUD,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,18,15,48,10
-    EDITTEXT        IDC_CLOUDSERVER,97,38,93,14,ES_AUTOHSCROLL
-    LTEXT           "Cloud connect code",IDC_STATIC,18,60,67,8
-    LTEXT           "",IDC_CLOUDCODE,97,59,94,15
-    PUSHBUTTON      "START",IDC_STARTCLOUD,97,15,53,12
-    LTEXT           "Cloud connect server",IDC_STATIC,18,40,72,8
-    LTEXT           "External ip address",IDC_STATIC,18,83,66,8
-    LTEXT           "",IDC_EXTERNALIPADDRESS,97,83,97,8
-    CONTROL         IDB_RED,IDC_RED,"Static",SS_BITMAP,167,18,9,8
-    CONTROL         IDB_GREEN,IDC_GREEN,"Static",SS_BITMAP,167,18,9,8
-    CONTROL         IDB_BITMAP3,IDC_YELLOW,"Static",SS_BITMAP,167,18,9,8
 END
 
 IDC_TITLEWINDOW DIALOGEX 0, 0, 269, 206
@@ -534,14 +505,6 @@ BEGIN
         HORZGUIDE, 74
     END
 
-    IDD_DIALOGCLOUD, DIALOG
-    BEGIN
-        LEFTMARGIN, 7
-        RIGHTMARGIN, 304
-        TOPMARGIN, 7
-        BOTTOMMARGIN, 96
-    END
-
     IDC_TITLEWINDOW, DIALOG
     BEGIN
         LEFTMARGIN, 2
@@ -864,11 +827,6 @@ BEGIN
 END
 
 IDC_TITLEWINDOW AFX_DIALOG_LAYOUT
-BEGIN
-    0
-END
-
-IDD_DIALOGCLOUD AFX_DIALOG_LAYOUT
 BEGIN
     0
 END

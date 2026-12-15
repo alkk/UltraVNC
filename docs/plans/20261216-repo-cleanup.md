@@ -117,14 +117,14 @@ Build.
 
 Server sources, add-ons, data.
 
-- [ ] these are deleted:
+- [x] these are deleted:
   - `avilog/`, `DSMPlugin/MSRC4Plugin`, `DSMPlugin/TestPlugin`, `uvnc_settings/`, `translations/`
   - `winvnc/createpassword`, `CloudDialog.*`, `Timer.cpp`, `service.cpp`, `vnclogon.cpp`
   - `rfb/vncauth.*`, `omnithread/threaddata.cpp`, `winvnc/history.txt`
   - headers with no users: `vnclogon.h`, `common/VersionHelpers.h`, `rfb/zrleDecode.h`, `rfb/xzDecode.h`
-- [ ] orphan resources are deleted: `IDD_DIALOGCLOUD` with its `AFX_DIALOG_LAYOUT` and `DESIGNINFO` entries and its `IDC_CLOUD*`/`IDC_CHECKCLOUD`/`IDC_STARTCLOUD`/`IDC_EXTERNALIPADDRESS`/LED control IDs (only `CloudDialog.cpp` used them), the LED bitmaps `IDB_RED`/`IDB_GREEN`/`IDB_YELLOW`, and the unused `IDB_COLLAPS`/`IDB_EXPAND`, with their bitmap files in `res/`
-- [ ] `vncdesktop.h` still includes `avilog/avilog/AVIGenerator.h`, but only under `#ifdef AVILOG`. Task 7 removes that block
-- [ ] Phase 1 check: all objects are the same. The resources are the same except these deleted records: `RT_DIALOG` and `AFX_DIALOG_LAYOUT` 127 (`IDD_DIALOGCLOUD`), and the `RT_BITMAP` records of the five bitmaps
+- [x] orphan resources are deleted: `IDD_DIALOGCLOUD` with its `AFX_DIALOG_LAYOUT` and `DESIGNINFO` entries and its `IDC_CLOUD*`/`IDC_CHECKCLOUD`/`IDC_STARTCLOUD`/`IDC_EXTERNALIPADDRESS`/LED control IDs (only `CloudDialog.cpp` used them), the LED bitmaps `IDB_RED`/`IDB_GREEN`/`IDB_YELLOW`, and the unused `IDB_COLLAPS`/`IDB_EXPAND`, with their bitmap files in `res/`
+- [x] `vncdesktop.h` still includes `avilog/avilog/AVIGenerator.h`, but only under `#ifdef AVILOG`. Task 7 removes that block
+- [x] Phase 1 check: all objects are the same. The resources are the same except these deleted records: `RT_DIALOG` and `AFX_DIALOG_LAYOUT` 127 (`IDD_DIALOGCLOUD`), and the `RT_BITMAP` records of the five bitmaps
 
 ### Task 4: Remove SC_20
 
