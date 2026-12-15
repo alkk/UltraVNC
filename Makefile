@@ -172,7 +172,7 @@ SERVER_SRC := \
 		MouseSimulator.cpp PropertiesDialog.cpp rfbRegion_win32.cpp \
 		rfbRegion_X11.cxx rfbUpdateTracker.cpp RulesListView.cpp \
 		SchannelTLS.cpp SettingsManager.cpp \
-		stdhdrs.cpp TextChat.cpp translate.cpp UdpEchoServer.cpp \
+		stdhdrs.cpp TextChat.cpp translate.cpp \
 		UltraVNCService.cpp uvncUiAccess.cpp vncabout.cpp \
 		vncacceptdialog.cpp vncauth.c vncbuffer.cpp vncclient.cpp \
 		vncconndialog.cpp vncdesktop.cpp vncdesktopsink.cpp vncDesktopSW.cpp \

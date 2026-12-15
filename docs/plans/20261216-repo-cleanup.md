@@ -140,7 +140,7 @@ Server (settings, startup, tray menu, client auth), resources, build.
 
 Server (listener).
 
-- [ ] `UdpEchoServer.*`, its include and the `StartEchoServer` call in `vncsockconnect.cpp`, and its `SERVER_SRC` entry are removed. Nothing listens on UDP
+- [x] `UdpEchoServer.*`, its include and the `StartEchoServer` call in `vncsockconnect.cpp`, and its `SERVER_SRC` entry are removed. Nothing listens on UDP
 
 ### Task 6: Remove logging.dll event logging
 
