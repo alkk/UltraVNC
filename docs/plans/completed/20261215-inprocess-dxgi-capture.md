@@ -206,23 +206,29 @@ Components: server desktop geometry, server display-change handling, client poin
 
 The GDI geometry model must handle any single monitor, because the removed driver model was the only one that did. This task only changes geometry. The capture is still GDI.
 
-- [ ] one requested selection: a monitor device name, or all monitors
+- [x] one requested selection: a monitor device name, or all monitors
   - `SetSW` and `SetMonitor` set it. `SetSW` cycles through each monitor and then all monitors. `SetMonitor` checks `[0, nr_monitors)` or `MULTI_MON_ALL`.
   - after `Checkmonitors`, the name is resolved to the current index. A name that no longer exists changes to the primary monitor.
   - the viewer's all-monitors preference from `vncServer::Authenticated` sets the initial selection
-- [ ] offsets from the selected area:
+  - ➕ The selection is a `MonitorSelection` (all, or a device name). Viewer threads write the request under `m_selectionLock`; the desktop thread keeps the selection of the captured area and compares the two each pass. When `InitBitmap` falls back from a gone monitor to the primary, a request that still names the gone monitor follows, so a returning monitor does not take the view back. The `vncBuffer` all-monitors flag is removed.
+- [x] offsets from the selected area:
   - `SetBitmapRectOffsetAndClipRect`, `InitBitmap` and `GetSize` use the selected monitor
   - `m_ScreenOffset` = the area origin, and `m_SWOffset` = 0
   - `CaptureScreen` and the cursor code read only `m_ScreenOffset`
   - a monitor switch creates the bitmap again, also when the size does not change
-- [ ] `Startup` fails unless the DIB is a 32-bpp DIB section with a non-null `m_DIBbits`. Check this after `EnableOptimisedBlits`, because `InitBitmap` runs before the DIB exists. `PreConnectInitBitmap` keeps its synthetic 640×640 area without a monitor lookup.
-- [ ] `SetBorderWindow` gets the selected area in desktop coordinates
-- [ ] `handle_display_change`:
+  - ➕ `SetBitmapRectOffsetAndClipRect` became `SetCaptureArea(x, y, width, height)`. `FastDetectChanges` no longer subtracts the screen offset from buffer coordinates for the desktop-icon block.
+- [x] `Startup` fails unless the DIB is a 32-bpp DIB section with a non-null `m_DIBbits`. Check this after `EnableOptimisedBlits`, because `InitBitmap` runs before the DIB exists. `PreConnectInitBitmap` keeps its synthetic 640×640 area without a monitor lookup.
+- [x] `SetBorderWindow` gets the selected area in desktop coordinates
+  - ➕ The border window positions itself with that rectangle and paints its frame from its client rectangle; it painted with the same rectangle before, which is offset for a monitor away from the origin.
+- [x] `handle_display_change`:
   - check resize support only for a real size change
   - a rejected switch restores `m_current_monitor` and the all-monitors state to the current area
+  - ➕ `m_current_monitor` is removed: `InitBitmap` resolves the index from the selection, so a rejected switch resets the request to the current selection instead. `handle_display_change` enumerates the monitors once under lock 273, and both the switch check and `InitBitmap` use that snapshot (`run_undetached` enumerates before the first `Startup`). `m_displaychanged` is atomic and taken with an exchange before the enumeration, so a notification during the restart survives to the next pass; a restart deferred by a file transfer puts it back. Single-display pointer mapping follows `SM_CMONITORS`, not the count of readable monitors. `Checkmonitors` skips a monitor whose settings cannot be read, keeps the list contiguous with the primary first, and uses the virtual screen when no monitor can be read.
+  - ➕ Every restart queues an exact check (`m_exact_check_pending`), because at the same size the back buffer keeps the previous area's pixels and the sampled check can miss differences.
   - remove the forced `m_old_monitor` change after the initial update in `run_undetached`
-- [ ] `vncClientThread::run`: map pointer events with `m_ScreenOffset` only. `m_single_display` follows the physical monitor count, and the saved pointer position is cleared when the origin changes.
-- [ ] `make server` builds. Manual checks:
+- [x] `vncClientThread::run`: map pointer events with `m_ScreenOffset` only. `m_single_display` follows the physical monitor count, and the saved pointer position is cleared when the origin changes.
+  - ➕ The pointer path takes the origin, the single-display flag and the origin-changed flag as one snapshot under `m_pointerOriginLock`, which `SetScreenOffset` also holds.
+- [x] `make server` builds. The `WARN=-Wall` rebuild introduced zero warnings in touched files. Windows manual checks remain pending:
   - three monitors: the cycle primary → second → third → all, pointer clicks and cursor position on each
   - unplug the selected middle monitor
   - a viewer that asks for all monitors at connect
@@ -249,25 +255,30 @@ Components: server capture plumbing, desktop thread, sink window start.
 
 `vncDesktop` owns the source. It creates and stops the source together with the bitmap. `PreConnect` has no source and keeps its synthetic image.
 
-- [ ] add `CaptureSource.h` and `GdiSource.{h,cpp}` (and add them to `SERVER_SRC`). The pass calls `GrabRegion(rgn, false)`.
-- [ ] loop cadence in `run_undetached`:
+- [x] add `CaptureSource.h` and `GdiSource.{h,cpp}` (and add them to `SERVER_SRC`). The pass calls `GrabRegion(rgn, false)`.
+  - ➕ `GdiSource::commit` also holds the periodic full check (every 21 passes) and the WinPE alpha removal from `do_polling`. `do_polling` and the thread's `capture` flag are removed. When the full-screen blit fails, commit blits the region rectangles. `GdiSource` is a friend of `vncDesktop` for `FastDetectChanges` and `BlitScreen`.
+- [x] loop cadence in `run_undetached`:
   - wait on `UpdateEvent`, `FullUpdateEvent` and `QuitEvent` until the next deadline = previous pass + max(`MIN_UPDATE_INTERVAL`, 1000 / `MaxFPS`)
   - the deadline moves on every pass, also an idle one
   - `UpdateEvent` is merged into the deadline, and quit ends the loop at once
+  - ➕ After each wake, quit is checked first, `UpdateEvent` and `FullUpdateEvent` are reset (`FullUpdateEvent` adds the full area and sets `m_exact_check_pending`), and the pass runs once the deadline has passed, whatever woke the wait. The CPU sampling uses its own pass counter. `MaxFPS` is atomic and clamped in `setMaxFPS`, before it is published.
   - remove the extra `Sleep` and the dispatch after a failed `restart_event` wait
   - `StartInitWindowthread` checks that the wait succeeded and that the window exists
-- [ ] pass order:
+- [x] pass order:
   - `handle_display_change` runs on every pass, without regard to demand. While a file transfer is busy, it defers the change before it changes any state, and the app-lockout handling stays active. Its `WriteMessageOnScreen` runs under `m_update_lock`.
+  - ➕ The file-transfer check returns early before `m_displaychanged` is taken, and again under lock 273 before any state changes, where it puts the taken display change back. The app-lockout notice is drawn in the pass under lock 275, after any restart, so it lands on the current DIB. The input desktop is sampled on every pass after `handle_display_change` (`update_app_lockout`), so a UAC prompt during its restart sleep still skips the capture, and leaving the lockout restarts capture on the next pass.
   - the demand is read under `m_update_lock`
   - `prepare` runs without the lock
   - `commit`, the cursor steps, `GrabRegion`, `CheckRegion` and the client updates run under lock 275
   - `finish` runs after the lock
   - `initialCapture_done()` is set only after a non-empty check of a valid frame. A valid frame is a ready source, the drawn PreConnect picker, or the app-lockout notice. These synthetic frames run the check/send path without acquisition. The picker is drawn without the `IsEncoderSet()` gate, so Raw viewers get it too.
   - `initialupdate` is reset by a desktop restart.
+  - ➕ A pass whose frame is not valid skips the check and keeps `rgncache`, so the area is checked with the first valid frame. `CalcCopyRects` runs only on a captured frame (a ready source), after commit, so synthetic and incomplete frames never move back-buffer pixels. `GdiSource` is ready after a successful full-area blit, and not for a pass in which a blit failed.
+  - ➕ `StartInitWindowthread` returns false when the sink cannot start on the Default desktop, and `Startup` fails then. The source starts last in `Startup`.
   - a pass with nothing new still processes `FullUpdateEvent` and the cursor damage
   - ➕ keep what `docs/plans/completed/20261215-clearback-without-update-lock.md` added to this loop. `FullUpdateEvent` sets `m_exact_check_pending`. The pass runs on `updatewanted || m_exact_check_pending`. That pass's `CheckRegion` runs at `SetAccuracy(1)` and restores the previous divisor. The flag is cleared only after a pass without a CopyRect region. The Ultra2 2 s full-frame timer runs only when `updatewanted`. `vncServer::initialCapture_done` wakes a client whose first update was taken before the capture.
-- [ ] `InputDesktopSelected() == 2` skips the capture. `MaxFPS` is clamped to at least 1 when it is loaded.
-- [ ] `make server` builds. Manual checks:
+- [x] `InputDesktopSelected() == 2` skips the capture. `MaxFPS` is clamped to at least 1 when it is loaded.
+- [x] `make server` builds. The `WARN=-Wall` rebuild introduced zero warnings in touched files, and none in the new files. Windows manual checks remain pending:
   - the session picker with a Raw-only viewer
   - idle CPU and typing latency
   - the UAC notice as an application
@@ -280,24 +291,29 @@ Components: server cursor rendering, server buffer scaling, build (test target).
 
 This is needed before DXGI, because DXGI never reports the cursor area as dirty.
 
-- [ ] add `CaptureGeometry.h`, with no Windows dependencies, which holds:
+- [x] add `CaptureGeometry.h`, with no Windows dependencies, which holds:
   - the outward rounding of scale cells, used in `ScaleRect`, `CheckRect` and `GreyScaleRect`, bounded by the complete cells at odd buffer sizes
   - the `CheckRect` sample for row phase `nRowIndex`, as an offset and a length:
     - the length is never less than one pixel
     - a block narrower than `accuracy` pixels compares its full row from offset 0
     - offset + length never passes the end of the row
     - both comparison paths in `CheckRect` (with and without the cache) use it
-- [ ] add `tests/capture_geometry_test.cpp` and a `make test` target that uses the host compiler (`HOSTCXX ?= c++`)
-- [ ] cursor footprint:
+- [x] add `tests/capture_geometry_test.cpp` and a `make test` target that uses the host compiler (`HOSTCXX ?= c++`)
+  - ➕ `make test` builds `$(BUILD)/host/capture_geometry_test` with `-std=c++17 -Wall -Wextra` and runs it. `vncBuffer::ScaledCells` adapts `rfb::Rect` to `ScaleOutward`.
+- [x] cursor footprint:
   - the cursor code takes one `GetCursorInfo` snapshot (position, handle, visibility) and finds the drawn size as `SendCursorShape` does
   - it keeps the clipped footprint in its own unscaled member, and `m_cursorpos` stays maintained for the client update thread
   - a cursor at x = 0 or y = 0 is accepted
-- [ ] pass order:
+- [x] pass order:
   - add the previous and the new footprint to the region before `commit`
   - after `commit`, save the clean pixels, draw, run `GrabRegion` and `CheckRegion`, and restore the pixels
   - when the cursor is hidden, leaves the area, or the viewer changes between software and rich cursor, the previous footprint is added once and cleared
   - the rich-cursor shape-change path no longer draws into the DIB
-- [ ] `make server` and `make test` pass. Manual checks (GDI):
+  - ➕ `vncDesktop::TakeCursorSnapshot` replaces `CaptureMouse`; `DrawSoftwareCursor`/`RestoreSoftwareCursor` save and restore the clean pixels; `vncBuffer::GrabMouse` is removed. The footprints are added on every pass, not only when the cursor moved, so a shape change in place is sent too. The cursor is drawn only on a captured frame (a ready source), never on the picker or the lockout notice.
+  - ➕ The previous and the new footprint are checked at accuracy 1, apart from the rest of the region: erasing or drawing a cursor can change only thin lines that the sampled check misses.
+  - ➕ A CopyRect whose source or destination comes within a scale cell of either footprint is dropped and its destination checked instead, because a copy reads the back buffer, which still holds the previous cursor. A pass without a valid frame keeps the previous footprint pending.
+  - ➕ `CheckSample` splits each row into `accuracy` consecutive parts that cover every pixel (the remainder included), and an empty rect scales to an empty rect. `GreyScaleRect` handles scale 1 only; `ScaleRect` blends and reduces scaled cells.
+- [x] `make server` and `make test` pass. The `WARN=-Wall` rebuild introduced zero warnings in touched files, and none in `CaptureGeometry.h` or the test. Windows manual checks remain pending (GDI):
   - the software cursor moved and hidden over a static area (no trail)
   - the rich cursor
   - server-side scale 2 with one-pixel changes
@@ -330,11 +346,17 @@ Each pass:
 
 The rotation, the mapping from output to DIB, the clipping and the row copy are added to `CaptureGeometry.h`.
 
-- [ ] add `DxgiSource.{h,cpp}` (and add it to `SERVER_SRC`). `vncDesktop` tries `DxgiSource` first and uses `GdiSource` when `start` fails, and logs the HRESULT.
-- [ ] DXGI skips `CalcCopyRects`
-- [ ] the blank-screen `SC_MONITORPOWER` resend uses "the source is DXGI" where it used `VideoBuffer()`
-- [ ] extend `tests/capture_geometry_test.cpp`: the four rotations, negative output origins, clipping to the area, and a pitch larger than the width
-- [ ] `make server` and `make test` pass. Manual checks:
+- [x] add `DxgiSource.{h,cpp}` (and add it to `SERVER_SRC`). `vncDesktop` tries `DxgiSource` first and uses `GdiSource` when `start` fails, and logs the HRESULT.
+  - ➕ Each output gets its own D3D11 device. The seed deadline is armed by the first `prepare`, because `run_undetached` can wait up to 5 s for the viewers after `Startup`; it fails only an output that is still unseeded and gave no seed frame in that pass. The seed timeout makes `prepare` return `Failed` with `DXGI_ERROR_WAIT_TIMEOUT`; until Task 7, every `Failed` prepare ends the pass's frame (`finish`), changes to `GdiSource` (`vncDesktop::FallBackToGdi`) and queues the full area with `m_exact_check_pending`.
+  - ➕ The rotation follows `DXGI_MODE_ROTATION` as a clockwise turn of the texture to the desktop, as WebRTC's DXGI capturer does; the dirty and move rectangles are in texture coordinates. The texture size comes from the acquired frame, not from `DXGI_OUTDUPL_DESC.ModeDesc` (which WebRTC treats as desktop orientation), and the staging texture follows it; a frame that, rotated, does not cover the output gives `DXGI_ERROR_ACCESS_LOST`. The first frame of each output logs the frame size, the mode size and the rotation for the manual rotated-monitor check.
+  - ➕ Some systems draw the pointer into the duplicated image; DXGI then reports it as not visible. DXGI's pointer state follows the Desktop Duplication sample: a hidden report counts only from the output that reported last, and a report from another output only if its `LastMouseUpdateTime` is newer than the last accepted report. The pointer counts as separate when `GetCursorInfo` hides it, shows it outside every duplicated output, or shows it on the output whose last accepted report is visible. Until then the source works hybrid: `prepare` acquires the frames and their rectangles but does not read the image back, and `commit` takes the changed areas (and a seed frame's whole output) with GDI BitBlt, which never contains the pointer. There is no time limit: a wrong guess costs speed, not correctness, and is better than a lasting switch to GDI (user decision after the Fable review).
+  - ➕ `start` returns every enumeration error (Session 0 gives `DXGI_ERROR_NOT_CURRENTLY_AVAILABLE`) and fails when the GDI seed blit fails. A seeding DXGI source runs its pass also without viewer demand, so the seed deadline holds on idle passes. A frame with image changes but no metadata copies the whole output, as WebRTC does; metadata with no rectangles is nothing new.
+- ⚠️ Task 6 stopped after the third review round. Codex (blocking): in the unconfirmed-pointer path `commit` ignored a failed `BitBlt`/`GdiFlush`, still added the rectangle and could mark an output seeded, after DXGI had consumed the damage. Claude agreed. User decision: resume with the fix and Fable's findings, one more Codex review. Fix: `GdiFlush` before the blits, then a failed `BitBlt` or a FALSE `GdiFlush` sets `m_failed`; that pass marks no output seeded, `ready()` is false so the check is skipped and the region kept, and the next `prepare` returns `Failed`, so GDI takes over with a full exact check.
+- [x] DXGI skips `CalcCopyRects`
+  - ➕ `CaptureSource::usesCopyRects()`, true for GDI and false for DXGI.
+- [x] the blank-screen `SC_MONITORPOWER` resend uses "the source is DXGI" where it used `VideoBuffer()`
+- [x] extend `tests/capture_geometry_test.cpp`: the four rotations, negative output origins, clipping to the area, and a pitch larger than the width
+- [x] `make server` and `make test` pass. The `WARN=-Wall` rebuild introduced zero warnings in touched files, and none in `DxgiSource.cpp`. Windows manual checks remain pending:
   - one monitor, two monitors (all, and each alone), a rotated monitor
   - typing and scrolling, idle CPU
   - a second output that is slow to give its first frame at startup, and one that never gives a frame (GDI after 2 s)
@@ -346,21 +368,25 @@ Components: server capture, desktop switching.
 
 These are handled on the desktop thread and do not use the full desktop restart, which sleeps under the lock and waits for file transfers. A desktop switch already stops the source through `vncDesktop::Shutdown`, so no extra release step is needed.
 
-- [ ] `DXGI_ERROR_ACCESS_LOST`:
+- [x] `DXGI_ERROR_ACCESS_LOST`:
   - release all duplications
   - on the next pass, after `handle_display_change`, duplicate again and seed all outputs again (bounded as in Task 6)
   - after 3 failures, change to `GdiSource`
-- [ ] `DXGI_ERROR_DEVICE_REMOVED`/`DEVICE_RESET`: create the device again, then the same path
-- [ ] while on GDI:
+  - ➕ `vncDesktop::CaptureFailed` releases the source; a lost duplication or device (`ACCESS_LOST`, `DEVICE_REMOVED`, `DEVICE_RESET`) leaves no source until `MaintainSource` duplicates again on the next pass, after `handle_display_change`, with new devices. The loss and every failed re-duplication count; the third changes to GDI. Any other DXGI failure (seed timeout, failed blit) changes to GDI at once. The count and the retry delay reset once DXGI is ready. A pass without a source checks nothing and keeps `rgncache`; the seeding gate runs such passes also without viewer demand.
+- [x] `DXGI_ERROR_DEVICE_REMOVED`/`DEVICE_RESET`: create the device again, then the same path
+- [x] while on GDI:
   - try DXGI again after 1, 2, 4 … 30 s, and at once on a desktop or display change
+  - ➕ After the revmux review, the retry starts the DXGI source as a candidate beside GDI (`vncDesktop::m_candidate`). `MaintainSource` runs its `prepare` every pass in candidate mode: it acquires, tracks seed frames and the pointer, releases at once and never writes the DIB, while GDI stays live and captures every change those acquires consume. A ready candidate is promoted with a full exact check, and its first live commit fills the whole area with GDI, because its last acquire can consume a change no GDI poll captured; a failed or timed-out one is dropped, GDI stays, and the retries go on. Before, a candidate that never seeded stopped all updates for 2 s on every retry.
   - a success changes back to DXGI and seeds
   - each source change is logged with its HRESULT
-- [ ] `make server` and `make test` pass. Manual checks:
+  - ➕ `Startup` resets the recovery state and tries DXGI first, which is the immediate retry on a desktop or display change. `MaintainSource` runs on every pass before the demand check (not in PreConnect or the app lockout), so the retries and the recovery also run while nobody wants updates. Every source change queues the full area with `m_exact_check_pending` and logs the HRESULT, also a successful start. `GdiSource::start` clears the saved foreground window rectangle, so `CalcCopyRects` does not copy from where a window was before DXGI captured.
+  - ➕ `DxgiSource::start` no longer writes the DIB: the GDI fill of the area moved to the first `commit`, under the update lock, because the retry from GDI calls `start` outside it. A failed fill sets `m_failed` like a failed hybrid blit.
+- [x] `make server` and `make test` pass. The `WARN=-Wall` rebuild introduced zero warnings in touched files, and none in `DxgiSource.cpp`. Windows manual checks remain pending:
   - UAC prompt and lock screen as a service
   - a static change during an access loss (for example, a window that opens behind the UAC prompt) shows after the return
   - an RDP session (GDI, then back to DXGI after the console takes the session back)
   - a resolution change, a full-screen application, a monitor unplug
-- [ ] move this plan to `docs/plans/completed/`
+- [x] move this plan to `docs/plans/completed/`
 
 ## Post-Completion
 

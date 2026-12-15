@@ -43,6 +43,10 @@ class vncServer;
 #include "common/Clipboard.h"
 #include <atomic>
 #include <mutex>
+#include <string>
+#include <memory>
+#include <vector>
+#include "CaptureSource.h"
 
 #define MULTI_MON_PRIMARY		0
 #define MULTI_MON_ALL			99
@@ -71,6 +75,7 @@ extern const char szDesktopSink[];
 #define ERROR_DESKTOP_NO_DESKTOPTHREAD                  13
 
 class LayeredWindows;
+class DxgiSource;
 
 // Class definition
 // multi monitor
@@ -81,6 +86,17 @@ struct monitor
 	int Depth;
 	int offsetx;
 	int offsety;
+	char DeviceName[32];
+};
+
+// The area a viewer asked for: all monitors, or one monitor by device name.
+// An empty or unknown device name means the primary monitor.
+struct MonitorSelection
+{
+	bool all = false;
+	std::string device;
+	bool operator==(const MonitorSelection& other) const { return all == other.all && (all || device == other.device); }
+	bool operator!=(const MonitorSelection& other) const { return !(*this == other); }
 };
 
 typedef struct _sessionmessage
@@ -94,21 +110,14 @@ typedef struct _sessionmessage
 
 class vncDesktop
 {
-// JnZn558
-protected:
-	int m_old_monitor;
-//
-
-// Fields
-public:
-	int m_current_monitor;
-
 // Methods
 public:
 	// Make the desktop thread & window proc friends
 	friend class vncDesktopThread;
 	friend class vncServer;
 	friend class vncClientThread;
+	friend class GdiSource;
+	friend class DxgiSource;
 	friend LRESULT CALLBACK DesktopWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
 
 	// Create/Destroy methods
@@ -133,12 +142,23 @@ public:
 
 	// Screen translation, capture, info
 	void FillDisplayInfo(rfbServerInitMsg *scrInfo);
-	void CaptureScreen(const rfb::Rect &UpdateArea, BYTE *scrBuff, UINT scrBuffSize,BOOL capture);
+	void CaptureScreen(const rfb::Rect &UpdateArea, BYTE *scrBuff, UINT scrBuffSize);
 	int ScreenBuffSize();
 	HWND Window() {return m_hwnd;};
 
 	// Mouse related
-	void CaptureMouse(BYTE *scrBuff, UINT scrBuffSize);
+	struct CursorSnapshot {
+		POINT pos;			// desktop coordinates
+		HCURSOR handle;		// null when the cursor is hidden
+		POINT drawAt;		// buffer coordinates of the bitmap's top left
+		rfb::Rect footprint;	// drawn pixels, clipped to the buffer
+	};
+	CursorSnapshot TakeCursorSnapshot();
+	// Saves the clean pixels under the footprint, then draws the cursor into the DIB.
+	void DrawSoftwareCursor(const CursorSnapshot& cursor);
+	void RestoreSoftwareCursor();
+	// The footprint drawn in the previous pass: the viewers still show the cursor there.
+	rfb::Rect m_cursorFootprint;
 	rfb::Rect MouseRect();
 	void SetCursor(HCURSOR cursor);
 	// CURSOR HANDLING
@@ -162,7 +182,7 @@ public:
 		//SINGLE WINDOW
 	vncServer		*GetServerPointer() {return m_server;};
 	rfb::Rect		GetSize();
-	void		SetBitmapRectOffsetAndClipRect(int offesetx, int offsety, int width = 0 , int height = 0);
+	void		SetCaptureArea(int x, int y, int width, int height);
 
 	int m_ScreenOffsetx;
 	int m_ScreenOffsety;
@@ -172,6 +192,8 @@ public:
 	LayeredWindows *layeredWindows;
 	void SetSW(int x,int y);
 	void SetMonitor(int nbr);
+	void SelectAllMonitors(bool all);
+	MonitorSelection RequestedSelection();
 	bool m_UltraEncoder_used;
 	bool m_Ultra2Encoder_used;
 	rfb::Rect		m_Cliprect;//the region to check
@@ -291,7 +313,9 @@ protected:
 	HCURSOR			m_hdefcursor;
 
 	// Boolean flag to indicate when the display resolution has changed
-	BOOL			m_displaychanged;
+	std::atomic<bool>	m_displaychanged{false};
+	// From the physical topology: a monitor that cannot be enumerated still counts.
+	bool SingleDisplay() const { return GetSystemMetrics(SM_CMONITORS) == 1; }
 	BOOL			m_screensize_changed;
 
 	// Extra vars used for the DIBsection optimisation
@@ -331,7 +355,7 @@ protected:
 
 	HANDLE InitWindowThreadh;
 	void StopInitWindowthread();
-	void StartInitWindowthread();
+	bool StartInitWindowthread();
 	void ShutdownInitWindowthread();
 	std::atomic<bool> m_onDefaultDesktop{false};
 	// The sink window runs on the Default desktop. Unlike m_onDefaultDesktop it
@@ -343,9 +367,38 @@ protected:
 	rfb::Region2D iconregion;
 	bool blankmonitorstate;
 
-	//Multi monitor	
-	bool show_all_monitors;
-	bool requested_all_monitor;
+	rfb::Rect m_cursorSaved;
+	std::vector<BYTE> m_cursorPixels;
+	// Null in PreConnect mode (synthetic image), after Shutdown, and while a lost
+	// DXGI duplication waits for MaintainSource to duplicate again.
+	std::unique_ptr<CaptureSource> m_source;
+	// A DXGI source seeding beside the live GDI source, after a retry.
+	std::unique_ptr<DxgiSource> m_candidate;
+	HRESULT StartSource(std::unique_ptr<CaptureSource> source);
+	rfb::Rect CaptureArea() const;
+	bool CapturesWithDxgi() const;
+	// Desktop thread, before a pass prepares. True when the source changed: the
+	// caller queues a full exact check, because the new pixels differ at least in alpha.
+	bool MaintainSource();
+	// The source's prepare failed; the caller queues a full exact check.
+	void CaptureFailed(HRESULT reason);
+	void DxgiFailed(HRESULT reason, bool lost);
+	void ScheduleDxgiRetry();
+	// DXGI recovery: a lost duplication is duplicated again on the next pass, until
+	// MaxDxgiFailures failures in a row; then GDI retries DXGI after a growing delay.
+	bool m_dxgiLost = false;
+	int m_dxgiFailures = 0;
+	ULONGLONG m_nextDxgiTry = 0;
+	DWORD m_dxgiRetryMs = 1000;
+
+	// Guards the request, and mymonitor against viewer threads. Only the desktop
+	// thread writes mymonitor, so it reads it without the lock.
+	std::mutex m_selectionLock;
+	MonitorSelection m_requestedSelection;
+	// The selection of the captured area. Desktop thread only.
+	MonitorSelection m_selection;
+	int FindMonitor(const MonitorSelection& selection) const;
+	MonitorSelection SelectionOf(int index) const;
 
 	std::atomic<bool> m_bIsInputDisabledByClient{false};
 	#ifdef AVILOG

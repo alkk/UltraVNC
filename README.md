@@ -124,7 +124,7 @@ Contact:
 - 🛠️ Visual Studio: 2017 | 2019 | 2022 | 2026
 - 🛠️ Netwide Assembler (NASM): https://nasm.us/
 - ⚙️ vncviewer.sln to build UltraVNC Viewer
-- ⚙️ winvnc.sln to build UltraVNC Server
+- ⚙️ The server builds with mingw-w64 only: `make server`
 
 ---
 

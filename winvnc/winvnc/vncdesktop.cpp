@@ -29,6 +29,8 @@
 #include "rfbRegion.h"
 #include "rfbRect.h"
 #include "vncdesktop.h"
+#include "GdiSource.h"
+#include "DxgiSource.h"
 #include "vncOSVersion.h"
 
 #include "mmsystem.h" // sf@2002
@@ -236,10 +238,10 @@ bool vncDesktop::FastDetectChanges(rfb::Region2D &rgn, rfb::Rect &rect, int nZon
 						if (iconregion.IsPtInRegion(xo, yo))rgn.assign_union(iconregion);
 						else
 						{
-							rect.left = xo - PIXEL_BLOCK_SIZE - m_ScreenOffsetx;
-							rect.right = xo + PIXEL_BLOCK_SIZE - m_ScreenOffsetx;
-							rect.top = yo - PIXEL_BLOCK_SIZE - m_ScreenOffsetx;
-							rect.bottom = yo + PIXEL_BLOCK_SIZE - m_ScreenOffsetx;
+							rect.left = xo - PIXEL_BLOCK_SIZE;
+							rect.right = xo + PIXEL_BLOCK_SIZE;
+							rect.top = yo - PIXEL_BLOCK_SIZE;
+							rect.bottom = yo + PIXEL_BLOCK_SIZE;
 							rfb::Rect wrect = rfb::Rect(rect).intersect(m_Cliprect);
 							if (!wrect.is_empty())
 							{
@@ -338,7 +340,6 @@ vncDesktop::vncDesktop()
 	m_hcursor = NULL;
 	m_hOldcursor = NULL; // sf@2002
 
-	m_displaychanged = FALSE;
 	m_screensize_changed = FALSE;
 
 	m_hrootdc_Desktop = NULL;
@@ -374,7 +375,6 @@ vncDesktop::vncDesktop()
 
 	g_Desktop_running = true;
 
-	show_all_monitors = true;
 	m_input_desktop = 0;
 	m_home_desktop = 0;
 	idle_counter = 0;
@@ -387,9 +387,7 @@ vncDesktop::vncDesktop()
 	iconregion.clear();
 	blankmonitorstate = false;
 
-	// JnZn558
-	m_current_monitor = MULTI_MON_PRIMARY;
-	m_old_monitor = MULTI_MON_PRIMARY;
+	nr_monitors = 0;
 
 	sesmsg = NULL;
 	sesmsg = new sessionmsg[100];
@@ -510,14 +508,10 @@ vncDesktop::TriggerUpdate()
 DWORD
 vncDesktop::PreConnectInitBitmap()
 {
-
-	show_all_monitors = false;
 	m_hrootdc_Desktop = GetDC(NULL);
 	if (m_hrootdc_Desktop == NULL) return ERROR_DESKTOP_NO_ROOTDC;
 
-	m_ScreenOffsetx = 0;
-	m_ScreenOffsety = 0;
-	SetBitmapRectOffsetAndClipRect(0, 0, 640, 640);
+	SetCaptureArea(0, 0, 640, 640);
 	m_hmemdc = CreateCompatibleDC(m_hrootdc_Desktop);
 	if (m_hmemdc == NULL) return ERROR_DESKTOP_NO_ROOTDC;
 
@@ -548,7 +542,8 @@ vncDesktop::PreConnectStartup()
 	if ((status = PreConnectInitBitmap()) != 0) return status;
 	SetPixFormat();
 	SetPixShifts();
-	StartInitWindowthread();
+	if (!StartInitWindowthread())
+		return ERROR_DESKTOP_INIT_FAILED;
 	if (!m_buffer.SetDesktop(this))return ERROR_DESKTOP_OUT_OF_MEMORY;	
 	return 0;
 }
@@ -570,6 +565,8 @@ vncDesktop::Startup()
 		vnclog.Print(LL_INTINFO, VNCLOG("InitBitmap Failed\n"));
 		return status;
 	}
+	m_cursorFootprint = rfb::Rect();
+	m_cursorSaved = rfb::Rect();
 
 	if (!ThunkBitmapInfo()) {
 		vnclog.Print(LL_INTINFO, VNCLOG("ThunkBitmapInfo Failed\n"));
@@ -579,6 +576,10 @@ vncDesktop::Startup()
 	if ((status = EnableOptimisedBlits()) != 0) {
 		vnclog.Print(LL_INTINFO, VNCLOG("EnableOptimisedBlits Failed\n"));
 		return status;
+	}
+	if (m_DIBbits == NULL || m_bminfo.bmi.bmiHeader.biBitCount != 32) {
+		vnclog.Print(LL_INTERR, VNCLOG("Capture needs a 32-bpp DIB section, got %d bpp\n"), m_bminfo.bmi.bmiHeader.biBitCount);
+		return ERROR_DESKTOP_UNSUPPORTED_PIXEL_FORMAT;
 	}
 
 	if ((status = SetPixFormat()) != 0) {
@@ -596,7 +597,21 @@ vncDesktop::Startup()
 		return ERROR_DESKTOP_NO_PALETTE;
 	}
 
-	StartInitWindowthread();
+	if (!StartInitWindowthread()) {
+		vnclog.Print(LL_INTERR, VNCLOG("Sink window failed to start\n"));
+		return ERROR_DESKTOP_INIT_FAILED;
+	}
+
+	// A desktop or display change tries DXGI at once.
+	m_dxgiLost = false;
+	m_dxgiFailures = 0;
+	m_dxgiRetryMs = 1000;
+	const HRESULT dxgi = StartSource(std::make_unique<DxgiSource>(this));
+	if (FAILED(dxgi)) {
+		if (FAILED(StartSource(std::make_unique<GdiSource>(this))))
+			return ERROR_DESKTOP_INIT_FAILED;
+		ScheduleDxgiRetry();
+	}
 
 	// Start a timer to handle Polling Mode. The timer will cause
 	// an "idle" event once every 1/10 second, which is necessary if Polling
@@ -642,6 +657,14 @@ vncDesktop::Shutdown()
 	}
 #endif	
 	ShutdownInitWindowthread();
+	if (m_source) {
+		m_source->stop();
+		m_source.reset();
+	}
+	if (m_candidate) {
+		m_candidate->stop();
+		m_candidate.reset();
+	}
 
 	RECT rect{};
 	layeredWindows->SetBorderWindow(0, rect, "", false);
@@ -790,8 +813,6 @@ vncDesktop::KillScreenSaver()
 DWORD
 vncDesktop::InitBitmap()
 {
-	// Get the device context for the whole screen and find it's size
-	show_all_monitors = false;
 	if (m_hrootdc_Desktop == NULL) {
 		//Multi-Monitor changes
 		m_hrootdc_Desktop = GetDC(NULL);
@@ -802,32 +823,19 @@ vncDesktop::InitBitmap()
 
 	}
 
-	Checkmonitors();
-	requested_all_monitor = m_buffer.IsAllMonitors();
-    if (requested_all_monitor && nr_monitors > 1)
-    {
-        show_all_monitors = true;
-        m_current_monitor = MULTI_MON_ALL;
-        m_old_monitor = m_current_monitor;
-    }
-
-	RECT rect;
-
-	if (show_all_monitors) {
-		SetBitmapRectOffsetAndClipRect(0, 0, mymonitor[MULTI_MON_ALL].Width, mymonitor[MULTI_MON_ALL].Height);
-		rect.left =0;
-		rect.right = rect.left + mymonitor[MULTI_MON_ALL].Width;
-		rect.top = 0;
-		rect.bottom = rect.top + mymonitor[MULTI_MON_ALL].Height;
+	const int index = FindMonitor(m_selection);
+	const MonitorSelection previous = m_selection;
+	m_selection = SelectionOf(index);
+	if (m_selection != previous) {
+		// A gone monitor falls back to the primary. A request for it follows, so it does not switch back.
+		std::lock_guard<std::mutex> lock(m_selectionLock);
+		if (m_requestedSelection == previous)
+			m_requestedSelection = m_selection;
 	}
-	else {
-		SetBitmapRectOffsetAndClipRect(0, 0, mymonitor[MULTI_MON_PRIMARY].Width, mymonitor[MULTI_MON_PRIMARY].Height);
-		rect.left = 0;
-		rect.right = rect.left + mymonitor[MULTI_MON_PRIMARY].Width;
-		rect.top = 0;
-		rect.bottom = rect.top + mymonitor[MULTI_MON_PRIMARY].Height;
-	}
-	
+
+	const monitor& area = mymonitor[index];
+	SetCaptureArea(area.offsetx, area.offsety, area.Width, area.Height);
+	RECT rect = { area.offsetx, area.offsety, area.offsetx + area.Width, area.offsety + area.Height };
 
 	vnclog.Print(LL_INTINFO, VNCLOG("bitmap dimensions are %d x %d\n"), m_bmrect.br.x, m_bmrect.br.y);
 
@@ -1499,112 +1507,208 @@ bool vncDesktop::BlitScreen(const rfb::Rect& rect, int offsetX, int offsetY)
 	return captured != FALSE;
 }
 
-void vncDesktop::CaptureScreen(const rfb::Rect& rect, BYTE* scrBuff, UINT scrBuffSize, BOOL capture)
+// The capture source wrote the DIB; copy to a separate buffer if there is one.
+void vncDesktop::CaptureScreen(const rfb::Rect& rect, BYTE* scrBuff, UINT scrBuffSize)
 {
 	assert(rect.enclosed_by(m_bmrect));
-
-	const int offsetX = show_all_monitors ? m_ScreenOffsetx : mymonitor[m_current_monitor].offsetx;
-	const int offsetY = show_all_monitors ? m_ScreenOffsety : mymonitor[m_current_monitor].offsety;
-	if (!capture || BlitScreen(rect, offsetX, offsetY))
-		CopyToBuffer(rect, scrBuff, scrBuffSize);
+	CopyToBuffer(rect, scrBuff, scrBuffSize);
 }
 
-// Add the mouse pointer to the buffer
-void
-vncDesktop::CaptureMouse(BYTE *scrBuff, UINT scrBuffSize)
+HRESULT
+vncDesktop::StartSource(std::unique_ptr<CaptureSource> source)
 {
-	POINT CursorPos;
-	ICONINFO IconInfo = { 0 };
-
-	// If the mouse cursor handle is invalid then forget it
-	if (m_hcursor == NULL)
-		return;
-
-	// Get the cursor position
-	if (!GetCursorPos(&CursorPos))
-		return;
-	RECT testrect;
-	testrect.top = m_Cliprect.tl.y + m_ScreenOffsety;
-	testrect.bottom = m_Cliprect.br.y + m_ScreenOffsety;
-	testrect.left = m_Cliprect.tl.x + m_ScreenOffsetx;
-	testrect.right = m_Cliprect.br.x + m_ScreenOffsetx;
-	if (!PtInRect(&testrect, CursorPos)) 
-		return;
-
-	// Translate position for hotspot
-	if (GetIconInfo(m_hcursor, &IconInfo))
-	{
-		CursorPos.x -= ((int)IconInfo.xHotspot);
-		CursorPos.y -= ((int)IconInfo.yHotspot);
-		/// Buffer has (0,0) coordinates, Cursor (screencoordinates)
-		CursorPos.x -= m_ScreenOffsetx;
-		CursorPos.y -= m_ScreenOffsety;
-		///
-
-		if (CursorPos.x <= m_bmrect.tl.x || CursorPos.y <= m_bmrect.tl.y || CursorPos.x >= m_bmrect.br.x || CursorPos.y >= m_bmrect.br.y)
-		{
-			if ((m_cursorpos.tl.x <= m_bmrect.tl.x) ||
-				(m_cursorpos.tl.y <= m_bmrect.tl.y) ||
-				(m_cursorpos.br.x >= m_bmrect.br.x) ||
-				(m_cursorpos.br.y >= m_bmrect.br.y))
-			{
-				m_cursorpos.tl.x = 0;
-				m_cursorpos.tl.y = 0;
-				m_cursorpos.br.x = 16;
-				m_cursorpos.br.y = 16;
-			}
-			//Error, cursor isn't on the visbale display.
-			if (IconInfo.hbmMask != NULL)
-				DeleteObject(IconInfo.hbmMask);
-			if (IconInfo.hbmColor != NULL)
-				DeleteObject(IconInfo.hbmColor);
-			return;
-		}
-
-		// Save the bounding rectangle
-		m_cursorpos.tl = CursorPos;
-		m_cursorpos.br = rfb::Point(GetSystemMetrics(SM_CXCURSOR),
-			GetSystemMetrics(SM_CYCURSOR)).translate(CursorPos);
-		// Clip the bounding rect to the screen
-		// Copy the mouse cursor into the screen buffer, if any of it is visible
-		m_cursorpos = m_cursorpos.intersect(m_bmrect);
-
-		// Select the memory bitmap into the memory DC
-		HBITMAP oldbitmap;
-		if ((oldbitmap = (HBITMAP)SelectObject(m_hmemdc, m_membitmap)) == NULL)
-		{
-			if (IconInfo.hbmMask != NULL)
-				DeleteObject(IconInfo.hbmMask);
-			if (IconInfo.hbmColor != NULL)
-				DeleteObject(IconInfo.hbmColor);
-			return;
-		}
-
-		// Draw the cursor using DrawIconEx for both color and monochrome cursors
-		// This properly handles alpha blending and avoids artifacts from SRCAND/SRCINVERT
-		DrawIconEx(
-			m_hmemdc,
-			CursorPos.x, CursorPos.y,
-			m_hcursor,
-			0, 0,
-			0,
-			NULL,
-			DI_NORMAL
-		);
-
-		// Select the old bitmap back into the memory DC
-		SelectObject(m_hmemdc, oldbitmap);
-
-		if (IconInfo.hbmMask != NULL)
-			DeleteObject(IconInfo.hbmMask);
-		if (IconInfo.hbmColor != NULL)
-			DeleteObject(IconInfo.hbmColor);
+	m_source.reset();
+	const HRESULT hr = source->start(CaptureArea());
+	if (FAILED(hr)) {
+		vnclog.Print(LL_INTERR, VNCLOG("%s capture failed to start: 0x%08lx\n"), source->name(), hr);
+		return hr;
 	}
+	vnclog.Print(LL_INTERR, VNCLOG("%s capture started: 0x%08lx\n"), source->name(), hr);
+	m_source = std::move(source);
+	return S_OK;
+}
 
+rfb::Rect
+vncDesktop::CaptureArea() const
+{
+	return rfb::Rect(m_ScreenOffsetx, m_ScreenOffsety, m_ScreenOffsetx + m_bmrect.br.x, m_ScreenOffsety + m_bmrect.br.y);
+}
 
-	if (!m_cursorpos.is_empty()) {
-		CopyToBuffer(m_cursorpos, scrBuff, scrBuffSize);
+namespace {
+const int MaxDxgiFailures = 3;
+const DWORD MaxDxgiRetryMs = 30000;
+}
+
+bool
+vncDesktop::MaintainSource()
+{
+	if (!m_source) {
+		if (!m_dxgiLost)
+			return false;
+		const HRESULT hr = StartSource(std::make_unique<DxgiSource>(this));
+		if (SUCCEEDED(hr)) {
+			m_dxgiLost = false;
+			return true;
+		}
+		DxgiFailed(hr, true);
+		return m_source != NULL;
 	}
+	if (CapturesWithDxgi()) {
+		if (m_source->ready()) {
+			m_dxgiFailures = 0;
+			m_dxgiRetryMs = 1000;
+		}
+		return false;
+	}
+	// GDI stays live while a DXGI candidate seeds beside it.
+	if (m_candidate) {
+		const CaptureSource::PrepareResult result = m_candidate->prepare();
+		if (result.kind == CaptureSource::Prepared::Failed) {
+			vnclog.Print(LL_INTINFO, VNCLOG("DXGI candidate failed: 0x%08lx, GDI stays\n"), result.error);
+			m_candidate->stop();
+			m_candidate.reset();
+			ScheduleDxgiRetry();
+			return false;
+		}
+		if (!m_candidate->ready())
+			return false;
+		vnclog.Print(LL_INTERR, VNCLOG("DXGI capture ready, GDI stops: 0x%08lx\n"), result.error);
+		m_candidate->promote();
+		m_source->stop();
+		m_source = std::move(m_candidate);
+		return true;
+	}
+	if (GetTickCount64() < m_nextDxgiTry)
+		return false;
+	std::unique_ptr<DxgiSource> dxgi = std::make_unique<DxgiSource>(this, true);
+	const HRESULT hr = dxgi->start(CaptureArea());
+	if (FAILED(hr)) {
+		vnclog.Print(LL_INTINFO, VNCLOG("DXGI capture still unavailable: 0x%08lx\n"), hr);
+		ScheduleDxgiRetry();
+		return false;
+	}
+	vnclog.Print(LL_INTINFO, VNCLOG("DXGI candidate started: 0x%08lx\n"), hr);
+	m_candidate = std::move(dxgi);
+	return false;
+}
+
+void
+vncDesktop::CaptureFailed(HRESULT reason)
+{
+	vnclog.Print(LL_INTERR, VNCLOG("%s capture failed: 0x%08lx\n"), m_source ? m_source->name() : "no", reason);
+	const bool dxgi = CapturesWithDxgi();
+	if (m_source) {
+		m_source->stop();
+		m_source.reset();
+	}
+	if (dxgi)
+		DxgiFailed(reason, reason == DXGI_ERROR_ACCESS_LOST || reason == DXGI_ERROR_DEVICE_REMOVED || reason == DXGI_ERROR_DEVICE_RESET);
+	else
+		StartSource(std::make_unique<GdiSource>(this));
+}
+
+// lost: the duplication or the device is gone, which a desktop switch, a UAC
+// prompt or a mode change causes; duplicating again usually works.
+void
+vncDesktop::DxgiFailed(HRESULT reason, bool lost)
+{
+	if (lost && ++m_dxgiFailures < MaxDxgiFailures) {
+		vnclog.Print(LL_INTERR, VNCLOG("DXGI duplication lost (0x%08lx), duplicating again\n"), reason);
+		m_dxgiLost = true;
+		return;
+	}
+	m_dxgiLost = false;
+	vnclog.Print(LL_INTERR, VNCLOG("DXGI capture changes to GDI (0x%08lx), retry in %lu ms\n"), reason, m_dxgiRetryMs);
+	StartSource(std::make_unique<GdiSource>(this));
+	ScheduleDxgiRetry();
+}
+
+void
+vncDesktop::ScheduleDxgiRetry()
+{
+	m_nextDxgiTry = GetTickCount64() + m_dxgiRetryMs;
+	m_dxgiRetryMs = std::min<DWORD>(m_dxgiRetryMs * 2, MaxDxgiRetryMs);
+}
+
+bool
+vncDesktop::CapturesWithDxgi() const
+{
+	return dynamic_cast<const DxgiSource*>(m_source.get()) != NULL;
+}
+
+vncDesktop::CursorSnapshot
+vncDesktop::TakeCursorSnapshot()
+{
+	CursorSnapshot cursor{};
+	CURSORINFO info{};
+	info.cbSize = sizeof(info);
+	if (!GetCursorInfo(&info)) {
+		m_cursorpos = rfb::Rect();
+		return cursor;
+	}
+	cursor.pos = info.ptScreenPos;
+	ICONINFO icon{};
+	if (!(info.flags & CURSOR_SHOWING) || info.hCursor == NULL || !GetIconInfo(info.hCursor, &icon)) {
+		m_cursorpos = rfb::Rect();
+		return cursor;
+	}
+	// DrawIconEx draws at the bitmap size, which can differ from SM_CXCURSOR.
+	BITMAP bitmap{};
+	int width = 0;
+	int height = 0;
+	if (icon.hbmColor && GetObject(icon.hbmColor, sizeof(bitmap), &bitmap)) {
+		width = bitmap.bmWidth;
+		height = bitmap.bmHeight;
+	}
+	else if (icon.hbmMask && GetObject(icon.hbmMask, sizeof(bitmap), &bitmap)) {
+		width = bitmap.bmWidth;
+		height = bitmap.bmHeight / 2;
+	}
+	if (icon.hbmColor)
+		DeleteObject(icon.hbmColor);
+	if (icon.hbmMask)
+		DeleteObject(icon.hbmMask);
+
+	m_hcursor = info.hCursor;
+	cursor.handle = info.hCursor;
+	cursor.drawAt.x = info.ptScreenPos.x - (int)icon.xHotspot - m_ScreenOffsetx;
+	cursor.drawAt.y = info.ptScreenPos.y - (int)icon.yHotspot - m_ScreenOffsety;
+	cursor.footprint = rfb::Rect(cursor.drawAt.x, cursor.drawAt.y, cursor.drawAt.x + width, cursor.drawAt.y + height).intersect(m_bmrect);
+	m_cursorpos = cursor.footprint;
+	return cursor;
+}
+
+void
+vncDesktop::DrawSoftwareCursor(const CursorSnapshot& cursor)
+{
+	m_cursorSaved = cursor.footprint;
+	if (m_cursorSaved.is_empty() || m_DIBbits == NULL)
+		return;
+	const int rowBytes = m_cursorSaved.width() * 4;
+	m_cursorPixels.resize((size_t)rowBytes * m_cursorSaved.height());
+	GdiFlush();
+	BYTE* dib = static_cast<BYTE*>(m_DIBbits) + m_cursorSaved.tl.y * m_bytesPerRow + m_cursorSaved.tl.x * 4;
+	for (int y = 0; y < m_cursorSaved.height(); y++)
+		memcpy(&m_cursorPixels[(size_t)y * rowBytes], dib + (size_t)y * m_bytesPerRow, rowBytes);
+
+	HGDIOBJ oldBitmap = SelectObject(m_hmemdc, m_membitmap);
+	if (oldBitmap) {
+		DrawIconEx(m_hmemdc, cursor.drawAt.x, cursor.drawAt.y, cursor.handle, 0, 0, 0, NULL, DI_NORMAL);
+		SelectObject(m_hmemdc, oldBitmap);
+	}
+	GdiFlush();
+}
+
+void
+vncDesktop::RestoreSoftwareCursor()
+{
+	if (m_cursorSaved.is_empty() || m_DIBbits == NULL)
+		return;
+	const int rowBytes = m_cursorSaved.width() * 4;
+	BYTE* dib = static_cast<BYTE*>(m_DIBbits) + m_cursorSaved.tl.y * m_bytesPerRow + m_cursorSaved.tl.x * 4;
+	for (int y = 0; y < m_cursorSaved.height(); y++)
+		memcpy(dib + (size_t)y * m_bytesPerRow, &m_cursorPixels[(size_t)y * rowBytes], rowBytes);
+	m_cursorSaved = rfb::Rect();
 }
 
 
@@ -1906,29 +2010,6 @@ vncDesktop::CalcCopyRects(rfb::UpdateTracker &tracker)
 }
 
 
-// Modif rdv@2002 Dis/enable input
-
-void vncDesktop::SetMonitor(int nbr)
-{
-	if (nbr > -1 && nbr <= nr_monitors)
-		m_current_monitor = nbr;
-}
-
-// SW
-void vncDesktop::SetSW(int x, int y)
-{
-	if (x <= 5 && y <= 5 && x > -5 && y > -5)
-	{
-		if (m_current_monitor == MULTI_MON_ALL) {
-			m_current_monitor = MULTI_MON_PRIMARY;
-			m_buffer.SetAllMonitors(false);
-		}
-		else {
-			m_current_monitor = MULTI_MON_ALL;
-			m_buffer.SetAllMonitors(true);
-		}
-	}
-}
 void vncDesktop::PreventScreensaver(bool state)
 {
 	if (state && settings->getnoscreensaver()) {

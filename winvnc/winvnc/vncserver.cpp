@@ -460,12 +460,7 @@ vncServer::Authenticated(vncClientId clientid)
 					//m_authClients.erase(i);
 					break;
 				}
-				// Preset toggle prim/sec/both
-				// change, to get it final stable, we only gonna handle single and multi monitors
-				// 1=single monitor, 2 is multi monitor
-				m_desktop->m_buffer.SetAllMonitors(false);
-				if (settings->getSecondary())
-					m_desktop->m_buffer.SetAllMonitors(true);
+				m_desktop->SelectAllMonitors(settings->getSecondary());
 
 				DWORD startup_status = 0;
 				if ((startup_status = m_desktop->Init(this)) != 0) {

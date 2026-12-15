@@ -167,7 +167,7 @@ SERVER_SRC := \
 		ZstdInStream.cxx ZstdOutStream.cxx) \
 	$(addprefix winvnc/winvnc/, \
 		cadthread.cpp CpuUsage.cpp credentials.cpp \
-		DlgChangePassword.cpp Dtwinver.cpp getinfo.cpp \
+		DlgChangePassword.cpp Dtwinver.cpp DxgiSource.cpp GdiSource.cpp getinfo.cpp \
 		HelperFunctions.cpp HideDesktop.cpp LayeredWindows.cpp \
 		MouseSimulator.cpp PropertiesDialog.cpp rfbRegion_win32.cpp \
 		rfbRegion_X11.cxx rfbUpdateTracker.cpp RulesListView.cpp \
@@ -212,7 +212,7 @@ SYSLIBS := -lws2_32 -lwinmm -lversion -lwtsapi32 -luserenv -ld3d11 -ldxgi -lbcry
 
 BINARIES := $(addprefix $(BUILD)/,winvnc.exe setpasswd.exe setcad.exe)
 
-.PHONY: all server deps installer clean distclean FORCE
+.PHONY: all server deps installer test clean distclean FORCE
 .DELETE_ON_ERROR:
 .DEFAULT_GOAL := all
 
@@ -258,6 +258,15 @@ $(RES_O): | $(NOVNC)
 $(OBJDIR)/%.rc.o: %.rc
 	@mkdir -p $(dir $@)
 	cd $(dir $<) && $(WINDRES) -DNDEBUG -D_X64 -O coff $(notdir $<) -o $(abspath $@)
+
+# Host-compiled tests of the platform-independent capture code.
+HOSTCXX ?= c++
+test: $(BUILD)/host/capture_geometry_test
+	$<
+
+$(BUILD)/host/capture_geometry_test: tests/capture_geometry_test.cpp winvnc/winvnc/CaptureGeometry.h
+	@mkdir -p $(dir $@)
+	$(HOSTCXX) -std=c++17 -Wall -Wextra -O2 -Iwinvnc/winvnc -o $@ $<
 
 ISCC     ?= $(or $(shell command -v iscc),/c/Program Files (x86)/Inno Setup 6/ISCC.exe)
 SIGNTOOL ?= C:\signtool\signtool.cmd

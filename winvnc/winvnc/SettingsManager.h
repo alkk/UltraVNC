@@ -227,7 +227,7 @@ public:
 
 	void setMaxCpu(int value) { m_pref_MaxCpu = value; };
 	int getMaxCpu() { return m_pref_MaxCpu; };
-	void setMaxFPS(int value) { m_pref_MaxFPS = value; };
+	void setMaxFPS(int value) { m_pref_MaxFPS = value < 1 ? 1 : value; };
 	int getMaxFPS() { return m_pref_MaxFPS; };
 
 	void setGroup1(TCHAR* value) { strcpy_s(m_pref_group1, value); };
@@ -374,7 +374,7 @@ private:
 	bool m_pref_ScPrompt;
 
 	LONG m_pref_MaxCpu;
-	LONG m_pref_MaxFPS;
+	std::atomic<LONG> m_pref_MaxFPS;
 	BOOL m_pref_ipv6_allowed;
 	bool m_pref_RunninAsAdministrator;
 

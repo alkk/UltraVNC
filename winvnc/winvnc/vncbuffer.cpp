@@ -22,6 +22,7 @@
 #include "rfbMisc.h"
 
 #include "vncbuffer.h"
+#include "CaptureGeometry.h"
 
 vncBuffer::vncBuffer()
 {
@@ -43,7 +44,6 @@ vncBuffer::vncBuffer()
 
 	nRowIndex = 0;
 	m_cursorserial = 0;
-	m_all_monitor = true;
 
 	// sf@2005 - Grey Palette
 	m_fGreyPalette = false;
@@ -282,13 +282,7 @@ void vncBuffer::CheckRect(rfb::Region2D &dest, rfb::Region2D &cacheRgn, const rf
 	rfb::Rect new_rect;
 	rfb::Rect srect = srcrect;
 
-	// Modif sf@2002 - Scaling
-	rfb::Rect ScaledRect;
-	ScaledRect.tl.x = ((srect.tl.x < 0)? 0: srect.tl.x) / m_nScale;
-	ScaledRect.tl.y = ((srect.tl.y < 0)? 0: srect.tl.y) / m_nScale;
-
-	ScaledRect.br.x = ((srect.br.x < 0)? 0: srect.br.x) / m_nScale;
-	ScaledRect.br.y = ((srect.br.y < 0)? 0: srect.br.y) / m_nScale;
+	rfb::Rect ScaledRect = ScaledCells(srect);
 
 	int x, y;
 	UINT ay, by;
@@ -302,8 +296,6 @@ void vncBuffer::CheckRect(rfb::Region2D &dest, rfb::Region2D &cacheRgn, const rf
 	}
 
 	// Modif sf@2002 - Scaling
-	// Problem, driver buffer is not writable
-	// so we always need a m_scalednuff
 	unsigned char *TheBuffer;
 	if (m_nScale == 1 && !m_fGreyPalette )
 		TheBuffer = m_mainbuff;
@@ -354,8 +346,6 @@ void vncBuffer::CheckRect(rfb::Region2D &dest, rfb::Region2D &cacheRgn, const rf
 				bool fCache = true; // RDV@2002
 			// Modif sf@2002 - v1.1.0
 			// int nRowIndex = 0; // We don't reinit nRowIndex for each rect -> we don't always miss the same changed pixels
-			int nOffset = (int)(bytesPerBlockRow / m_nAccuracyDiv);
-
 			unsigned char *y_o_ptr = o_block_ptr;
 			unsigned char *y_n_ptr = n_block_ptr;
 			unsigned char *y_c_ptr = c_block_ptr;
@@ -363,8 +353,8 @@ void vncBuffer::CheckRect(rfb::Region2D &dest, rfb::Region2D &cacheRgn, const rf
 			// Scan this block
 			for (ay = y; ay < blockbottom; ay++)
 			{
-					int nBlockOffset =  nRowIndex * nOffset;
-					if (memcmp(n_block_ptr + nBlockOffset, o_block_ptr + nBlockOffset, nOffset) != 0)
+					const capture_geometry::Sample sample = capture_geometry::CheckSample(bytesPerBlockRow, bytesPerPixel, m_nAccuracyDiv, nRowIndex);
+					if (memcmp(n_block_ptr + sample.offset, o_block_ptr + sample.offset, sample.length) != 0)
 				{
 					// A pixel has changed, so this block needs updating
 					if (fSmallRect) // Ignore unchanged first rows (samll rect : less chance to miss changes when using nAccuracy div)
@@ -453,14 +443,11 @@ void vncBuffer::CheckRect(rfb::Region2D &dest, rfb::Region2D &cacheRgn, const rf
 			unsigned char *y_o_ptr = o_block_ptr;
 			unsigned char *y_n_ptr = n_block_ptr;
 
-			// int nRowIndex = 0;
-			int nOffset = (int)(bytesPerBlockRow / m_nAccuracyDiv);
-
 			// Scan this block
 			for (ay = y; ay < blockbottom; ay++)
 			{
-					int nBlockOffset =  nRowIndex * nOffset;
-					if (full || memcmp(n_block_ptr + nBlockOffset, o_block_ptr + nBlockOffset, nOffset) != 0)
+					const capture_geometry::Sample sample = capture_geometry::CheckSample(bytesPerBlockRow, bytesPerPixel, m_nAccuracyDiv, nRowIndex);
+					if (full || memcmp(n_block_ptr + sample.offset, o_block_ptr + sample.offset, sample.length) != 0)
 				{
 					// A pixel has changed, so this block needs updating
 					if (fSmallRect) // Ignore unchanged first rows (samll rect : less chance to miss changes when using nAccuracy div)
@@ -514,7 +501,7 @@ void vncBuffer::CheckRect(rfb::Region2D &dest, rfb::Region2D &cacheRgn, const rf
 }
 
 void
-vncBuffer::GrabRegion(rfb::Region2D &src,BOOL capture)
+vncBuffer::GrabRegion(rfb::Region2D &src)
 {
 	rfb::RectVector rects;
 	rfb::RectVector::iterator i;
@@ -565,7 +552,7 @@ vncBuffer::GrabRegion(rfb::Region2D &src,BOOL capture)
 		if (current.tl.y > grabRect.br.y)
 		{
 			// If the existing rect is non-null the capture it
-			if (!grabRect.is_empty()) GrabRect(grabRect,capture);
+			if (!grabRect.is_empty()) GrabRect(grabRect);
 
 			grabRect = current;
 		} else {
@@ -574,7 +561,7 @@ vncBuffer::GrabRegion(rfb::Region2D &src,BOOL capture)
 	}
 
 	// If there are still some rects to be done then do them
-	if (!grabRect.is_empty()) GrabRect(grabRect,capture);
+	if (!grabRect.is_empty()) GrabRect(grabRect);
 }
 
 void
@@ -651,24 +638,12 @@ void vncBuffer::ScaleRect(rfb::Rect &rect)
 #endif
 	//End JK
 
-	// called from grabrect and grabmouse
-	// grabmouse is only called from desktopthread, no lock needed
-	// grebrect called from grabregion called from desktopthread, no lock needed
-	// no lock needed
+	// called from GrabRect, on the desktop thread under the update lock
 	if (!FastCheckMainbuffer())
 		return;
 	///////////
-	rect.tl.y = (rect.tl.y - (rect.tl.y % m_nScale));
-	rect.br.y = (rect.br.y - (rect.br.y % m_nScale)) + m_nScale - 1;
-	rect.tl.x = (rect.tl.x - (rect.tl.x % m_nScale));
-	rect.br.x = (rect.br.x - (rect.br.x % m_nScale)) + m_nScale - 1;
-
-	rfb::Rect ScaledRect;
-
-	 ScaledRect.tl.y = ((rect.tl.y < 0)?0:rect.tl.y) / m_nScale;
-	 ScaledRect.br.y = ((rect.br.y < 0)?0:rect.br.y) / m_nScale;
-	 ScaledRect.tl.x = ((rect.tl.x < 0)?0:rect.tl.x) / m_nScale;
-	 ScaledRect.br.x = ((rect.br.x < 0)?0:rect.br.x) / m_nScale;	
+	const rfb::Rect ScaledRect = ScaledCells(rect);
+	rect = rfb::Rect(ScaledRect.tl.x * m_nScale, ScaledRect.tl.y * m_nScale, ScaledRect.br.x * m_nScale, ScaledRect.br.y * m_nScale);
 
 	// Copy and scale data from screen Main buffer to Scaled buffer
 	BYTE *pMain   =	m_mainbuff + (rect.tl.y * m_bytesPerRow) +
@@ -838,20 +813,13 @@ bool vncBuffer::GreyScaleRect(rfb::Rect &rect)
 		fCanReduceColors = false;
 	//End JK
 #endif
-	if (!fCanReduceColors) return false;
+	// ScaleRect blends and reduces scaled cells.
+	if (!fCanReduceColors || m_nScale != 1) return false;
 	if (!FastCheckMainbuffer())
 		return false;
 	///////////
-	rect.tl.y = (rect.tl.y - (rect.tl.y % m_nScale));
-	rect.br.y = (rect.br.y - (rect.br.y % m_nScale)) + m_nScale - 1;
-	rect.tl.x = (rect.tl.x - (rect.tl.x % m_nScale));
-	rect.br.x = (rect.br.x - (rect.br.x % m_nScale)) + m_nScale - 1;
-
-	rfb::Rect ScaledRect;
-	ScaledRect.tl.y = rect.tl.y / m_nScale;
-	ScaledRect.br.y = rect.br.y / m_nScale;
-	ScaledRect.tl.x = rect.tl.x / m_nScale;
-	ScaledRect.br.x = rect.br.x / m_nScale;
+	const rfb::Rect ScaledRect = ScaledCells(rect);
+	rect = rfb::Rect(ScaledRect.tl.x * m_nScale, ScaledRect.tl.y * m_nScale, ScaledRect.br.x * m_nScale, ScaledRect.br.y * m_nScale);
 
 	// Copy and scale data from screen Main buffer to Scaled buffer
 	BYTE *pMain   =	m_mainbuff + (rect.tl.y * m_bytesPerRow) +
@@ -900,12 +868,12 @@ void vncBuffer::WriteMessageOnScreenPreConnect()
 }
 
 void
-vncBuffer::GrabRect(const rfb::Rect &rect,BOOL capture)
+vncBuffer::GrabRect(const rfb::Rect &rect)
 {
 	//no lock needed
 	if (!FastCheckMainbuffer()) return;
 
-	m_desktop->CaptureScreen(rect, m_mainbuff, m_backbuffsize,capture);
+	m_desktop->CaptureScreen(rect, m_mainbuff, m_backbuffsize);
 
 	// Modif sf@2002 - Scaling
 	// Only use scaledbuffer if necessary !
@@ -1079,22 +1047,6 @@ vncBuffer::BlackBack()
 }
 
 void
-vncBuffer::GrabMouse()
-{
-	//no lock needed
-	if (!FastCheckMainbuffer()) return;
-	m_desktop->CaptureMouse(m_mainbuff, m_backbuffsize);
-
-	// Modif sf@2002 - Scaling
-	rfb::Rect rect = m_desktop->MouseRect();
-
-	// Problem, driver buffer is not writable
-		// so we always need a m_scalednuff
-	/*if (m_nScale > 1) */
-		ScaleRect(rect);
-}
-
-void
 vncBuffer::GetMousePos(rfb::Rect &rect)
 {
 	rect = m_desktop->MouseRect();
@@ -1171,16 +1123,12 @@ vncBuffer::IsShapeCleared()
 	return value;
 }
 
-void
-vncBuffer::SetAllMonitors(bool all)
+rfb::Rect
+vncBuffer::ScaledCells(const rfb::Rect& rect) const
 {
-	m_all_monitor = all;
-}
-
-bool
-vncBuffer::IsAllMonitors()
-{
-	return m_all_monitor;
+	const capture_geometry::Rect cells = capture_geometry::ScaleOutward({ rect.tl.x, rect.tl.y, rect.br.x, rect.br.y },
+		m_nScale, m_scrinfo.framebufferWidth, m_scrinfo.framebufferHeight);
+	return rfb::Rect(cells.left, cells.top, cells.right, cells.bottom);
 }
 
 bool

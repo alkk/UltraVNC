@@ -18,16 +18,6 @@
 #include "mmsystem.h"
 #include "CpuUsage.h"
 
-typedef struct _CURSORINFO
-{
-    DWORD   cbSize;
-    DWORD   flags;
-    HCURSOR hCursor;
-    POINT   ptScreenPos;
-} MyCURSORINFO, *PMyCURSORINFO, *LPMyCURSORINFO;
-// The desktop handler thread
-// This handles the messages posted by RFBLib to the vncDesktop window
-typedef BOOL (WINAPI *_GetCursorInfo)(PMyCURSORINFO pci);
 extern bool g_DesktopThread_running;
 
 class vncDesktopThread : public omni_thread
@@ -35,13 +25,7 @@ class vncDesktopThread : public omni_thread
 public:
 	vncDesktopThread() {
 		m_returnsig = NULL;
-		hUser32 = LoadLibraryEx("user32.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
-		MyGetCursorInfo=NULL;
-		if (hUser32) MyGetCursorInfo=(_GetCursorInfo )GetProcAddress(hUser32, "GetCursorInfo");
 		g_DesktopThread_running=true;
-
-		m_lLastUpdate = 0L;
-		
 
 		cpuUsage=0;
 		MIN_UPDATE_INTERVAL=33;
@@ -54,13 +38,11 @@ public:
 protected:
 	~vncDesktopThread() {
 		if (m_returnsig != NULL) delete m_returnsig;
-		if (hUser32) FreeLibrary(hUser32);
 		g_DesktopThread_running=false;
-		if (hUser32) FreeLibrary(hUser32);
 	};
 private:
+	void update_app_lockout();
 	bool handle_display_change(rfb::Region2D& rgncache, rfb::SimpleUpdateTracker& clipped_updates, rfb::ClippedUpdateTracker& updates);
-	void do_polling(rfb::Region2D& rgncache, int& fullpollcounter, bool cursormoved);
 	int framecounter;
 	// Set by a full-screen request: the next check compares every pixel, so a
 	// joining viewer gets current content even where sampling would miss a change
@@ -81,21 +63,17 @@ protected:
 	omni_condition *m_returnsig;
 	DWORD m_return;
 	BOOL m_returnset;
-	bool m_screen_moved;
 	bool lastsend;
-	HMODULE hUser32;
-	_GetCursorInfo MyGetCursorInfo;
 	bool XRichCursorEnabled;
-	DWORD newtick,oldtick,oldtick2;
 
-	DWORD m_lLastUpdate;
 	CProcessorUsage usage;
 	short cpuUsage;
 	DWORD MIN_UPDATE_INTERVAL;
 	DWORD MIN_UPDATE_INTERVAL_MAX;
 	DWORD MIN_UPDATE_INTERVAL_MIN;
 	//DWORD MAX_CPU_USAGE;
-	bool capture;
+	// The input desktop is a secure desktop that winvnc, as an application, cannot capture.
+	bool m_appLockout = false;
 	bool initialupdate;
 	DWORD monitor_sleep_timer;
 

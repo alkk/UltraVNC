@@ -2833,7 +2833,7 @@ vncClientThread::run(void* arg)
 	}
 	else
 	{
-		m_client->SetScreenOffset(m_server->m_desktop->m_ScreenOffsetx, m_server->m_desktop->m_ScreenOffsety, m_server->m_desktop->nr_monitors == 1);
+		m_client->SetScreenOffset(m_server->m_desktop->m_ScreenOffsetx, m_server->m_desktop->m_ScreenOffsety, m_server->m_desktop->SingleDisplay());
 		m_client->SetBufferOffset(m_server->m_desktop->m_SWOffsetx, m_server->m_desktop->m_SWOffsety);
 	}
 	m_client->m_ScaledScreen = m_client->m_encodemgr.m_buffer->GetViewerSize();
@@ -3924,9 +3924,11 @@ vncClientThread::run(void* arg)
 
 					// Work out the flags for this event
 					DWORD flags = MOUSEEVENTF_ABSOLUTE;
+					const vncClient::PointerOrigin origin = m_client->TakePointerOrigin();
 
 					if (msg.pe.x != m_client->m_ptrevent.x ||
-						msg.pe.y != m_client->m_ptrevent.y)
+						msg.pe.y != m_client->m_ptrevent.y ||
+						origin.changed)
 						flags |= MOUSEEVENTF_MOVE;
 					if ((msg.pe.buttonMask & rfbButton1Mask) !=
 						(m_client->m_ptrevent.buttonMask & rfbButton1Mask))
@@ -3966,8 +3968,8 @@ vncClientThread::run(void* arg)
 						}
 
 						if (!m_client->has_mouse) {
-							int xx = msg.pe.x - GetSystemMetrics(SM_XVIRTUALSCREEN) + (m_client->monitor_Offsetx + m_client->m_ScreenOffsetx);
-							int yy = msg.pe.y - GetSystemMetrics(SM_YVIRTUALSCREEN) + (m_client->monitor_Offsety + m_client->m_ScreenOffsety);
+							int xx = msg.pe.x - GetSystemMetrics(SM_XVIRTUALSCREEN) + origin.x;
+							int yy = msg.pe.y - GetSystemMetrics(SM_YVIRTUALSCREEN) + origin.y;
 							if (m_client->simulateCursor)
 								m_client->simulateCursor->moveCursor(xx, yy);
 							break;
@@ -4036,10 +4038,10 @@ vncClientThread::run(void* arg)
 					m_server->GetScreenInfo(screenX, screenY, screenDepth);
 					// 1 , only one display, so always positive
 					//primary display always have (0,0) as corner
-					if (m_client->m_single_display)
+					if (origin.singleDisplay)
 					{
-						unsigned long x = ((msg.pe.x + (m_client->monitor_Offsetx)) * 65535) / (screenX - 1);
-						unsigned long y = ((msg.pe.y + (m_client->monitor_Offsety)) * 65535) / (screenY - 1);
+						unsigned long x = (msg.pe.x * 65535) / (screenX - 1);
+						unsigned long y = (msg.pe.y * 65535) / (screenY - 1);
 						// Do the pointer event
 						if (preciseWheel) {
 							INPUT evt{};
@@ -4061,8 +4063,8 @@ vncClientThread::run(void* arg)
 						{
 							INPUT evt{};
 							evt.type = INPUT_MOUSE;
-							int xx = msg.pe.x - GetSystemMetrics(SM_XVIRTUALSCREEN) + (m_client->monitor_Offsetx + m_client->m_ScreenOffsetx);
-							int yy = msg.pe.y - GetSystemMetrics(SM_YVIRTUALSCREEN) + (m_client->monitor_Offsety + m_client->m_ScreenOffsety);
+							int xx = msg.pe.x - GetSystemMetrics(SM_XVIRTUALSCREEN) + origin.x;
+							int yy = msg.pe.y - GetSystemMetrics(SM_YVIRTUALSCREEN) + origin.y;
 							evt.mi.dx = (xx * 65535) / (GetSystemMetrics(SM_CXVIRTUALSCREEN) - 1);
 							evt.mi.dy = (yy * 65535) / (GetSystemMetrics(SM_CYVIRTUALSCREEN) - 1);
 							evt.mi.dwFlags = flags | MOUSEEVENTF_VIRTUALDESK;
@@ -4088,7 +4090,7 @@ vncClientThread::run(void* arg)
 								SystemParametersInfo(SPI_SETMOUSESPEED, 0, &newSpeed, 0);
 								SystemParametersInfo(SPI_SETMOUSE, 0, &idealMouseInfo, 0);
 							}
-							::mouse_event(flags, msg.pe.x - cursorPos.x, msg.pe.y - cursorPos.y, wheel_movement, m_server->SendExtraMouse() ? DWEXTRA_VNC_REMOTE : 0);
+							::mouse_event(flags, msg.pe.x + origin.x - cursorPos.x, msg.pe.y + origin.y - cursorPos.y, wheel_movement, m_server->SendExtraMouse() ? DWEXTRA_VNC_REMOTE : 0);
 							if (flags & MOUSEEVENTF_MOVE)
 							{
 								SystemParametersInfo(SPI_SETMOUSE, 0, &mouseInfo, 0);
@@ -6577,9 +6579,21 @@ vncClient::SetBufferOffset(int x, int y)
 void
 vncClient::SetScreenOffset(int x, int y, bool single_display)
 {
+	std::lock_guard<std::mutex> lock(m_pointerOriginLock);
+	if (x != m_ScreenOffsetx || y != m_ScreenOffsety)
+		m_pointerOriginChanged = true;
 	m_ScreenOffsetx = x;
 	m_ScreenOffsety = y;
 	m_single_display = single_display;
+}
+
+vncClient::PointerOrigin
+vncClient::TakePointerOrigin()
+{
+	std::lock_guard<std::mutex> lock(m_pointerOriginLock);
+	PointerOrigin origin{ m_ScreenOffsetx, m_ScreenOffsety, m_single_display != 0, m_pointerOriginChanged };
+	m_pointerOriginChanged = false;
+	return origin;
 }
 
 void

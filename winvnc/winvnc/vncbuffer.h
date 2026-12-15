@@ -61,8 +61,7 @@ public:
 
 	// SCREEN CAPTURE
 	void CopyRect(const rfb::Rect &dest, const rfb::Point &delta);
-	void GrabMouse();
-	void GrabRegion(rfb::Region2D &src,BOOL capture);
+	void GrabRegion(rfb::Region2D &src);
 	void GetMousePos(rfb::Rect &rect);
 
 	// CACHE RDV
@@ -73,8 +72,6 @@ public:
 	void EnableCache(BOOL enable);
 	BOOL IsCacheEnabled();
 	BOOL IsShapeCleared();
-	void SetAllMonitors(bool all);
-	bool  IsAllMonitors();
 	void WriteMessageOnScreen(char*);
 	void WriteMessageOnScreenPreConnect();
 
@@ -83,6 +80,8 @@ public:
 
 	// Modif sf@2002 - Scaling
 	void ScaleRect(rfb::Rect &rect);
+	// The scaled-buffer cells that cover rect, at least one for a non-empty rect.
+	rfb::Rect ScaledCells(const rfb::Rect& rect) const;
 	bool GreyScaleRect(rfb::Rect &rect);
 	rfb::Rect GetViewerSize();
 	UINT GetScale();
@@ -108,7 +107,7 @@ protected:
 	BOOL FastCheckMainbuffer();
 	
 	// Fetch pixel data to the main buffer from the screen
-	void GrabRect(const rfb::Rect &rect,BOOL capture);
+	void GrabRect(const rfb::Rect &rect);
 
 	BOOL		m_freemainbuff;
 
@@ -116,7 +115,6 @@ protected:
 
 	// CACHE RDV
 	BOOL			m_use_cache;
-	BOOL			m_all_monitor;
 
 	// Modif sf@2002 - Scaling
 	UINT		m_ScaledSize;

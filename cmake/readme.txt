@@ -179,5 +179,5 @@ set _P=^
 set CL=/MP
 
 cd /d C:\source\UltraVNC
-msbuild %_P% winvnc\winvnc.sln
+rem The server builds with mingw-w64 only: make server
 msbuild %_P% vncviewer\vncviewer.sln

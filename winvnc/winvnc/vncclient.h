@@ -37,6 +37,7 @@ typedef SHORT vncClientId;
 #include <vector>
 #include <algorithm>
 #include <atomic>
+#include <mutex>
 #include "common/win32_helpers.h"
 
 typedef std::list<vncClientId> vncClientList;
@@ -457,6 +458,16 @@ public:
 	int				m_ScreenOffsetx;
 	int				m_ScreenOffsety;
 	int				m_single_display;
+	struct PointerOrigin {
+		int x;
+		int y;
+		bool singleDisplay;
+		// The same viewer position is a new desktop position: move the pointer.
+		bool changed;
+	};
+	PointerOrigin TakePointerOrigin();
+	std::mutex		m_pointerOriginLock;
+	bool			m_pointerOriginChanged = false;
 	BOOL			m_NewSWUpdateWaiting;
 	// Socket thread only: NotifyUpdate also serves the desktop thread's synthetic requests.
 	bool			m_firstUpdateRequest = true;

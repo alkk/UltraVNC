@@ -125,7 +125,9 @@ vncDesktop::StopInitWindowthread()
 		}		
 }
 
-void
+// False only when the sink window cannot start on the Default desktop. Other
+// desktops have no sink on purpose.
+bool
 vncDesktop::StartInitWindowthread()
 {
 	// Check if the input desktop == Default desktop
@@ -147,17 +149,20 @@ vncDesktop::StartInitWindowthread()
 					keybd_initialize();
 				InitWindowThreadh=CreateThread(NULL,0,InitWindowThread,this,0,&pumpID);
 				DWORD status=WaitForSingleObject(restart_event,10000);
-				if (status==WAIT_TIMEOUT)
+				if (status != WAIT_OBJECT_0 || Window() == NULL)
 				{
 					vnclog.Print(LL_INTINFO, VNCLOG("ERROR: initwindowthread failed to start \n"));
 					if (InitWindowThreadh!=NULL)
 					{
-						TerminateThread(InitWindowThreadh,0);
+						// InitWindow returns after it fails; only a hung thread is terminated.
+						if (WaitForSingleObject(InitWindowThreadh, status == WAIT_OBJECT_0 ? 5000 : 0) != WAIT_OBJECT_0)
+							TerminateThread(InitWindowThreadh,0);
 						CloseHandle(InitWindowThreadh);
 						m_hwnd=NULL;
 						InitWindowThreadh=NULL;
 					}
 					m_onDefaultDesktop=false;
+					return false;
 				}
 			}
 			else
@@ -168,6 +173,7 @@ vncDesktop::StartInitWindowthread()
 			}
 		}
 	}
+	return true;
 }
 
 DWORD WINAPI
@@ -285,7 +291,7 @@ DesktopWndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lParam)
 		// We must kick off any clients since their screen size will be wrong
 		// WE change the clients screensize, if they support it.
 		vnclog.Print(LL_INTERR, VNCLOG("WM_DISPLAYCHANGE\n"));
-		_this->m_displaychanged = TRUE;
+		_this->m_displaychanged = true;
 		return 0;
 
 	case WM_SYSCOLORCHANGE:

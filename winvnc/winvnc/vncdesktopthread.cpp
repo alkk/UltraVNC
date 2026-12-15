@@ -75,42 +75,42 @@ vncDesktopThread::ReturnVal(DWORD result)
 }
 
 static int old_inputDesktopSelected;
+// Sampled right before the source is chosen: handle_display_change can sleep and
+// restart in between. Leaving the lockout restarts capture on the next pass.
+void vncDesktopThread::update_app_lockout()
+{
+	const int inputDesktopSelected = desktopSelector::InputDesktopSelected();
+	m_appLockout = inputDesktopSelected == 2;
+	if (inputDesktopSelected == 1 && old_inputDesktopSelected == 2)
+		m_desktop->m_displaychanged = true;
+	old_inputDesktopSelected = inputDesktopSelected;
+}
+
 bool vncDesktopThread::handle_display_change(rfb::Region2D& rgncache, rfb::SimpleUpdateTracker& clipped_updates, rfb::ClippedUpdateTracker& updates)
 {
-	int inputDesktopSelected = desktopSelector::InputDesktopSelected();
-	if (inputDesktopSelected == 2) {
-		m_desktop->m_buffer.WriteMessageOnScreen("UltraVVNC running as application doesn't \nhave permission to acces \nUAC protected windows.\n\nScreen is locked until the remote user \nunlock this window");
-		rfb::Rect rect;
-		rect.tl = rfb::Point(0,0);
-		rect.br = rfb::Point(300,120);
-		rgncache.assign_union(rect);
-	}
-	else if (inputDesktopSelected == 1) {
-		if (old_inputDesktopSelected == 2)
-			m_desktop->m_displaychanged = true;
-	}
-	old_inputDesktopSelected = inputDesktopSelected;
+	// A restart during a file transfer would break it. Leave every request pending.
+	if (m_server->IsThereFileTransBusy(!settings->getFTUserImpersonation()))
+		return true;
 
-    //vnclog.Print(LL_INTINFO, VNCLOG("desktop MM %i IsMM %i CurMon %d\n"), m_desktop->requested_all_monitor, m_desktop->m_buffer.IsAllMonitors(), m_desktop->m_current_monitor);
-		
-	if (m_desktop->m_displaychanged ||									
+	// Taken before Checkmonitors, so a change during the restart stays pending.
+	const bool display_changed = m_desktop->m_displaychanged.exchange(false);
+	const MonitorSelection requested = m_desktop->RequestedSelection();
+	const bool selection_changed = requested != m_desktop->m_selection;
+	if (display_changed ||
 		desktopSelector::InputDesktopSelected()==0 ||							//handle logon and screensaver desktops
-			m_desktop->requested_all_monitor!=m_desktop->m_buffer.IsAllMonitors() ||		//monitor change request
-			m_desktop->m_old_monitor != m_desktop->m_current_monitor
-			){
+		selection_changed) {
 		// We need to wait until viewer has send if he support Size changes
 		if (!m_server->All_clients_initialalized()) {
 					Sleep(30);
 					vnclog.Print(LL_INTERR, VNCLOG("Wait for viewer init \n"));
 		}
 		//logging
-		if (m_desktop->m_displaychanged)								
+		if (display_changed)
 			vnclog.Print(LL_INTERR, VNCLOG("++++Screensize changed \n"));
-		if (m_desktop->requested_all_monitor!=m_desktop->m_buffer.IsAllMonitors()) 
-			vnclog.Print(LL_INTERR, VNCLOG("desktop switch %i %i \n"),m_desktop->requested_all_monitor,m_desktop->m_buffer.IsAllMonitors());
-		if (!m_server->IsThereFileTransBusy(!settings->getFTUserImpersonation()))
-			if (desktopSelector::InputDesktopSelected()==0)
-				vnclog.Print(LL_INTERR, VNCLOG("++++InputDesktopSelected \n"));
+		if (selection_changed)
+			vnclog.Print(LL_INTERR, VNCLOG("monitor switch to %s\n"), requested.all ? "all" : requested.device.c_str());
+		if (desktopSelector::InputDesktopSelected()==0)
+			vnclog.Print(LL_INTERR, VNCLOG("++++InputDesktopSelected \n"));
 				
 		BOOL monitor_changed=false;
 		rfbServerInitMsg oldscrinfo;
@@ -121,6 +121,11 @@ bool vncDesktopThread::handle_display_change(rfb::Region2D& rgncache, rfb::Simpl
 			if (XRichCursorEnabled) m_server->UpdateCursorShape();
 			/// We lock all buffers,,and also back the client thread update mechanism
 			omni_mutex_lock l(m_desktop->m_update_lock,273);
+			if (m_server->IsThereFileTransBusy(!settings->getFTUserImpersonation())) {
+				if (display_changed)
+					m_desktop->m_displaychanged = true;
+				return true;
+			}
 			// We remove all queue updates from the tracker
 			m_server->Clear_Update_Tracker();
 			// Also clear the current updates
@@ -136,41 +141,31 @@ bool vncDesktopThread::handle_display_change(rfb::Region2D& rgncache, rfb::Simpl
 			m_desktop->m_cursorpos.br.y=0;
 			//keep a copy of the old screen size, so we can check for changes later on
 			oldscrinfo = m_desktop->m_scrinfo;
-						
-			if (m_desktop->requested_all_monitor!=m_desktop->m_buffer.IsAllMonitors()) {
-				m_desktop->Checkmonitors();
-				m_desktop->requested_all_monitor=m_desktop->m_buffer.IsAllMonitors();
-
-				bool orig_monitor=m_desktop->show_all_monitors;	
-				m_desktop->show_all_monitors = true;
-				if (m_desktop->requested_all_monitor && m_desktop->nr_monitors>1) 
-					m_desktop->show_all_monitors = true;
-				else 
-					m_desktop->show_all_monitors = false;							
-				if ( orig_monitor!=m_desktop->show_all_monitors) {
-						monitor_changed = true;
-						m_desktop->m_old_monitor = m_desktop->m_current_monitor;
-				}
-			}
-			// JnZn558
-			else {
-				if (m_desktop->m_old_monitor != m_desktop->m_current_monitor) {
-					monitor_changed = true;
-					m_desktop->m_old_monitor = m_desktop->m_current_monitor;
-				}
-			}
+			// The switch check and InitBitmap use this one snapshot. A later change raises
+			// WM_DISPLAYCHANGE again.
+			m_desktop->Checkmonitors();
 
 				BOOL clients_support_resize = m_server->AnyClientSupportsResize();
+				if (selection_changed) {
+					const monitor& target = m_desktop->mymonitor[m_desktop->FindMonitor(requested)];
+					monitor_changed = clients_support_resize ||
+						(target.Width == oldscrinfo.framebufferWidth && target.Height == oldscrinfo.framebufferHeight);
+					if (!monitor_changed) {
+						vnclog.Print(LL_INTERR, VNCLOG("monitor switch rejected, no viewer supports a size change\n"));
+						std::lock_guard<std::mutex> lock(m_desktop->m_selectionLock);
+						if (m_desktop->m_requestedSelection == requested)
+							m_desktop->m_requestedSelection = m_desktop->m_selection;
+					}
+				}
 
 				//*******************************************************
 				// Reinitialize buffers,color, etc
 				//*******************************************************
-				if (!m_server->IsThereFileTransBusy(!settings->getFTUserImpersonation()))
-					if (desktopSelector::InputDesktopSelected()==0 || m_desktop->m_displaychanged ||
-						(monitor_changed && clients_support_resize)) {
+				if (desktopSelector::InputDesktopSelected()==0 || display_changed || monitor_changed) {
 						// Restart the bitmap and sink state
 						vnclog.Print(LL_INTERR, VNCLOG("m_desktop->Shutdown"));
-						monitor_changed=false;
+						if (monitor_changed)
+							m_desktop->m_selection = requested;
 						if (!m_desktop->Shutdown()) {
 							vnclog.Print(LL_INTERR, VNCLOG("Shutdown KillAuthClients\n"));
 							m_server->KillAuthClients();
@@ -185,8 +180,10 @@ bool vncDesktopThread::handle_display_change(rfb::Region2D& rgncache, rfb::Simpl
 							return false;
 						}
 
-						m_server->SetScreenOffset(m_desktop->m_ScreenOffsetx, m_desktop->m_ScreenOffsety, m_desktop->nr_monitors == 1);
-
+						m_server->SetScreenOffset(m_desktop->m_ScreenOffsetx, m_desktop->m_ScreenOffsety, m_desktop->SingleDisplay());
+						// The back buffer can keep the previous area's pixels at the same size.
+						m_exact_check_pending = true;
+						initialupdate = false;
 					}
 					//*******************************************************
 					// end reinit
@@ -201,7 +198,6 @@ bool vncDesktopThread::handle_display_change(rfb::Region2D& rgncache, rfb::Simpl
 								m_desktop->m_scrinfo.format.bitsPerPixel);
 					}
 
-					m_desktop->m_displaychanged = FALSE;
 					//****************************************************************************
 					//************* SCREEN SIZE CHANGED 
 					//****************************************************************************
@@ -218,9 +214,9 @@ bool vncDesktopThread::handle_display_change(rfb::Region2D& rgncache, rfb::Simpl
 							m_server->SetBufferOffset(m_desktop->m_SWOffsetx,m_desktop->m_SWOffsety);
 							// Adjust the UpdateTracker clip region
 							updates.set_clip_region(m_desktop->m_Cliprect);
-							m_desktop->m_buffer.ClearCache();
-                            monitor_changed = true;
 						}
+					if (m_desktop->m_screensize_changed || monitor_changed)
+						m_desktop->m_buffer.ClearCache();
 
 					InvalidateRect(NULL,NULL,TRUE);
 					rgncache.assign_union(rfb::Region2D(m_desktop->m_Cliprect));
@@ -239,45 +235,15 @@ bool vncDesktopThread::handle_display_change(rfb::Region2D& rgncache, rfb::Simpl
 					if (m_desktop->m_screensize_changed)
 						{
 							m_desktop->m_screensize_changed = false;
-							monitor_changed = false;
-								const monitor& current = m_desktop->mymonitor[m_desktop->m_current_monitor];
-								m_desktop->m_ScreenOffsetx = current.offsetx;
-								m_desktop->m_ScreenOffsety = current.offsety;
 							if (clients_support_resize)
-									m_server->SetNewSWSize(current.Width, current.Height, monitor_changed);//changed no lock ok
-							m_server->SetScreenOffset(m_desktop->m_ScreenOffsetx, m_desktop->m_ScreenOffsety, m_desktop->nr_monitors == 1);// no lock ok							
+								m_server->SetNewSWSize(m_desktop->m_bmrect.br.x, m_desktop->m_bmrect.br.y, FALSE);//changed no lock ok
+							m_server->SetScreenOffset(m_desktop->m_ScreenOffsetx, m_desktop->m_ScreenOffsety, m_desktop->SingleDisplay());// no lock ok							
 						}
 			}// end lock
 	}
 
 	return true;
 }
-
-void vncDesktopThread::do_polling(rfb::Region2D& rgncache, int& fullpollcounter, bool cursormoved)
-{
-	m_desktop->m_buffer.SetAccuracy(8);
-	if (cursormoved)
-		m_desktop->idle_counter = 0;
-
-	rfb::Rect rect = m_desktop->GetSize();
-	capture = desktopSelector::InputDesktopSelected() != 2;
-	if (capture && m_desktop->FastDetectChanges(rgncache, rect, 0, true))
-		capture = false;
-
-	if (++fullpollcounter > 20) {
-		rgncache.assign_union(m_desktop->m_Cliprect);
-		fullpollcounter = 0;
-	}
-
-	if (VNC_OSVersion::getInstance()->OS_WINPE) {
-		DWORD now = GetTimeFunction();
-		if (now - m_lLastUpdate > 5000) {
-			m_lLastUpdate = now;
-			VNC_OSVersion::getInstance()->removeAlpha();
-		}
-	}
-}
-
 
 DWORD WINAPI ThreadCheckCursorUpdates(LPVOID lpParam)
 {
@@ -313,7 +279,6 @@ vncDesktopThread::run_undetached(void *arg)
 	//*******************************************************
 	// INIT
 	//*******************************************************
-	capture=true;
 	// Save the thread's "home" desktop, under NT (no effect under 9x)
 	m_desktop->m_home_desktop = GetThreadDesktop(GetCurrentThreadId());
 	// Attempt to initialise and return success or failure
@@ -321,6 +286,8 @@ vncDesktopThread::run_undetached(void *arg)
 	keybd_uni_event(VK_CONTROL, 0, 0, 0);
     keybd_uni_event(VK_CONTROL, 0, KEYEVENTF_KEYUP, 0);
 	Sleep(500); //Give screen some time to kill screensaver
+	m_desktop->m_selection = m_desktop->RequestedSelection();
+	m_desktop->Checkmonitors();
     DWORD startup_error;
 	if ((startup_error = m_desktop->Startup()) != 0) {
 		desktopSelector::SelectHDESK(m_desktop->m_home_desktop);
@@ -347,7 +314,7 @@ vncDesktopThread::run_undetached(void *arg)
 	// The region cache areas are checked for changes before an update
 	// is triggered, and the changed areas are passed to the UpdateTracker
 	rgncache = m_desktop->m_Cliprect;
-	m_server->SetScreenOffset(m_desktop->m_ScreenOffsetx,m_desktop->m_ScreenOffsety,m_desktop->nr_monitors == 1);
+	m_server->SetScreenOffset(m_desktop->m_ScreenOffsetx,m_desktop->m_ScreenOffsety,m_desktop->SingleDisplay());
 	
 
 	// The previous cursor position is stored, to allow us to erase the
@@ -356,7 +323,6 @@ vncDesktopThread::run_undetached(void *arg)
 	GetCursorPos(&tempcursorpos);
 	oldcursorpos = rfb::Point(tempcursorpos);
 	//init vars
-	m_desktop->m_displaychanged=false;
 
 	int esc_counter = 0;
 	while (!m_server->All_clients_initialalized())
@@ -371,9 +337,6 @@ vncDesktopThread::run_undetached(void *arg)
 	if (XRichCursorEnabled) m_server->UpdateCursorShape();
 
 	InvalidateRect(NULL,NULL,TRUE);
-	oldtick=GetTimeFunction();
-	oldtick2=GetTimeFunction();
-	int fullpollcounter=0;
 	//*******************************************************
 	// END INIT
 	//*******************************************************
@@ -386,366 +349,318 @@ vncDesktopThread::run_undetached(void *arg)
 	looping=true;
 	SetEvent(m_desktop->restart_event);
 	DWORD lastFullFrameTime = GetTimeFunction();
-	
-	rgncache.assign_union(rfb::Region2D(m_desktop->m_Cliprect));
 
-	if (!PreConnect && !VNC_OSVersion::getInstance()->OS_WIN8 && !VNC_OSVersion::getInstance()->OS_WIN10)
-		m_desktop->m_buffer.GrabRegion(rgncache, true);
+	rgncache.assign_union(rfb::Region2D(m_desktop->m_Cliprect));
 
 	// We set a flag inside the desktop handler here, to indicate it's now safe
 	// to handle clipboard messages
 	m_desktop->SetClipboardActive(TRUE);
 
 	m_desktop->PreventScreensaver(true);
-	
+
 	HANDLE ThreadHandleCheckCursorUpdates = CreateThread(NULL, 0, ThreadCheckCursorUpdates, this, 0, NULL);
-	const DWORD waittime = 33;
+	DWORD nextPass = GetTimeFunction();
+	int passcounter = 0;
 
 	while (looping && !fShutdownOrdered)
-	{		
-		DWORD result;
-	
-		result=WaitForMultipleObjects(_countof(m_desktop->trigger_events), m_desktop->trigger_events, FALSE, waittime);
-		{
-			
-			// We need to wait until restart is done
-			// else wait_timeout goes in to looping while sink window is not ready
-			// if no window could be started in 10 seconds something went wrong, close
-			// desktop thread.
-			DWORD status=WaitForSingleObject(m_desktop->restart_event,10000);
-			if (status==WAIT_TIMEOUT) 
-				looping = false;
-			switch(result)
-			{
-				case WAIT_FAILED:
-					looping = false;
-				break;
-				case WAIT_TIMEOUT:				
-				case WAIT_OBJECT_0 + vncDesktop::UpdateEvent: {
-					ResetEvent(m_desktop->trigger_events[vncDesktop::UpdateEvent]);
-							{
-/*#ifdef _DEBUG
-						static DWORD sLastCopy3 = GetTickCount();
-						DWORD now = GetTickCount();
-						OutputDevMessage("WaitForMultipleObjects result . %d last call delta %4d ms", result, now - sLastCopy3);
-						sLastCopy3 = now;
-#endif*/
-								// MaxCpu() == 100  PowerMode
-							if (settings->getMaxCpu() != 100) {
-								if ((fullpollcounter==10 || fullpollcounter==0 || fullpollcounter==5)) {
-									cpuUsage = usage.GetUsage();
-									int cpu_diff = (int)cpuUsage - (int)settings->getMaxCpu();
-									if (cpu_diff > 0) {
-										// Over target: step up proportionally (faster reaction, min 5ms)
-										MIN_UPDATE_INTERVAL += (DWORD)std::max(5, cpu_diff / 2);
-									} else {
-										// Under target: step down slowly to avoid oscillation (min 5ms)
-										DWORD step = (DWORD)std::max(5, (-cpu_diff) / 4);
-										MIN_UPDATE_INTERVAL = (MIN_UPDATE_INTERVAL > step + MIN_UPDATE_INTERVAL_MIN)
-											? MIN_UPDATE_INTERVAL - step : MIN_UPDATE_INTERVAL_MIN;
-									}
-									if (MIN_UPDATE_INTERVAL<MIN_UPDATE_INTERVAL_MIN) 
-										MIN_UPDATE_INTERVAL=MIN_UPDATE_INTERVAL_MIN;
-									if (MIN_UPDATE_INTERVAL>MIN_UPDATE_INTERVAL_MAX) 
-										MIN_UPDATE_INTERVAL=MIN_UPDATE_INTERVAL_MAX;
-								}
-							}
-							else
-								MIN_UPDATE_INTERVAL = 25;
+	{
+		const DWORD now = GetTimeFunction();
+		const DWORD wait = (int)(nextPass - now) > 0 ? nextPass - now : 0;
+		const DWORD result = WaitForMultipleObjects(_countof(m_desktop->trigger_events), m_desktop->trigger_events, FALSE, wait);
+		if (result == WAIT_FAILED || WaitForSingleObject(m_desktop->trigger_events[vncDesktop::QuitEvent], 0) == WAIT_OBJECT_0)
+			break;
+		if (result == WAIT_OBJECT_0 + vncDesktop::UpdateEvent)
+			ResetEvent(m_desktop->trigger_events[vncDesktop::UpdateEvent]);
+		if (WaitForSingleObject(m_desktop->trigger_events[vncDesktop::FullUpdateEvent], 0) == WAIT_OBJECT_0) {
+			ResetEvent(m_desktop->trigger_events[vncDesktop::FullUpdateEvent]);
+			rgncache.assign_union(m_desktop->m_Cliprect);
+			m_exact_check_pending = true;
+		}
+		if ((int)(nextPass - GetTimeFunction()) > 0)
+			continue;
 
-								// MAX 30fps
-							newtick = GetTimeFunction();
-							// Rate-limit timeouts while processing events immediately.
-							if (result == WAIT_TIMEOUT && newtick - oldtick < MIN_UPDATE_INTERVAL) {
-								Sleep(MIN_UPDATE_INTERVAL - (newtick - oldtick));
-							}
+		// The sink window restarts with the desktop. If it is not up in 10 seconds,
+		// something went wrong.
+		if (WaitForSingleObject(m_desktop->restart_event, 10000) != WAIT_OBJECT_0)
+			break;
 
-								//*******************************************************
-								// RESTART CAPTURE AFTER A DISPLAY CHANGE
-								//*******************************************************
-								if (!m_server->IsThereFileTransBusy(!settings->getFTUserImpersonation()) && (!handle_display_change(rgncache, clipped_updates, updates))) {
-									//failed we need to quit thread
-									looping = false;
-									break;
-								}
-								//*******************************************************
-								// END SCREEN DISPLAY HAS CHANGED
-								//*******************************************************
-							
-								////////////////////////////////////////////////////////////////////////////////
-								// END DYNAMIC CHANGES
-								////////////////////////////////////////////////////////////////////////////////
-
-								// CALCULATE CHANGES
-								m_desktop->m_UltraEncoder_used = m_desktop->m_server->IsThereAUltraEncodingClient();
-								m_desktop->m_Ultra2Encoder_used = m_desktop->m_server->IsThereAUltra2EncodingClient();
-
-								omni_mutex_lock l(m_desktop->m_update_lock, 275);
-								const bool updatewanted = m_desktop->m_server->UpdateWanted() || !initialupdate;
-								if (updatewanted || m_exact_check_pending) {
-									//omni_mutex_lock l(m_desktop->m_update_lock, 275);
-									oldtick=newtick;
-									bool cursormoved = false;
-									POINT cursorpos;
-									if (GetCursorPos(&cursorpos) && ((cursorpos.x != oldcursorpos.x) ||(cursorpos.y != oldcursorpos.y))) {
-										cursormoved = TRUE;
-										oldcursorpos = rfb::Point(cursorpos);
-										m_desktop->m_server->UpdateMouse();
-										if (MyGetCursorInfo) {
-											MyCURSORINFO cinfo;
-											cinfo.cbSize=sizeof(MyCURSORINFO);
-											MyGetCursorInfo(&cinfo);
-											m_desktop->m_hcursor = cinfo.hCursor;
-										}
-									}
-									else if (MyGetCursorInfo) {
-										// The pointer did not move, but the application may have
-										// changed the cursor shape since the last pass (see
-										// ThreadCheckCursorUpdates). Keep the last handle while
-										// the cursor is hidden (NULL).
-										MyCURSORINFO cinfo;
-										cinfo.cbSize=sizeof(MyCURSORINFO);
-										if (MyGetCursorInfo(&cinfo) && cinfo.hCursor != NULL)
-											m_desktop->m_hcursor = cinfo.hCursor;
-									}
-
-									//****************************************************************************
-									//************* Check for moved windows
-									//****************************************************************************
-									// Back removed, to many artifacts
-									bool s_moved = m_desktop->CalcCopyRects(updates);
-									do_polling(rgncache, fullpollcounter, cursormoved);
-
-									// PROCESS THE MOUSE POINTER
-									// Some of the hard work is done in clients, some here
-									// This code fetches the desktop under the old pointer position
-									// but the client is responsible for actually encoding and sending
-									// it when required.
-									// This code also renders the pointer and saves the rendered position
-									// Clients include this when rendering updates.
-									// The code is complicated in this way because we wish to avoid 
-									// rendering parts of the screen the mouse moved through between
-									// client updates, since in practice they will probably not have changed.
-								
-									if (cursormoved && !m_desktop->m_cursorpos.is_empty()) {
-										// Cursor position seems to be outsite the bounding
-										// When you make the screen smaller
-										// add extra check
-										rfb::Rect rect;
-										int x = m_desktop->m_cursorpos.tl.x;
-										int w = m_desktop->m_cursorpos.br.x-x;
-										int y = m_desktop->m_cursorpos.tl.y;
-										int h = m_desktop->m_cursorpos.br.y-y;
-										if (ClipRect(&x, &y, &w, &h, m_desktop->m_bmrect.tl.x, m_desktop->m_bmrect.tl.y,
-												m_desktop->m_bmrect.br.x+m_desktop->m_bmrect.tl.x, m_desktop->m_bmrect.br.y+m_desktop->m_bmrect.tl.y)) {
-											rect.tl.x = x;
-											rect.br.x = x+w;
-											rect.tl.y = y;
-											rect.br.y = y+h;
-											rgncache.assign_union(rect);
-										}
-									}
-									
-
-									{
-										// Prevent any clients from accessing the Buffer
-										omni_mutex_lock ll(m_desktop->m_update_lock,276);
-										
-										// CHECK FOR COPYRECTS
-										// This actually just checks where the Foreground window is
-										// Back added, no need to stop polling during move
-										if ((cpuUsage < settings->getMaxCpu()/2) && !s_moved)
-											s_moved=m_desktop->CalcCopyRects(updates);
-										
-										// GRAB THE DISPLAY
-										// Fetch data from the display to our display cache.
-										// Update the scaled rects when using server side scaling
-										if (PreConnect && m_desktop->m_server->IsEncoderSet())
-											m_desktop->m_buffer.WriteMessageOnScreenPreConnect();
-										else if (!PreConnect)
-											m_desktop->m_buffer.GrabRegion(rgncache, capture);
-
-										capture=true;
-											
-										XRichCursorEnabled = (FALSE != m_desktop->m_server->IsXRichCursorEnabled());
-
-										if (XRichCursorEnabled) {
-											if (m_desktop->m_hcursor != m_desktop->m_hOldcursor || m_desktop->m_buffer.IsShapeCleared()) {
-												m_desktop->m_hOldcursor = m_desktop->m_hcursor;
-												m_desktop->m_buffer.SetCursorPending(TRUE);
-												m_desktop->m_buffer.GrabMouse();
-												m_desktop->m_server->UpdateMouse();
-												rfb::Rect rect;
-												int x = m_desktop->m_cursorpos.tl.x;
-												int w = m_desktop->m_cursorpos.br.x-x;
-												int y = m_desktop->m_cursorpos.tl.y;
-												int h = m_desktop->m_cursorpos.br.y-y;
-												if (ClipRect(&x, &y, &w, &h, m_desktop->m_bmrect.tl.x, m_desktop->m_bmrect.tl.y,
-												m_desktop->m_bmrect.br.x+m_desktop->m_bmrect.tl.x, m_desktop->m_bmrect.br.y+m_desktop->m_bmrect.tl.y)) {
-													rect.tl.x = x;
-													rect.br.x = x+w;
-													rect.tl.y = y;
-													rect.br.y = y+h;
-													rgncache.assign_union(rect);
-												}
-												m_server->UpdateCursorShape();
-											}
-										}
-										else {
-											// Render the mouse
-											m_desktop->m_buffer.GrabMouse();
-											if (cursormoved) {
-												// Inform clients that it has moved
-												m_desktop->m_server->UpdateMouse();
-												// Get the buffer to fetch the pointer bitmap
-												if (!m_desktop->m_cursorpos.is_empty())	{
-													rfb::Rect rect;
-													int x = m_desktop->m_cursorpos.tl.x;
-													int w = m_desktop->m_cursorpos.br.x-x;
-													int y = m_desktop->m_cursorpos.tl.y;
-													int h = m_desktop->m_cursorpos.br.y-y;
-													if (ClipRect(&x, &y, &w, &h, m_desktop->m_bmrect.tl.x, m_desktop->m_bmrect.tl.y,
-															m_desktop->m_bmrect.br.x+m_desktop->m_bmrect.tl.x, m_desktop->m_bmrect.br.y+m_desktop->m_bmrect.tl.y)) {
-														rect.tl.x = x;
-														rect.br.x = x+w;
-														rect.tl.y = y;
-														rect.br.y = y+h;
-														rgncache.assign_union(rect);
-													}
-												}
-											}
-										}	
-										
-											
-										// SCAN THE CHANGED REGION FOR ACTUAL CHANGES
-										// Polling returns hints as to areas that may have changed.
-										// We check the suggested areas, and just send the ones that
-										// have actually changed.
-										// Note that we deliberately don't check the copyrect destination
-										// here, to reduce the overhead & the likelihood of corrupting the
-										// backbuffer contents.
-										rfb::Region2D checkrgn;
-										rfb::Region2D changedrgn;
-										rfb::Region2D cachedrgn;
-											
-										//Update the backbuffer for the copyrect region
-										if (!clipped_updates.get_copied_region().is_empty()) {
-											rfb::UpdateInfo update_info;
-											rfb::RectVector::const_iterator i;
-											clipped_updates.get_update(update_info);
-											if (!update_info.copied.empty()) 
-												for (i=update_info.copied.begin(); i!=update_info.copied.end(); i++) 						
-													m_desktop->m_buffer.CopyRect(*i, update_info.copy_delta);
-										}
-										//Remove the copyrect region from the other updates																
-										checkrgn = rgncache.subtract(clipped_updates.get_copied_region());	
-										//make sure the copyrect is checked next update
-										if (!clipped_updates.get_copied_region().is_empty() && (cpuUsage < settings->getMaxCpu()/2)) {
-
-											rfb::UpdateInfo update_info;
-											rfb::RectVector::const_iterator i;
-											clipped_updates.get_update(update_info);
-											if (!update_info.copied.empty())  {
-												for (i=update_info.copied.begin(); i!=update_info.copied.end(); i++) {
-													rfb::Rect rect;
-													rect.br.x=i->br.x+4;
-													rect.br.y=i->br.y+4;
-													rect.tl.x=i->tl.x-4;
-													rect.tl.y=i->tl.y-4;
-													rgncache=rgncache.union_(rect);
-													rfb::Rect src = rect.translate(update_info.copy_delta.negate());
-													src = src.intersect(m_desktop->m_Cliprect);
-													rgncache=rgncache.union_(src);
-												}
-											}
-										}
-										else
-											rgncache = clipped_updates.get_copied_region();
-
-										
-										//Check all regions for changed and cached parts
-										//This is very cpu intensive, only check once for all viewers
-										//checkrgn = checkrgn.intersect(m_desktop->m_Cliprect);
-
-										if (!checkrgn.is_empty()) {
-											bool fullframe = false;
-											if (m_desktop->m_Ultra2Encoder_used && updatewanted) {
-												// Time-based full-frame: every 2s regardless of frame rate.
-												// Previously frame-count-based (every 10 frames) which
-												// caused CPU spikes at high fps and missed refreshes when throttled.
-												DWORD nowFF = GetTimeFunction();
-												if (nowFF - lastFullFrameTime >= 2000) {
-													lastFullFrameTime = nowFF;
-													checkrgn.assign_union(m_desktop->m_Cliprect);
-													fullframe = true;
-												}
-											}
-
-											// Force a full initial update so the viewer receives the entire
-											// current frame, avoiding the multi-monitor "initial black screen"
-											// where the first incremental update is empty.
-											if (!initialupdate) {
-												checkrgn.assign_union(m_desktop->m_Cliprect);
-												fullframe = true;
-											}
-
-											if (m_exact_check_pending) {
-												const int accuracy = m_desktop->m_buffer.GetAccuracy();
-												m_desktop->m_buffer.SetAccuracy(1);
-												m_desktop->m_buffer.CheckRegion(changedrgn,cachedrgn, checkrgn, fullframe);
-												m_desktop->m_buffer.SetAccuracy(accuracy);
-												// The CopyRect area was left out of this check and is checked next pass
-												if (clipped_updates.get_copied_region().is_empty())
-													m_exact_check_pending = false;
-											}
-											else
-												m_desktop->m_buffer.CheckRegion(changedrgn,cachedrgn, checkrgn, fullframe);
-										}
-
-										m_server->initialCapture_done();
-										if (!initialupdate) {
-											m_server->InitialUpdate(true);
-											initialupdate=true;
-											m_desktop->m_old_monitor = m_desktop->m_old_monitor == MULTI_MON_ALL ? 1 : MULTI_MON_ALL;
-										}
-										updates.add_changed(changedrgn);
-										updates.add_cached(cachedrgn);
-												
-										clipped_updates.get_update(m_server->GetUpdateTracker());
-									}  // end mutex lock
-
-									// Clear the update tracker and region cache an solid
-									clipped_updates.clear();
-									// screen blanking
-									if (m_desktop->m_screen_in_powersave && !VNC_OSVersion::getInstance()->CaptureAlphaBlending()) {
-										DWORD new_timer=GetTickCount();
-										if ((new_timer-monitor_sleep_timer)>500) {
-											SendMessage(m_desktop->m_hwnd,WM_SYSCOMMAND,SC_MONITORPOWER,(LPARAM)2);
-											monitor_sleep_timer=new_timer;
-										}
-									}
-
-					#ifdef AVILOG
-									if (m_desktop->AviGen) m_desktop->AviGen->AddFrame((BYTE*)m_desktop->m_DIBbits);
-					#endif
-								}
-							}
-						}
-					break;
-
-				case WAIT_OBJECT_0 + vncDesktop::FullUpdateEvent:
-					rgncache.assign_union(m_desktop->m_Cliprect);
-					m_exact_check_pending = true;
-					ResetEvent(m_desktop->trigger_events[vncDesktop::FullUpdateEvent]);
-					break;
-				case WAIT_OBJECT_0 + vncDesktop::QuitEvent:
-					//break to close
-					looping = false;
-					ResetEvent(m_desktop->trigger_events[vncDesktop::QuitEvent]);
-					break;
+		// MaxCpu() == 100  PowerMode
+		if (settings->getMaxCpu() != 100) {
+			if (passcounter == 0 || passcounter == 5 || passcounter == 10) {
+				cpuUsage = usage.GetUsage();
+				int cpu_diff = (int)cpuUsage - (int)settings->getMaxCpu();
+				if (cpu_diff > 0) {
+					// Over target: step up proportionally (faster reaction, min 5ms)
+					MIN_UPDATE_INTERVAL += (DWORD)std::max(5, cpu_diff / 2);
+				} else {
+					// Under target: step down slowly to avoid oscillation (min 5ms)
+					DWORD step = (DWORD)std::max(5, (-cpu_diff) / 4);
+					MIN_UPDATE_INTERVAL = (MIN_UPDATE_INTERVAL > step + MIN_UPDATE_INTERVAL_MIN)
+						? MIN_UPDATE_INTERVAL - step : MIN_UPDATE_INTERVAL_MIN;
+				}
+				if (MIN_UPDATE_INTERVAL<MIN_UPDATE_INTERVAL_MIN)
+					MIN_UPDATE_INTERVAL=MIN_UPDATE_INTERVAL_MIN;
+				if (MIN_UPDATE_INTERVAL>MIN_UPDATE_INTERVAL_MAX)
+					MIN_UPDATE_INTERVAL=MIN_UPDATE_INTERVAL_MAX;
 			}
 		}
-		
+		else
+			MIN_UPDATE_INTERVAL = 25;
+		passcounter = (passcounter + 1) % 20;
+		nextPass = GetTimeFunction() + std::max<DWORD>(MIN_UPDATE_INTERVAL, 1000 / settings->getMaxFPS());
+
+		if (!handle_display_change(rgncache, clipped_updates, updates))
+			break;
+		update_app_lockout();
+
+		m_desktop->m_UltraEncoder_used = m_desktop->m_server->IsThereAUltraEncodingClient();
+		m_desktop->m_Ultra2Encoder_used = m_desktop->m_server->IsThereAUltra2EncodingClient();
+
+		// Recovery and the retry from GDI run also while nobody wants updates.
+		if (!PreConnect && !m_appLockout && m_desktop->MaintainSource()) {
+			rgncache.assign_union(m_desktop->m_Cliprect);
+			m_exact_check_pending = true;
+		}
+
+		bool updatewanted;
+		{
+			omni_mutex_lock l(m_desktop->m_update_lock, 274);
+			updatewanted = m_desktop->m_server->UpdateWanted() || !initialupdate;
+		}
+		// A seeding or recovering source must reach its deadlines also while nobody wants updates.
+		const bool seeding = !PreConnect && (!m_desktop->m_source || !m_desktop->m_source->ready());
+		if (!updatewanted && !m_exact_check_pending && !seeding)
+			continue;
+
+		CaptureSource* source = (PreConnect || m_appLockout) ? NULL : m_desktop->m_source.get();
+		CaptureSource::PrepareResult prepared = { CaptureSource::Prepared::Nothing, S_OK };
+		if (source) {
+			prepared = source->prepare();
+			if (prepared.kind == CaptureSource::Prepared::Failed) {
+				source->finish();
+				m_desktop->CaptureFailed(prepared.error);
+				rgncache.assign_union(m_desktop->m_Cliprect);
+				m_exact_check_pending = true;
+				// Null while a lost duplication waits for the next pass.
+				source = m_desktop->m_source.get();
+				prepared = source ? source->prepare() : CaptureSource::PrepareResult{ CaptureSource::Prepared::Nothing, S_OK };
+			}
+		}
+
+		{
+			omni_mutex_lock l(m_desktop->m_update_lock, 275);
+			const vncDesktop::CursorSnapshot cursor = m_desktop->TakeCursorSnapshot();
+			const bool cursormoved = cursor.pos.x != oldcursorpos.x || cursor.pos.y != oldcursorpos.y;
+			if (cursormoved) {
+				oldcursorpos = rfb::Point(cursor.pos);
+				m_desktop->idle_counter = 0;
+				m_desktop->m_server->UpdateMouse();
+			}
+			XRichCursorEnabled = (FALSE != m_desktop->m_server->IsXRichCursorEnabled());
+			// The viewers show the cursor at the previous footprint until that area is checked.
+			const rfb::Rect cursorArea = (source && !XRichCursorEnabled) ? cursor.footprint : rfb::Rect();
+			rgncache.assign_union(m_desktop->m_cursorFootprint);
+			rgncache.assign_union(cursorArea);
+
+			if (prepared.kind == CaptureSource::Prepared::Frames)
+				source->commit(rgncache);
+			if (source && source->takeExactCheck())
+				m_exact_check_pending = true;
+			// Moved windows become CopyRect only on a captured frame.
+			const bool liveFrame = source && source->ready();
+			const bool copyRects = liveFrame && source->usesCopyRects();
+			bool s_moved = copyRects && m_desktop->CalcCopyRects(updates);
+			if (m_appLockout) {
+				m_desktop->m_buffer.WriteMessageOnScreen("UltraVVNC running as application doesn't \nhave permission to acces \nUAC protected windows.\n\nScreen is locked until the remote user \nunlock this window");
+				rgncache.assign_union(rfb::Rect(0, 0, 300, 120));
+			}
+
+			// CHECK FOR COPYRECTS
+			// This actually just checks where the Foreground window is
+			// Back added, no need to stop polling during move
+			if (copyRects && (cpuUsage < settings->getMaxCpu()/2) && !s_moved)
+				s_moved=m_desktop->CalcCopyRects(updates);
+
+			// A copy reads the back buffer, which still holds the previous cursor, and its
+			// destination is left out of the check: check the area instead when a copy comes
+			// within a scale cell of either cursor footprint.
+			const rfb::Region2D cursorRegion = rfb::Region2D(m_desktop->m_cursorFootprint).union_(rfb::Region2D(cursorArea));
+			if (!cursorRegion.is_empty() && !clipped_updates.get_copied_region().is_empty()) {
+				rfb::UpdateInfo copies;
+				clipped_updates.get_update(copies);
+				const int margin = m_desktop->m_buffer.GetScale();
+				bool nearCursor = false;
+				for (const rfb::Rect& dest : copies.copied) {
+					const rfb::Rect grown(dest.tl.x - margin, dest.tl.y - margin, dest.br.x + margin, dest.br.y + margin);
+					if (!cursorRegion.intersect(rfb::Region2D(grown)).is_empty() ||
+						!cursorRegion.intersect(rfb::Region2D(grown.translate(copies.copy_delta.negate()))).is_empty())
+						nearCursor = true;
+				}
+				if (nearCursor) {
+					rgncache.assign_union(clipped_updates.get_copied_region());
+					clipped_updates.clear();
+				}
+			}
+
+			// The cursor is in the DIB only from here until the check has copied it to the
+			// back buffer, so the DIB holds a clean desktop between passes.
+			const rfb::Rect drawnCursor = liveFrame ? cursorArea : rfb::Rect();
+			if (!drawnCursor.is_empty())
+				m_desktop->DrawSoftwareCursor(cursor);
+
+			// Scale the area into the viewer buffer. The source already wrote the pixels.
+			bool validFrame;
+			if (PreConnect) {
+				// The picker is drawn again each pass, maybe with a new session list.
+				m_desktop->m_buffer.WriteMessageOnScreenPreConnect();
+				rgncache.assign_union(m_desktop->m_Cliprect);
+				validFrame = true;
+			}
+			else {
+				m_desktop->m_buffer.GrabRegion(rgncache);
+				validFrame = m_appLockout || liveFrame;
+			}
+
+			if (XRichCursorEnabled && (m_desktop->m_hcursor != m_desktop->m_hOldcursor || m_desktop->m_buffer.IsShapeCleared())) {
+				m_desktop->m_hOldcursor = m_desktop->m_hcursor;
+				m_desktop->m_buffer.SetCursorPending(TRUE);
+				m_desktop->m_server->UpdateMouse();
+				m_server->UpdateCursorShape();
+			}
+
+			// SCAN THE CHANGED REGION FOR ACTUAL CHANGES
+			// Polling returns hints as to areas that may have changed.
+			// We check the suggested areas, and just send the ones that
+			// have actually changed.
+			// Note that we deliberately don't check the copyrect destination
+			// here, to reduce the overhead & the likelihood of corrupting the
+			// backbuffer contents.
+			rfb::Region2D checkrgn;
+			rfb::Region2D changedrgn;
+			rfb::Region2D cachedrgn;
+
+			//Update the backbuffer for the copyrect region
+			if (!clipped_updates.get_copied_region().is_empty()) {
+				rfb::UpdateInfo update_info;
+				rfb::RectVector::const_iterator i;
+				clipped_updates.get_update(update_info);
+				if (!update_info.copied.empty()) 
+					for (i=update_info.copied.begin(); i!=update_info.copied.end(); i++) 						
+						m_desktop->m_buffer.CopyRect(*i, update_info.copy_delta);
+			}
+			//Remove the copyrect region from the other updates																
+			checkrgn = rgncache.subtract(clipped_updates.get_copied_region());	
+			//make sure the copyrect is checked next update
+			if (!validFrame) {
+				// Keep the region for the first complete frame.
+			}
+			else if (!clipped_updates.get_copied_region().is_empty() && (cpuUsage < settings->getMaxCpu()/2)) {
+
+				rfb::UpdateInfo update_info;
+				rfb::RectVector::const_iterator i;
+				clipped_updates.get_update(update_info);
+				if (!update_info.copied.empty())  {
+					for (i=update_info.copied.begin(); i!=update_info.copied.end(); i++) {
+						rfb::Rect rect;
+						rect.br.x=i->br.x+4;
+						rect.br.y=i->br.y+4;
+						rect.tl.x=i->tl.x-4;
+						rect.tl.y=i->tl.y-4;
+						rgncache=rgncache.union_(rect);
+						rfb::Rect src = rect.translate(update_info.copy_delta.negate());
+						src = src.intersect(m_desktop->m_Cliprect);
+						rgncache=rgncache.union_(src);
+					}
+				}
+			}
+			else
+				rgncache = clipped_updates.get_copied_region();
+
+
+			//Check all regions for changed and cached parts
+			//This is very cpu intensive, only check once for all viewers
+			//checkrgn = checkrgn.intersect(m_desktop->m_Cliprect);
+
+			// A cursor drawn or erased, or the picker's text, can differ from the back buffer
+			// only in thin lines, which the sampled check can miss: compare those in full.
+			rfb::Region2D exactArea = rfb::Region2D(m_desktop->m_cursorFootprint).union_(rfb::Region2D(drawnCursor));
+			if (PreConnect)
+				exactArea.assign_union(m_desktop->m_Cliprect);
+			const rfb::Region2D cursorCheck = validFrame ? checkrgn.intersect(exactArea) : rfb::Region2D();
+			checkrgn = checkrgn.subtract(cursorCheck);
+			if (validFrame && !cursorCheck.is_empty()) {
+				const int accuracy = m_desktop->m_buffer.GetAccuracy();
+				m_desktop->m_buffer.SetAccuracy(1);
+				m_desktop->m_buffer.CheckRegion(changedrgn, cachedrgn, cursorCheck, false);
+				m_desktop->m_buffer.SetAccuracy(accuracy);
+			}
+			if (validFrame && (!checkrgn.is_empty() || !cursorCheck.is_empty())) {
+				bool fullframe = false;
+				if (m_desktop->m_Ultra2Encoder_used && updatewanted) {
+					// Time-based full-frame: every 2s regardless of frame rate.
+					// Previously frame-count-based (every 10 frames) which
+					// caused CPU spikes at high fps and missed refreshes when throttled.
+					DWORD nowFF = GetTimeFunction();
+					if (nowFF - lastFullFrameTime >= 2000) {
+						lastFullFrameTime = nowFF;
+						checkrgn.assign_union(m_desktop->m_Cliprect);
+						fullframe = true;
+					}
+				}
+
+				// Force a full initial update so the viewer receives the entire
+				// current frame, avoiding the multi-monitor "initial black screen"
+				// where the first incremental update is empty.
+				if (!initialupdate) {
+					checkrgn.assign_union(m_desktop->m_Cliprect);
+					fullframe = true;
+				}
+
+				if (m_exact_check_pending) {
+					const int accuracy = m_desktop->m_buffer.GetAccuracy();
+					m_desktop->m_buffer.SetAccuracy(1);
+					m_desktop->m_buffer.CheckRegion(changedrgn,cachedrgn, checkrgn, fullframe);
+					m_desktop->m_buffer.SetAccuracy(accuracy);
+					// The CopyRect area was left out of this check and is checked next pass
+					if (clipped_updates.get_copied_region().is_empty())
+						m_exact_check_pending = false;
+				}
+				else
+					m_desktop->m_buffer.CheckRegion(changedrgn,cachedrgn, checkrgn, fullframe);
+
+				m_server->initialCapture_done();
+				if (!initialupdate) {
+					m_server->InitialUpdate(true);
+					initialupdate=true;
+				}
+			}
+			m_desktop->RestoreSoftwareCursor();
+			// Without a check the viewers still show the previous footprint.
+			if (validFrame)
+				m_desktop->m_cursorFootprint = drawnCursor;
+			updates.add_changed(changedrgn);
+			updates.add_cached(cachedrgn);
+
+			clipped_updates.get_update(m_server->GetUpdateTracker());
+		}
+
+		if (source)
+			source->finish();
+
+		// Clear the update tracker and region cache an solid
+		clipped_updates.clear();
+		// screen blanking
+		if (m_desktop->m_screen_in_powersave && (!VNC_OSVersion::getInstance()->CaptureAlphaBlending() || m_desktop->CapturesWithDxgi())) {
+			DWORD new_timer=GetTickCount();
+			if ((new_timer-monitor_sleep_timer)>500) {
+				SendMessage(m_desktop->m_hwnd,WM_SYSCOMMAND,SC_MONITORPOWER,(LPARAM)2);
+				monitor_sleep_timer=new_timer;
+			}
+		}
+
+#ifdef AVILOG
+		if (m_desktop->AviGen) m_desktop->AviGen->AddFrame((BYTE*)m_desktop->m_DIBbits);
+#endif
 	}//while
 	looping = false;
 	m_server->KillAuthClients();

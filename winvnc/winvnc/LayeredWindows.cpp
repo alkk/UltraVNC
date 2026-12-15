@@ -571,7 +571,9 @@ LRESULT CALLBACK LayeredWindows::WndBorderProc(HWND hwnd, UINT uMsg, WPARAM wPar
         SelectObject(hdc, hPen);
         SelectObject(hdc, hFont);
 
-        Rectangle(hdc, rect.left, rect.top, rect.right, rect.bottom);
+        RECT frame;
+        GetClientRect(hwnd, &frame);
+        Rectangle(hdc, frame.left, frame.top, frame.right, frame.bottom);
         SetTextColor(hdc, RGB(255, 0, 0));
         SetBkMode(hdc, TRANSPARENT);
         

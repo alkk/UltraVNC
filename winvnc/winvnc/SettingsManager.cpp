@@ -582,7 +582,7 @@ void SettingsManager::load()
 	m_pref_MaxCpu = iniFile.ReadInt("poll", "MaxCpu2", m_pref_MaxCpu);
 	if (m_pref_MaxCpu == 0)
 		m_pref_MaxCpu = 100;
-	m_pref_MaxFPS = iniFile.ReadInt("poll", "MaxFPS", m_pref_MaxFPS);
+	setMaxFPS(iniFile.ReadInt("poll", "MaxFPS", m_pref_MaxFPS));
 	
 	// Language setting
 	iniFile.ReadString("admin", "Language", m_pref_language, 16);
