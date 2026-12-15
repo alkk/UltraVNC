@@ -1104,7 +1104,6 @@ vncClientThread::InitGiiVersion()
 // RDV 2010-4-10
 // Ask user Permission Accept/Reject
 // Interactive, destop depended
-#ifndef SC_20
 BOOL
 vncClientThread::FilterClients_Ask_Permission()
 {
@@ -1150,7 +1149,6 @@ vncClientThread::FilterClients_Ask_Permission()
 	}
 	return TRUE;
 }
-#endif // SC_20
 
 // RDV 2010-4-10
 // Filter Blacklisted are refused connection
@@ -1265,7 +1263,6 @@ void vncClientThread::SendConnFailed(const char* szMessage)
 
 void vncClientThread::LogAuthResult(bool success, bool isconnected)
 {
-#ifndef SC_20
 	if (!success)
 	{
 		vnclog.Print(LL_CONNERR, VNCLOG("authentication failed\n"));
@@ -1301,7 +1298,6 @@ void vncClientThread::LogAuthResult(bool success, bool isconnected)
 			FreeLibrary(hModule);
 		}
 	}
-#endif // SC_20
 }
 
 BOOL
@@ -1340,13 +1336,11 @@ vncClientThread::InitAuthenticate()
 	}
 	else {
 		// RDV 2010-4-10
-#ifndef SC_20
 		if (!FilterClients_Ask_Permission())
 		{
 			SendConnFailed("Your connection has been rejected.");
 			return FALSE;
 		}
-#endif // SC_20
 		if (!AuthenticateLegacyClient(true)) {
 			return FALSE;
 		}
@@ -1400,7 +1394,6 @@ vncClientThread::InitAuthenticate()
 		}
 	}
 
-#ifndef SC_20
 	// Check the FilterClients thing after final auth
 	if (strlen(m_client->infoMsg) > 0)
 	{
@@ -1424,7 +1417,6 @@ vncClientThread::InitAuthenticate()
 		vnclog.Print(LL_CLIENTS, VNCLOG("Your connection has been rejected.\n"));
 		return FALSE;
 	}
-#endif // SC_20
 
 	// If the client wishes to have exclusive access then remove other clients
 	if (settings->getConnectPriority() == 3 && !m_shared)
@@ -4391,12 +4383,10 @@ vncClientThread::run(void* arg)
 		{
 			// sf@2004 - An unlogged user can't access to FT
 			bool fUserOk = true;
-#ifndef SC_20
 			if (settings->getFTUserImpersonation())
 			{
 				fUserOk = m_client->DoFTUserImpersonation();
 			}
-#endif // SC_20
 
 			if (settings->RunningFromExternalService() && settings->getFTUserImpersonation() &&
 				(!fUserOk || !CheckFTDesktop(NULL, true))) {
@@ -5404,14 +5394,12 @@ vncClientThread::run(void* arg)
 			// Unknown message, so fail!
 			m_client->cl_connected = FALSE;
 		}
-#ifndef SC_20
 		// sf@2005 - Cancel File Transfer User impersonation if possible
 		// We do it here to ensure impersonation is cancelled
 		if (settings->getFTUserImpersonation())
 		{
 			m_client->UndoFTUserImpersonation();
 		}
-#endif // SC_20
 	}
 
 	if (fShutdownOrdered) {
@@ -5463,7 +5451,6 @@ vncClientThread::run(void* arg)
 	//////////////////
 	// LOG it also in the event
 	//////////////////
-#ifndef SC_20
 	typedef BOOL(*LogeventFn)(char* machine, char* user, int clientId, bool isinteractive, char* szMslogonLog);
 	LogeventFn Logevent = 0;
 	char szCurrentDir[MAX_PATH];
@@ -5476,7 +5463,6 @@ vncClientThread::run(void* arg)
 		Logevent((char*)m_client->GetClientNameName(), (char*)m_client->GetClientDomainUsername(), m_client->GetClientId(), m_client->m_keyboardenabled && m_client->m_pointerenabled, settings->getLogFile());
 		FreeLibrary(hModule);
 	}
-#endif // SC_20
 
 	// Disable the protocol to ensure that the update thread
 	// is not accessing the desktop and buffer objects
@@ -7683,7 +7669,6 @@ bool vncClient::MyGetFileSize(char* szFilePath, ULARGE_INTEGER* n2FileSize)
 	return true;
 }
 
-#ifndef SC_20
 bool vncClient::DoFTUserImpersonation()
 {
 	vnclog.Print(LL_INTERR, VNCLOG("%%%%%%%%%%%%%% vncClient::DoFTUserImpersonation - Call\n"));
@@ -7792,7 +7777,6 @@ void vncClient::UndoFTUserImpersonation()
 		CloseHandle(m_hPToken);
 	m_hPToken = 0;
 }
-#endif // SC_20
 
 // 10 April 2008 jdp paquette@atnetsend.net
 // This can crash as we can not send middle in an update...

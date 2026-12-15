@@ -30,7 +30,6 @@
 #include "vncmenu.h"
 #include "SettingsManager.h"
 #include "Localization.h" // ACT : Add localization on messages
-#include "ScSelect.h"
 
 #pragma comment(lib, "iphlpapi.lib")
 
@@ -362,16 +361,6 @@ vncClientId vncServer::AddClient(VSocket* socket, BOOL auth, BOOL shared, int ca
 			strncat_s(szInfo, 255, ", ", _TRUNCATE);
 		}
 
-#ifdef SC_20		
-		wchar_t szTitle2[256] = { 0 };
-		wchar_t szInfo2[256] = { 0 };
-
-		_snwprintf_s(szInfo2, 255, L"%s %s %s", ScSelect::Balloon1A, ScSelect::Balloon1B, ScSelect::Balloon1C);
-		_snwprintf_s(szTitle2, 255, L"%s", ScSelect::Balloon1Title);
-		vncMenu::NotifyBalloon(szInfo2, szTitle2);
-		return clientid;
-#endif // SC_20
-
 		if (m_unauthClients.size() > 0) {
 			szInfo[strlen(szInfo) - 2] = '\0';
 			wchar_t temp[256] = { 0 };
@@ -484,21 +473,6 @@ vncServer::Authenticated(vncClientId clientid)
 
 	if (client != NULL) {
 
-#ifdef SC_20
-		wchar_t szTitle[256] = { 0 };
-		wchar_t szInfo[256] = { 0 };
-
-		_snwprintf_s(szInfo, 255, L"%s %s %s", ScSelect::Balloon2A, ScSelect::Balloon2B, ScSelect::Balloon2C);
-		if (settings->getNotification() && strlen(client->infoMsg) > 0) {
-			// client->infoMsg may be UTF-8 (new Unicode path) or CP_ACP (legacy viewer)
-			wchar_t infoMsgW[256] = { 0 };
-			UINT cp = client->infoMsgIsUtf8 ? CP_UTF8 : CP_ACP;
-			MultiByteToWideChar(cp, 0, client->infoMsg, -1, infoMsgW, _countof(infoMsgW));
-			_snwprintf_s(szInfo, 255, L"%s", infoMsgW);
-		}
-		_snwprintf_s(szTitle, 255, L"%s", ScSelect::Balloon2Title);
-		vncMenu::NotifyBalloon(szInfo, szTitle);
-#else
 		// adzm 2009-07-05 - Balloon
 		if (settings->getScPrompt()) {
 			wchar_t szInfo[256] = { 0 };
@@ -538,7 +512,6 @@ vncServer::Authenticated(vncClientId clientid)
 				vncMenu::NotifyBalloon(szInfo);
 			}
 		}
-#endif // SC_20
 	}
 	vnclog.Print(LL_INTINFO, VNCLOG("Authenticated() done\n"));
 	vnclog.Print(LL_LOGSCREEN, "Viewer authenticated");
@@ -1207,9 +1180,6 @@ vncServer::KillSockConnect()
 BOOL
 vncServer::EnableConnections(BOOL On)
 {
-#ifdef SC_20
-	return TRUE;
-#endif // SC_20
 	// Are we being asked to switch socket connects on or off?
 	if (On) {
 		// Is there a listening socket?
@@ -1295,9 +1265,6 @@ vncServer::SockConnected()
 BOOL
 vncServer::EnableHTTPConnect(BOOL enable)
 {
-#ifdef SC_20
-	return TRUE;
-#endif // SC_20
 	m_enableHttpConn = enable;
 	if (enable && m_socketConn)
 	{

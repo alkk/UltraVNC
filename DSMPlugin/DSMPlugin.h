@@ -29,9 +29,6 @@
 #include <windows.h>
 #include <memory>
 
-#ifdef SC_20
-	class LoadDllFromMemory;
-#endif // SC_20
 
 //adzm - 2009-06-21
 class IPlugin
@@ -176,9 +173,6 @@ private:
 	BYTE* m_pRestBuffer;
 
 	omni_mutex m_TransMutex;
-#ifdef SC_20
-	std::unique_ptr<LoadDllFromMemory> loadDllFromMemory;
-#endif // SC_20
 };
 
 class ConfigHelper

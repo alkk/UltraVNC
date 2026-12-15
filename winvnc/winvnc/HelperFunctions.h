@@ -81,7 +81,6 @@ namespace desktopSelector {
 	BOOL SelectDesktop(char* name, HDESK* new_desktop);
 }
 
-#ifndef SC_20
 namespace serviceHelpers {
 	//bool ExistServiceName(TCHAR* pszAppPath, TCHAR* pszServiceName);
 	void make_upper(std::string& str);
@@ -93,7 +92,6 @@ namespace serviceHelpers {
 	void Real_stop_service();
 	void Set_stop_service_as_admin();
 }
-#endif // SC_20
 
 DWORD MessageBoxSecure(HWND hWnd, LPCTSTR lpText, LPCTSTR lpCaption, UINT uType);
 

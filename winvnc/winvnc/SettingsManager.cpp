@@ -267,18 +267,11 @@ void  SettingsManager::setAllowUserSettingsWithPassword(bool value)
 void SettingsManager::setDefaults()
 {
 	memset(reinterpret_cast<void*>(m_pref_DSMPluginConfig), 0, sizeof(m_pref_DSMPluginConfig));
-#ifdef SC_20
-	strcpy_s(m_pref_DSMPluginConfig, "DSMPluginConfig = SecureVNC; 0; 0x00104001;");
-#endif // SC_20
 	memset(reinterpret_cast<void*>(m_pref_service_commandline), 0, sizeof(m_pref_service_commandline));
 	memset(reinterpret_cast<void*>(m_pref_accept_reject_mesg), 0, sizeof(m_pref_accept_reject_mesg));
 	memset(reinterpret_cast<void*>(m_pref_passwd), 0, sizeof(m_pref_passwd));
 	memset(reinterpret_cast<void*>(m_pref_passwdViewOnly), 0, sizeof(m_pref_passwdViewOnly));
-#ifndef SC_20
 	memset(reinterpret_cast<void*>(m_pref_szDSMPlugin), 0, sizeof(m_pref_szDSMPlugin));
-#else
-	strcpy_s(m_pref_szDSMPlugin, "SecureVNCPlugin.dsm");
-#endif // SC_20
 	
 	memset(reinterpret_cast<void*>(m_pref_authhosts), 0, sizeof(m_pref_authhosts));
 	strcpy(m_pref_authhosts, "?");
@@ -293,7 +286,6 @@ void SettingsManager::setDefaults()
 	m_pref_IdleInputTimeout = 0;
 	m_pref_Primary = true;
 	m_pref_Secondary = false;
-#ifndef SC_20
 	m_pref_AutoPortSelect = TRUE;
 	m_pref_EnableHTTPConnect = TRUE;
 	m_pref_PortNumber = RFB_PORT_OFFSET;
@@ -302,13 +294,6 @@ void SettingsManager::setDefaults()
 	m_pref_EnableTLS = FALSE;
 	m_pref_TLSPort = 6080;
 	memset(m_pref_TLSCertThumbprint, 0, sizeof(m_pref_TLSCertThumbprint));
-#else
-	m_pref_AutoPortSelect = false;
-	m_pref_EnableHTTPConnect = false;
-	m_pref_PortNumber = RFB_PORT_OFFSET;
-	m_pref_EnableConnection = false;
-	m_pref_HttpPortNumber = DISPLAY_TO_HPORT(PORT_TO_DISPLAY(m_pref_PortNumber));
-#endif // SC_20
 
 	m_pref_QuerySetting = 2;
 	m_pref_QueryTimeout = 10;
@@ -326,13 +311,8 @@ void SettingsManager::setDefaults()
 	m_pref_clearconsole = FALSE;
 	m_pref_LockSettings = -1;
 	m_pref_Collabo = false;
-#ifndef SC_20
 	m_pref_Frame = FALSE;
 	m_pref_Notification = FALSE;
-#else
-	m_pref_Frame = true;
-	m_pref_Notification = true;
-#endif // SC_20
 	m_pref_OSD = FALSE;
 	m_pref_NotificationSelection = 0;
 	m_pref_RemoveWallpaper = TRUE;
@@ -362,24 +342,14 @@ void SettingsManager::setDefaults()
 	m_pref_RequireMSLogonIII = false;
 	m_pref_Secure = false;
 	m_pref_NewMSLogon = false;
-#ifdef SC_20
-	m_pref_ReverseAuthRequired = false;
-#else
 	m_pref_ReverseAuthRequired = true;
-#endif
 
 	m_pref_DisableTrayIcon = false;
 	m_pref_Rdpmode = 0;
 	m_pref_Noscreensaver = 0;
-#ifdef SC_20
-	m_pref_Noscreensaver = 1;	
-#endif // SC_20
 	m_pref_LoopbackOnly = false;
 	m_pref_AllowLoopback = true;
 	m_pref_AuthRequired = true;
-#ifdef SC_20
-	m_pref_AuthRequired = false;
-#endif // SC_20
 	m_pref_ConnectPriority = 0;
 
 	m_pref_DebugMode = 0;
@@ -396,14 +366,8 @@ void SettingsManager::setDefaults()
 	m_pref_fRunningFromExternalService = false;
 	m_pref_fRunningFromExternalServiceRdp = false;
 	m_pref_fAutoRestart = false;
-#ifndef SC_20
 	m_pref_ScExit = false;
 	m_pref_ScPrompt = false;
-#else
-	m_pref_ScExit = true;
-	m_pref_ScPrompt = true;
-
-#endif // SC_20
 
 	m_pref_MaxCpu = 100;
 	m_pref_MaxFPS = 25;
@@ -431,7 +395,6 @@ void SettingsManager::load()
 	m_pref_RemoveWallpaper = iniFile.ReadInt("admin", "RemoveWallpaper", m_pref_RemoveWallpaper);
 	m_pref_RemoveEffects = iniFile.ReadInt("admin", "RemoveEffects", m_pref_RemoveEffects);
 	m_pref_RemoveFontSmoothing = iniFile.ReadInt("admin", "RemoveFontSmoothing", m_pref_RemoveFontSmoothing);
-#ifndef SC_20
 	// Disable Tray icon
 	m_pref_DisableTrayIcon = iniFile.ReadInt("admin", "DisableTrayIcon", m_pref_DisableTrayIcon);
 	m_pref_AllowUserSettingsWithPassword = iniFile.ReadInt("admin", "AllowUserSettingsWithPassword", m_pref_AllowUserSettingsWithPassword);
@@ -578,7 +541,6 @@ void SettingsManager::load()
 	m_pref_locdom1 = iniFile.ReadInt("admin_auth", "locdom1", m_pref_locdom1);
 	m_pref_locdom2 = iniFile.ReadInt("admin_auth", "locdom2", m_pref_locdom2);
 	m_pref_locdom3 = iniFile.ReadInt("admin_auth", "locdom3", m_pref_locdom3);
-#endif // SC_20
 	m_pref_MaxCpu = iniFile.ReadInt("poll", "MaxCpu2", m_pref_MaxCpu);
 	if (m_pref_MaxCpu == 0)
 		m_pref_MaxCpu = 100;

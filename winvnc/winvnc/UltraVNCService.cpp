@@ -10,7 +10,6 @@
 #pragma warning(disable: 4996)
 
 
-#ifndef SC_20
 #include "stdhdrs.h"
 #include <windows.h>
 #include <wtsapi32.h>
@@ -1673,4 +1672,3 @@ bool UltraVNCService::IsSessionStillActive(int ID)
 	}
 	return false;
 }
-#endif

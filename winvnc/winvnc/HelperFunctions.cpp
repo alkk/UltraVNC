@@ -75,7 +75,6 @@ void Open_openhub()
 	ShellExecute(0, "open", "https://openhub.net/p/ultravnc", 0, 0, 1);
 }
 
-#ifndef SC_20
 namespace serviceHelpers {
 	void Set_stop_service_as_admin() {
 		char exe_file_name[MAX_PATH];
@@ -311,7 +310,6 @@ namespace serviceHelpers {
 		return bResult;
 	}
 }
-#endif // SC_20
 
 DWORD MessageBoxSecure(HWND hWnd, LPCTSTR lpText, LPCTSTR lpCaption, UINT uType)
 {
@@ -805,7 +803,6 @@ namespace processHelper {
 
 		return result;
 	}
-#ifndef SC_20
 	bool IsServiceRunning() {
 		bool isRunning = false;
 
@@ -838,12 +835,10 @@ namespace processHelper {
 
 		return isRunning;
 	}
-#endif
 	bool IsServiceInstalled()
 	{
 		bool serviceInstalled = false;
 
-#ifndef SC_20
 		// Open the Service Control Manager with permission to enumerate services
 		SC_HANDLE hSCM = ::OpenSCManager(nullptr, nullptr, SC_MANAGER_ENUMERATE_SERVICE);
 		if (hSCM) {
@@ -855,7 +850,6 @@ namespace processHelper {
 			}
 			::CloseServiceHandle(hSCM);
 		}
-#endif // SC_20
 
 		return serviceInstalled;
 	}

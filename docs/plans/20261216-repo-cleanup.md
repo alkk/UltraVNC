@@ -130,10 +130,11 @@ Server sources, add-ons, data.
 
 Server (settings, startup, tray menu, client auth), resources, build.
 
-- [ ] SC_20 is removed with `unifdef -USC_20` on the files that contain it, and the diff is reviewed for the forms listed in "Non-obvious facts". `#ifndef SC_20` code stays, without its guards
-- [ ] `ScSelect.*` and its unguarded includes are removed, and `ScSelect.cpp` is out of `SERVER_SRC`
-- [ ] `winvnc/loadmemory/`, `SC_20/helpdesk.txt`, `res/SecureVNCPlugin.dsm`, the `IDR_TRAYMENU1` menu and the `IDC_TITLEWINDOW` dialog (only `ScSelect.cpp` used it) with its `AFX_DIALOG_LAYOUT` and `DESIGNINFO` entries are deleted
-- [ ] Phase 1 check: all objects are the same except the empty `ScSelect.o`, which is gone. The resources are the same except `RT_MENU` 109 and `RT_DIALOG`/`AFX_DIALOG_LAYOUT` 1208 (`IDC_TITLEWINDOW`), which are gone
+- [x] SC_20 is removed with `unifdef -USC_20` on the files that contain it, and the diff is reviewed for the forms listed in "Non-obvious facts". `#ifndef SC_20` code stays, without its guards
+- [x] `ScSelect.*` and its unguarded includes are removed, and `ScSelect.cpp` is out of `SERVER_SRC`
+- [x] `winvnc/loadmemory/`, `SC_20/helpdesk.txt`, `res/SecureVNCPlugin.dsm`, the `IDR_TRAYMENU1` menu and the `IDC_TITLEWINDOW` dialog (only `ScSelect.cpp` used it) with its `AFX_DIALOG_LAYOUT` and `DESIGNINFO` entries are deleted
+- [x] Phase 1 check: all objects are the same except the empty `ScSelect.o`, which is gone. The resources are the same except `RT_MENU` 109 and `RT_DIALOG`/`AFX_DIALOG_LAYOUT` 1208 (`IDC_TITLEWINDOW`), which are gone
+- ➕ the control IDs that only `IDC_TITLEWINDOW` used (`IDC_LIST`, `IDC_TEXTTOP`/`MIDDLE`/`BOTTOM`/`RIGHTBOTTOM`, `IDC_HELPWEB`, `IDC_CLOSE`, `IDC_CONNECT`, `IDC_LOGO`, `IDC_SCEXPAND`, `IDC_STATICIDCODE`) are deleted from `resource.h`, as Task 3 did for the Cloud dialog. `IDC_IDCODE` stays: `vncconndialog.cpp` uses it
 
 ### Task 5: Remove the UDP echo server
 

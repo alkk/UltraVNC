@@ -10,7 +10,6 @@
 
 
 #pragma once
-#ifndef SC_20
 #define MAXSTRLENGTH    255
 
 typedef struct _CPAU_PARAM {
@@ -113,4 +112,3 @@ public:
 	static char inifile[MAX_PATH];
 	static IniFile iniFileService;
 };
-#endif

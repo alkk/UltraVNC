@@ -62,9 +62,6 @@
 #include <stdlib.h>
 #include <limits.h>
 #include <memory>
-#ifdef SC_20
-	#include "./winvnc/loadmemory/loadDllFromMemory.h"
-#endif // SC_20
 
 #ifndef _VIEWER
 #include "../winvnc/winvnc/vnclog.h"
@@ -376,7 +373,6 @@ int CDSMPlugin::ListPlugins(HWND hComboBox)
 //
 bool CDSMPlugin::LoadPlugin(char* szPlugin, bool fAllowMulti)
 {
-#ifndef SC_20
 	// sf@2003 - Multi dll trick 
 	// I really don't like doing this kind of dirty workaround but I have no time to do
 	// better for now. Used only by a listening viewer.
@@ -563,19 +559,12 @@ bool CDSMPlugin::LoadPlugin(char* szPlugin, bool fAllowMulti)
 	m_PCreateIntegratedPluginInterface	= (CREATEINTEGRATEDPLUGININTERFACE)	GetProcAddress(m_hPDll, "CreateIntegratedPluginInterface");
 	//adzm 2010-05-12 - dsmplugin config
 	m_PConfig         = (CONFIG)           GetProcAddress(m_hPDll, "Config");
-#else
-	loadDllFromMemory = std::make_unique<LoadDllFromMemory>();
-	loadDllFromMemory->LoadPlugin(m_PDescription, m_PShutdown, m_PStartup, m_PSetParams, m_PGetParams,
-		m_PTransformBuffer, m_PRestoreBuffer, m_PFreeBuffer, m_PReset,
-		m_PCreatePluginInterface, m_PCreateIntegratedPluginInterface, m_PConfig);
-#endif // SC_20
 
 	if (m_PStartup == NULL || m_PShutdown == NULL || m_PSetParams == NULL || m_PGetParams == NULL
 		|| m_PTransformBuffer == NULL || m_PRestoreBuffer == NULL || m_PFreeBuffer == NULL ||
 		m_PReset == NULL || m_PCreatePluginInterface == NULL || m_PCreateIntegratedPluginInterface == NULL ||
 		m_PConfig == NULL)
 	{
-#ifndef SC_20
 		FreeLibrary(m_hPDll);
 		if (*m_szDllName) {
 #ifdef UNICODE
@@ -586,7 +575,6 @@ bool CDSMPlugin::LoadPlugin(char* szPlugin, bool fAllowMulti)
 			DeleteFileA(m_szDllName);
 #endif // UNICODE
 		}
-#endif // SC_20
 		return false;
 	}
 
@@ -613,7 +601,6 @@ bool CDSMPlugin::UnloadPlugin(void)
 	if ((*m_PShutdown)())
 	{
 		bool fFreed = false;
-#ifndef SC_20
 		fFreed = (FALSE != FreeLibrary(m_hPDll));
 		if (*m_szDllName) {
 #ifdef UNICODE
@@ -624,7 +611,6 @@ bool CDSMPlugin::UnloadPlugin(void)
 			DeleteFileA(m_szDllName);
 #endif // UNICODE
 		}
-#endif // SC_20
 		return fFreed;
 	}
 	else

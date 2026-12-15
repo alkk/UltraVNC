@@ -34,7 +34,6 @@
 #define LOCALIZATION_MESSAGES
 #include "Localization.h" // Act : add localization on messages
 #include "UltraVNCService.h"
-#include "ScSelect.h"
 #include "SettingsManager.h"
 #include <commctrl.h>
 #include "shlwapi.h"
@@ -169,10 +168,6 @@ bool return2(bool value)
 {
 	if (SettingsManager::getInstance())
 		delete SettingsManager::getInstance();
-#ifdef SC_20
-	if (ScSelect::g_dis_uac)
-		ScSelect::Restore_UAC_for_admin_elevated();
-#endif // SC_20
 	return value;
 }
 
@@ -323,7 +318,6 @@ void extractConfig(char* szCmdLine)
 		char appdataPath[MAX_PATH]{};
 		char appdataFolder[MAX_PATH]{};
 		char appdataIni[MAX_PATH]{};
-#ifndef SC_20
 		// Check if running in portable mode
 		if (IsPortableMode(winvncFolder)) {
 			// Portable mode: Use install folder for config
@@ -420,13 +414,6 @@ void extractConfig(char* szCmdLine)
 				}
 			}
 		}
-#else
-		// SC_20 mode: Use install folder
-		strcpy_s(configFile, winvncFolder);
-		strcat_s(configFile, "\\");
-		strcat_s(configFile, INIFILE_NAME);
-		showSettings = true;
-#endif
 	}
 	else {
 		// Explicit config file specified via command line
@@ -542,10 +529,8 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine2
 			FreeLibrary(hSHCore);
 		bool Injected_autoreconnect = false;
 		settings->Initialize(configFile);
-	#ifndef SC_20
 		settings->setScExit(false);
 		settings->setScPrompt(false);
-	#endif // SC_20
 		// Update mslogon.log path to use path= setting from INI
 		char* debugPath = settings->getDebugPath();
 		if (debugPath && strlen(debugPath) > 0) {
@@ -586,11 +571,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine2
 			MessageBoxSecure(NULL, sz_ID_FAILED_INIT, szAppName, MB_OK);
 			return return2(0);
 		}
-	#ifdef SC_20
-		char* szCmdLine = ScSelect::InitSC(hInstance, szCmdLine2);
-	#else
 		char* szCmdLine = szCmdLine2;
-	#endif // SC_20
 		// look up the current service name in the registry.
 		//serviceHelpers::ExistServiceName(progname, UltraVNCService::service_name);
 
@@ -607,14 +588,12 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine2
 				continue;
 			argfound = TRUE;
 
-	#ifndef SC_20
 			if (strncmp(&szCmdLine[i], winvncStopserviceHelper, strlen(winvncStopserviceHelper)) == 0)
 			{
 				Sleep(3000);
 				serviceHelpers::Set_stop_service_as_admin();
 				return return2(0);
 			}
-	#endif // SC_20
 
 			if (strncmp(&szCmdLine[i], winvncKill, strlen(winvncKill)) == 0)
 			{
@@ -689,20 +668,6 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine2
 				return return2(0);
 			}
 
-	#ifdef SC_20
-			if (strncmp(&szCmdLine[i], "-noregistry", strlen("-noregistry")) == 0)
-			{
-				i += strlen("-noregistry");
-				continue;
-			}
-			if (strncmp(&szCmdLine[i], "-secureplugin", strlen("-secureplugin")) == 0)
-			{
-				i += strlen("-secureplugin");
-				settings->setUseDSMPlugin(true);
-				continue;
-			}
-	#endif // SC_20
-	#ifndef SC_20
 			if (strncmp(&szCmdLine[i], winvncStartserviceHelper, strlen(winvncStartserviceHelper)) == 0)
 			{
 				Sleep(3000);
@@ -754,7 +719,6 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine2
 				serviceHelpers::winvncSecurityEditorHelper_as_admin();
 				return return2(0);
 			}
-	#endif // SC_20
 			if (strncmp(&szCmdLine[i], winvncSecurityEditor, strlen(winvncSecurityEditor)) == 0)
 			{
 				typedef void (*vncEditSecurityFn) (HWND hwnd, HINSTANCE hInstance);
@@ -773,7 +737,6 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine2
 				return return2(0);
 			}
 
-	#ifndef SC_20
 			if (strncmp(&szCmdLine[i], winvncSoftwarecad, strlen(winvncSoftwarecad)) == 0)
 			{
 				vncCad::Enable_softwareCAD();
@@ -886,7 +849,6 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine2
 				UltraVNCService::uninstall_service();
 				return return2(0);
 			}
-	#endif // SC_20
 			if (strncmp(&szCmdLine[i], winvncPreConnect, strlen(winvncPreConnect)) == 0)
 			{
 				i += strlen(winvncPreConnect);
@@ -916,13 +878,11 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine2
 				int return2value = WinVNCAppMain();
 				return return2(return2value);
 			}
-	#ifndef SC_20
 			if (strncmp(&szCmdLine[i], winvncStartService, strlen(winvncStartService)) == 0)
 			{
 				UltraVNCService::start_service(szCmdLine);
 				return return2(0);
 			}
-	#endif // SC_20
 			if (strncmp(&szCmdLine[i], winvncRunAsUserApp, strlen(winvncRunAsUserApp)) == 0)
 			{
 				// WinVNC is being run as a user-level program
@@ -1165,15 +1125,6 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine2
 					}
 					else {
 						VCard32 address = VSocket::Resolve(name);
-#ifdef SC_20
-						if (address == 0) {
-							char text[1024]{};
-							sprintf(text, " Hostnamee (%s) could not be resolved", name);
-							helper::yesUVNCMessageBox(hInstResDLL, NULL, text, (char *)szAppName, MB_ICONEXCLAMATION);
-							delete[] name;
-							return return2(0);
-						}
-#endif // SC_20
 						delete[] name;
 						if (address != 0) {
 							// Post the IP address to the server

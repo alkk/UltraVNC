@@ -14,11 +14,7 @@
 #if (!defined(_WINVNC_INIFILE))
 #define _WINVNC_INIFILE
 
-#ifndef SC_20
 	#define INIFILE_NAME "ultravnc.ini"
-#else
-	#define INIFILE_NAME "SC_20.ini"
-#endif // SC_20
 
 class IniFile
 {

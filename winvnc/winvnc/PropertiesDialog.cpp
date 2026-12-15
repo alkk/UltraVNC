@@ -708,18 +708,12 @@ bool PropertiesDialog::DlgInitDialog(HWND hwnd)
 	if (GetDlgItem(hwnd, IDC_PLUGINS_COMBO)) {
 		HWND hPlugins = GetDlgItem(hwnd, IDC_PLUGINS_COMBO);
 		int nPlugins = ListPlugins(hPlugins);
-#ifndef SC_20
 		if (!nPlugins) {
 			SendMessage(hPlugins, CB_ADDSTRING, 0, (LPARAM)sz_ID_NO_PLUGIN_DETECT);
 			SendMessage(hPlugins, CB_SETCURSEL, 0, 0);
 		}
 		else
 			SendMessage(hPlugins, CB_SELECTSTRING, 0, (LPARAM)settings->getSzDSMPlugin());
-#else
-		SendMessage(hPlugins, CB_ADDSTRING, 0, (LPARAM)settings->getSzDSMPlugin());
-		SendMessage(hPlugins, CB_SETCURSEL, 0, 0);
-		SendMessage(hPlugins, CB_SELECTSTRING, 0, (LPARAM)settings->getSzDSMPlugin());
-#endif // SC_20
 	}
 
 	if (GetDlgItem(hwnd, IDC_PLUGIN_CHECK)) {
@@ -1077,9 +1071,7 @@ void PropertiesDialog::UpdateServer()
 {
 	if (!m_server)
 		return;
-#ifndef SC_20
 	settings->load();
-#endif // SC_20	
 	m_server->RefreshLocalInputBlock();
 	/*if (!settings->getLoopbackOnly()) {
 		if (settings->getAuthhosts() != 0) {
@@ -1251,7 +1243,6 @@ bool PropertiesDialog::onCommand( int command, HWND hwnd, int subcommand)
 		onTabsAPPLY(hwnd);
 		onTabsOK(hwnd);
 		return TRUE;
-#ifndef SC_20
 	case IDC_INSTALL_SERVICE:
 		UltraVNCService::install_service();
 		Sleep(3000);
@@ -1277,7 +1268,6 @@ bool PropertiesDialog::onCommand( int command, HWND hwnd, int subcommand)
 		setServiceStatusText(hwnd);
 	}
 		break;
-#endif
 	case IDC_BLANK:
 	{
 		// only enable alpha blanking if blanking is enabled
@@ -1433,7 +1423,6 @@ bool PropertiesDialog::onCommand( int command, HWND hwnd, int subcommand)
 
 	return TRUE;
 
-#ifndef SC_20
 	case IDC_MSLOGON:
 	{
 		// Marscha@2004 - authSSP: if "New MS-Logon" is checked,
@@ -1476,7 +1465,6 @@ bool PropertiesDialog::onCommand( int command, HWND hwnd, int subcommand)
 		}
 	}
 	return TRUE;
-#endif // SC_20
 	case IDC_CHANGEPASSWORD:
 	{
 		static bool isRunningPw = false;
@@ -2196,9 +2184,7 @@ void PropertiesDialog::onApply(HWND hwnd)
 	SendMessage(hTabLog, WM_COMMAND, IDC_APPLY, 0);
 	SendMessage(hTabAdministration, WM_COMMAND, IDC_APPLY, 0);
 	SendMessage(hTabService, WM_COMMAND, IDC_APPLY, 0);
-#ifndef SC_20
 	settings->save();
-#endif // SC_20	
 }
 void PropertiesDialog::onOK(HWND hwnd)
 	{
@@ -2214,9 +2200,7 @@ void PropertiesDialog::onOK(HWND hwnd)
 	SendMessage(hTabAdministration, WM_COMMAND, IDOK, 0);
 	SendMessage(hTabService, WM_COMMAND, IDOK, 0);
 
-#ifndef SC_20
 	settings->save();
-#endif // SC_20	
 
 	DestroyWindow(hTabAuthentication);
 	DestroyWindow(hTabIncoming);
@@ -2328,7 +2312,6 @@ void PropertiesDialog::LogToEdit(const std::string & message)
 
 void PropertiesDialog::setServiceStatusText(HWND hwnd)
 {
-#ifndef SC_20
 	if (GetDlgItem(hwnd, IDC_SERVICE_STATUS)) {
 		bool installed = processHelper::IsServiceInstalled();
 		bool running = processHelper::IsServiceRunning();
@@ -2358,7 +2341,6 @@ void PropertiesDialog::setServiceStatusText(HWND hwnd)
 
 		
 	}
-#endif	
 }
 
 

@@ -34,7 +34,6 @@
 #include "SettingsManager.h"
 #include "dwmapi.h"
 #include "credentials.h"
-#include "ScSelect.h"
 #include "Localization.h"
 
 #ifndef __GNUC__
@@ -114,23 +113,12 @@ static bool IsUserDesktop()
 // adzm - 2010-07 - Disable more effects or font smoothing
 static void KillWallpaper()
 {
-#ifdef SC_20	
-	if (!ScSelect::g_wallpaper_enabled) DisableAero();
-	if (!ScSelect::g_wallpaper_enabled)HideDesktop();
-	Sleep(200);
-#else
 	HideDesktop();
-#endif // SC_20
 }
 
 static void RestoreWallpaper()
 {
-#ifdef SC_20
-	if (!ScSelect::g_wallpaper_enabled)ResetAero();
-	if (!ScSelect::g_wallpaper_enabled)RestoreDesktop();	
-#else
 	RestoreDesktop();
-#endif // SC_20
 }
 
 // adzm - 2010-07 - Disable more effects or font smoothing
@@ -276,11 +264,7 @@ vncMenu::vncMenu(vncServer* server)
 	// Load the popup menu
 	// [v1.0.2-jp1 fix]
 
-#ifdef SC_20
-	m_hmenu = LoadMenu(hInstResDLL, MAKEINTRESOURCE(IDR_TRAYMENU1));
-#else
 	m_hmenu = LoadMenu(hInstResDLL, MAKEINTRESOURCE(IDR_TRAYMENU));
-#endif // SC_20
 
 	// Install the Tray icon!
 	AddTrayIcon();
@@ -290,12 +274,6 @@ vncMenu::vncMenu(vncServer* server)
 
 vncMenu::~vncMenu()
 {
-#ifdef SC_20
-	if (ScSelect::g_dis_uac)
-		ScSelect::Restore_UAC_for_admin_elevated();
-	ScSelect::g_dis_uac = false;
-#endif // SC_20
-
 	KillTimer(m_hwnd, 1);
 	vnclog.Print(LL_INTERR, VNCLOG("vncmenu killed\n"));
 
@@ -813,10 +791,6 @@ LRESULT CALLBACK vncMenu::WndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lP
 		if (_this->m_server->AuthClientCount() != 0) {
 			// adzm - 2010-07 - Disable more effects or font smoothing
 			if (IsUserDesktop()) {
-#ifdef SC_20
-				if (ScSelect::g_dis_uac)
-					ScSelect::Disbale_UAC_for_admin_run_elevated();
-#endif // SC_20
 				if (settings->getRemoveWallpaper())
 					KillWallpaper();
 				if (settings->getRemoveEffects())
@@ -830,10 +804,6 @@ LRESULT CALLBACK vncMenu::WndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lP
 			KillTimer(hwnd, 2);
 		}
 		else {
-#ifdef SC_20
-			if (ScSelect::g_dis_uac)
-				ScSelect::Restore_UAC_for_admin_elevated();
-#endif // SC_20
 			if (settings->getRemoveWallpaper()) // Moved, redundant if //PGM @ Advantig
 				ResetAero(); // Moved, redundant if //PGM @ Advantig
 			if (settings->getRemoveWallpaper()) { // Added { //PGM @ Advantig
@@ -957,12 +927,10 @@ LRESULT CALLBACK vncMenu::WndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lP
 				if (!MessageBoxSecure(NULL, sz_ID_RESTART_SERVER_QUESTION, "", MB_YESNO))
 					return 0;
 			}
-#ifndef SC_20
 			else if (!settings->getScExit()) {
 				if (!MessageBoxSecure(NULL, sz_ID_CLOSE_SERVER_QUESTION, "", MB_YESNO))
 					return 0;
 			}
-#endif
 		case ID_CLOSE_SILENT:
 			// User selected Close from the tray menu
 			fShutdownOrdered = TRUE;
@@ -972,7 +940,6 @@ LRESULT CALLBACK vncMenu::WndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lP
 			PostMessage(hwnd, WM_CLOSE, 0, 0);
 		}
 			break;
-#ifndef SC_20
 		case ID_REBOOTSAFEMODE:
 		{
 			if (!MessageBoxSecure(NULL, sz_ID_REBOOT_SYSTEM_QUESTION, sz_ID_SYSTEM_CAPTION, MB_YESNO))
@@ -1227,7 +1194,6 @@ LRESULT CALLBACK vncMenu::WndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lP
 			}
 		}
 		break;
-#endif // SC_20
 		}
 		return 0;
 

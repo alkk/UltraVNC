@@ -321,10 +321,8 @@ public:
 	bool  UnzipPossibleDirectory(LPSTR szFileName);
 	bool MyGetFileSize(char* szFilePath, ULARGE_INTEGER* n2FileSize);
     HANDLE m_hPToken; //used to set File Transfer thread to correct user token
-#ifndef SC_20
 	bool DoFTUserImpersonation();
 	void UndoFTUserImpersonation();
-#endif // SC_20
 
     // jdp@2008 - File Transfer event hooks
     void FTUploadStartHook();
@@ -681,9 +679,7 @@ public:
 	BOOL AuthSessionSelect(std::string& auth_message); // adzm 2010-10
 
 	BOOL FilterClients_Blacklist();
-#ifndef SC_20
 	BOOL FilterClients_Ask_Permission();
-#endif // SC_20
 	BOOL CheckEmptyPasswd();
 	BOOL CheckLoopBack();
 	void LogAuthResult(bool success, bool isconnected);

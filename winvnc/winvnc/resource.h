@@ -14,7 +14,6 @@
 #define IDR_MESSAGES_CLASS              106
 #define IDR_MESSAGES_PROPERTIES         107
 #define IDR_TRAYMENU                    108
-#define IDR_TRAYMENU1                   109
 #define IDB_BITMAP1                     111
 #define IDB_BITMAP2                     112
 #define IDB_BITMAP4                     114
@@ -33,9 +32,6 @@
 #define IDD_PATHS                       134
 #define IDD_TEXTCHAT_DLG                137
 #define IDD_USER_NAME                   138
-#if defined(SC_20)
-	#define IDR_ENCRYPTIONDLL1          177
-#endif // SC_20
 #define IDD_FORM_AUTHENTICATION         139
 #define IDD_EDIT_IP_ACESS_CONTROL       140
 #define IDS_WARNING                     200
@@ -78,10 +74,8 @@
 #define IDC_CLEAR                       1039
 #define IDC_CLEAR_B                     1040
 #define IDC_CLIENTTEXT                  1041
-#define IDC_CLOSE                       1042
 #define IDC_COLLABO                     1046
 #define IDC_COMBO1                      1047
-#define IDC_CONNECT                     1048
 #define IDC_CONNECTION_NUMBER_LABEL     1049
 #define IDC_CONNECTION_NUMBER_STATIC    1050
 #define IDC_CONNECT_BORDER              1051
@@ -127,7 +121,6 @@
 #define IDC_GROUP1                      1093
 #define IDC_GROUP2                      1094
 #define IDC_GROUP3                      1095
-#define IDC_HELPWEB                     1096
 #define IDC_HIDE_B                      1097
 #define IDC_HOSTNAME_EDIT               1099
 #define IDC_HOSTNAME_STATIC             1100
@@ -142,13 +135,11 @@
 #define IDC_IPV6                        1109
 #define IDC_JAP_INPUTS                  1110
 #define IDC_KILL_B                      1111
-#define IDC_LIST                        1112
 #define IDC_LOCALTEXT_EDIT              1113
 #define IDC_LOCKSETTING_LOCK            1115
 #define IDC_LOCKSETTING_LOGOFF          1116
 #define IDC_LOCKSETTING_NOTHING         1117
 #define IDC_LOG                         1118
-#define IDC_LOGO                        1119
 #define IDC_LOOPBACKONLY                1120
 #define IDC_MANUAL_DISPLAY_NO           1121
 #define IDC_MAXCPU                      1122
@@ -205,7 +196,6 @@
 #define IDC_REVERSEAUTH                 1178
 #define IDC_SAVEPASSWORDSECURE          1179
 #define IDC_SCALE                       1180
-#define IDC_SCEXPAND                    1181
 #define IDC_SEND_B                      1182
 #define IDC_SERVICE_COMMANDLINE         1183
 #define IDC_SETMASTER                   1184
@@ -218,19 +208,13 @@
 #define IDC_STATICFPS                   1193
 #define IDC_STATICFPS5                  1194
 #define IDC_STATICFPS60                 1195
-#define IDC_STATICIDCODE                1196
 #define IDC_STATIC_SPLIT                1197
 #define IDC_STATIC_TEXT                 1198
 #define IDC_STATIC_TEXT1                1199
 #define IDC_STATUS                      1200
-#define IDC_TEXTBOTTOM                  1201
 #define IDC_TEXTCHAT_B                  1202
-#define IDC_TEXTMIDDLE                  1203
 #define IDC_TEXTRICHTTOP                1204
-#define IDC_TEXTRIGHTBOTTOM             1205
 #define IDC_TEXTRIGHTMIDDLE             1206
-#define IDC_TEXTTOP                     1207
-#define IDC_TITLEWINDOW                 1208
 #define IDC_TRADEMARK                   1209
 #define IDC_UNICODE_INPUTS              1211
 #define IDC_UPDATE_BORDER               1212
