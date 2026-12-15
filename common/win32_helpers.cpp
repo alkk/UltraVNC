@@ -18,11 +18,7 @@
 #include <stdlib.h>
 #include "win32_helpers.h"
 #include "rfb.h"
-#ifdef _VIEWER
-#include "../vncviewer/res/resource.h"
-#else
 #include "../winvnc/winvnc/resource.h"
-#endif
 
 namespace helper {
 
@@ -386,11 +382,7 @@ bool yesnoUVNCMessageBox(HINSTANCE hInst, HWND m_hWnd, char* szHeader, char* bod
     HRESULT hr;
     TASKDIALOGCONFIG tdc = { sizeof(TASKDIALOGCONFIG) };
     int nClickedBtn;
-#ifdef _VIEWER
-    LPCWSTR szTitle = L"UltraVNC Viewer";
-#else
     LPCWSTR szTitle = L"UltraVNC Server";
-#endif
     TASKDIALOG_BUTTON aCustomButtons[] = {
         { 1000, w_okStr},
         { 1001, w_cancelStr}
@@ -403,11 +395,7 @@ bool yesnoUVNCMessageBox(HINSTANCE hInst, HWND m_hWnd, char* szHeader, char* bod
     tdc.cButtons = _countof(aCustomButtons);
     tdc.pszWindowTitle = szTitle;
     tdc.nDefaultButton = 1001;
-#ifdef _VIEWER
-    tdc.pszMainIcon = MAKEINTRESOURCEW(IDR_TRAY);// TD_INFORMATION_ICON;
-#else
     tdc.pszMainIcon = MAKEINTRESOURCEW(IDI_WINVNC);// TD_INFORMATION_ICON;
-#endif
     tdc.pszMainInstruction = w_header;
     tdc.pszContent = w_body;
     if (strlen(checkbox) > 0)
@@ -430,11 +418,7 @@ bool yesUVNCMessageBox(HINSTANCE hInst, HWND m_hWnd, char* body, char* szHeader,
     HRESULT hr;
     TASKDIALOGCONFIG tdc = { sizeof(TASKDIALOGCONFIG) };
     int nClickedBtn;
-#ifdef _VIEWER
-    LPCWSTR szTitle = L"UltraVNC Viewer";
-#else
     LPCWSTR szTitle = L"UltraVNC Server";
-#endif
 
     tdc.cbSize = sizeof(tdc);
     tdc.hInstance = hInst;
@@ -454,11 +438,7 @@ bool yesUVNCMessageBox(HINSTANCE hInst, HWND m_hWnd, char* body, char* szHeader,
         tdc.pszMainIcon = TD_ERROR_ICON;
         break;
     default:
-#ifdef _VIEWER
-        tdc.pszMainIcon = MAKEINTRESOURCEW(IDR_TRAY);// TD_INFORMATION_ICON;
-#else
         tdc.pszMainIcon = MAKEINTRESOURCEW(IDI_WINVNC);// TD_INFORMATION_ICON;
-#endif
         break;
     }
     tdc.pszMainInstruction = w_header;
@@ -475,11 +455,7 @@ bool yesUVNCMessageBox(HINSTANCE hInst, HWND m_hWnd, wchar_t* body, wchar_t* szH
     HRESULT hr;
     TASKDIALOGCONFIG tdc = { sizeof(TASKDIALOGCONFIG) };
     int nClickedBtn;
-#ifdef _VIEWER
-    LPCWSTR szTitle = L"UltraVNC Viewer";
-#else
     LPCWSTR szTitle = L"UltraVNC Server";
-#endif
 
     tdc.cbSize = sizeof(tdc);
     tdc.hInstance = hInst;
@@ -499,11 +475,7 @@ bool yesUVNCMessageBox(HINSTANCE hInst, HWND m_hWnd, wchar_t* body, wchar_t* szH
         tdc.pszMainIcon = TD_ERROR_ICON;
         break;
     default:
-#ifdef _VIEWER
-        tdc.pszMainIcon = MAKEINTRESOURCEW(IDR_TRAY);
-#else
         tdc.pszMainIcon = MAKEINTRESOURCEW(IDI_WINVNC);
-#endif
         break;
     }
     tdc.pszMainInstruction = szHeader;
@@ -520,11 +492,7 @@ bool yesnoUVNCMessageBox(HINSTANCE hInst, HWND m_hWnd, wchar_t* szHeader, wchar_
     HRESULT hr;
     TASKDIALOGCONFIG tdc = { sizeof(TASKDIALOGCONFIG) };
     int nClickedBtn;
-#ifdef _VIEWER
-    LPCWSTR szTitle = L"UltraVNC Viewer";
-#else
     LPCWSTR szTitle = L"UltraVNC Server";
-#endif
     TASKDIALOG_BUTTON aCustomButtons[] = {
         { 1000, okStr },
         { 1001, cancelStr }
@@ -537,11 +505,7 @@ bool yesnoUVNCMessageBox(HINSTANCE hInst, HWND m_hWnd, wchar_t* szHeader, wchar_
     tdc.cButtons = _countof(aCustomButtons);
     tdc.pszWindowTitle = szTitle;
     tdc.nDefaultButton = 1001;
-#ifdef _VIEWER
-    tdc.pszMainIcon = MAKEINTRESOURCEW(IDR_TRAY);
-#else
     tdc.pszMainIcon = MAKEINTRESOURCEW(IDI_WINVNC);
-#endif
     tdc.pszMainInstruction = szHeader;
     tdc.pszContent = body;
     if (checkbox && wcslen(checkbox) > 0)

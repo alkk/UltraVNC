@@ -95,10 +95,10 @@ Runtime behaviour on Windows is checked once, in Task 12.
 
 Build, shared code (`common/`), tests.
 
-- [ ] `vncviewer/`, `repeater/`, `translations/vncviewer/` and `common/mnemonic.*`/`mn_wordlist.c` are deleted
-- [ ] `#ifdef _VIEWER` in `common/win32_helpers.cpp` is resolved to the server branch. The `_VIEWER` blocks in `DSMPlugin.cpp` stay until Task 11
-- [ ] `tests/*_regression.py` are deleted. They are MSBuild scripts for viewer files
-- [ ] Phase 1 check: all objects and resources are the same
+- [x] `vncviewer/`, `repeater/`, `translations/vncviewer/` and `common/mnemonic.*`/`mn_wordlist.c` are deleted
+- [x] `#ifdef _VIEWER` in `common/win32_helpers.cpp` is resolved to the server branch. The `_VIEWER` blocks in `DSMPlugin.cpp` stay until Task 11
+- [x] `tests/*_regression.py` are deleted. They are MSBuild scripts for viewer files
+- [x] Phase 1 check: all objects and resources are the same
 
 ### Task 2: Remove the old build systems, add `make clipboard-test`
 
