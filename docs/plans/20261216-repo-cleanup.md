@@ -239,3 +239,21 @@ Docs.
   - the MS-Logon upgrade note
 - [ ] the Java viewer, Visual Studio and social-media sections are removed
 - [ ] the `.gitignore` entries for MSVC, vcpkg, cmake and the deleted directories are removed
+
+## Tandem
+
+| Task | Writer | Reviewer |
+|---|---|---|
+| 1 | claude | codex |
+| 2 | codex | claude |
+| 3 | codex | claude |
+| 4 | claude | codex |
+| 5 | codex | claude |
+| 6 | claude | codex |
+| 7 | codex | claude |
+| 8 | codex | claude |
+| 9 | claude | codex |
+| 10 | claude | codex |
+| 11 | claude | codex |
+| 12 | user (Windows smoke test, not run in tandem) | — |
+| 13 | codex | claude |
