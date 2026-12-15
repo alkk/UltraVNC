@@ -52,11 +52,10 @@
 #include "vnckeymap.h"
 #include "vncmenu.h"
 
-#include "rfb/dh.h"
 #include "rfb/HighResolutionWheel.h"
 #include "vncauth.h"
 
-#include <sodium.h> // For X25519 key exchange (MS-Logon III)
+#include <sodium.h>
 
 #ifdef _VCPKG
 #include <zlib.h>
@@ -1052,7 +1051,6 @@ vncClientThread::InitVersion()
 	if (m_major != rfbProtocolMajorVersion)
 		return FALSE;
 
-	m_ms_logon = settings->getRequireMSLogon();
 	m_client->SetUltraViewer(false);
 	if ((m_minor >= 7) && m_socket->IsUsePluginEnabled() && m_server->GetDSMPluginPointer()->IsEnabled() && m_socket->GetIntegratedPlugin() != NULL) {
 		m_socket->SetPluginStreamingIn();
@@ -1307,7 +1305,7 @@ vncClientThread::InitAuthenticate()
 			SendConnFailed("Your connection has been rejected.");
 			return FALSE;
 		}
-		if (!AuthenticateLegacyClient(true)) {
+		if (!AuthenticateLegacyClient()) {
 			return FALSE;
 		}
 	}
@@ -1407,12 +1405,9 @@ BOOL vncClientThread::AuthenticateClient(std::vector<CARD8>& current_auth)
 	// adzm 2010-09 - Gather all authentication types we support
 	std::vector<CARD8> auth_types;
 
-	const bool bUseSessionSelect = false;
-
 	// obviously needs to be one that we suggested in the first place
 	bool bSecureVNCPluginActive = std::find(current_auth.begin(), current_auth.end(), rfbUltraVNC_SecureVNCPluginAuth_new) != current_auth.end();
 	bool bSCPromptActive = std::find(current_auth.begin(), current_auth.end(), rfbUltraVNC_SCPrompt) != current_auth.end();
-	bool bSessionSelectActive = std::find(current_auth.begin(), current_auth.end(), rfbUltraVNC_SessionSelect) != current_auth.end();
 
 	if (current_auth.empty()) {
 		// send the UltraVNC auth type to identify ourselves as an UltraVNC Server, but only initially
@@ -1433,33 +1428,16 @@ BOOL vncClientThread::AuthenticateClient(std::vector<CARD8>& current_auth)
 		// adzm 2010-10 - Add the SCPrompt pseudo-auth
 		auth_types.push_back(rfbUltraVNC_SCPrompt);
 	}
-	else if (bUseSessionSelect)
-	{
-		// adzm 2010-10 - Add the SessionSelect pseudo-auth
-		auth_types.push_back(rfbUltraVNC_SessionSelect);
-	}		
 	else
 	{
 		vncPasswd::ToText plain(settings->getPasswd(), settings->getSecure());
 
-		if (!m_auth && m_ms_logon)
+		if (m_auth || (strlen(plain) == 0))
 		{
-			// Advertise only MS-Logon IV and III. MS-Logon II (31-bit DH with a
-			// time-seeded rand()) is retired: old viewers that still select it
-			// are handled by the reject path below so they get a proper
-			// upgrade message instead of a silent disconnect.
-			auth_types.push_back(rfbUltraVNC_MsLogonIVAuth);
-			auth_types.push_back(rfbUltraVNC_MsLogonIIIAuth);
+			auth_types.push_back(rfbNoAuth);
 		}
-		else
-		{
-			if (m_auth || (strlen(plain) == 0))
-			{
-				auth_types.push_back(rfbNoAuth);
-			}
-			else {
-				auth_types.push_back(rfbVncAuth);
-			}
+		else {
+			auth_types.push_back(rfbVncAuth);
 		}
 	}
 
@@ -1485,25 +1463,14 @@ BOOL vncClientThread::AuthenticateClient(std::vector<CARD8>& current_auth)
 		return FALSE;
 
 	// obviously needs to be one that we suggested in the first place
-	// BUT: MS-Logon II (0x71) is no longer advertised. If an old viewer still
-	// selects it, accept the selection so we can send a proper error message
-	// instead of just closing the connection.
 	vnclog.Print(LL_INTINFO, "Client selected auth type: %d\n", (int)auth_accepted);
 
-	bool auth_type_valid = std::find(auth_types.begin(), auth_types.end(), auth_accepted) != auth_types.end();
-	bool is_mslogonii_fallback = (m_ms_logon && auth_accepted == rfbUltraVNC_MsLogonIIAuth);
-
-	if (!auth_type_valid && !is_mslogonii_fallback) {
+	if (std::find(auth_types.begin(), auth_types.end(), auth_accepted) == auth_types.end()) {
 		return FALSE;
 	}
 
-	// MS-Logon I never seems to be used anymore -- the old code would say if (m_ms_logon) AuthMsLogon (II) else AuthVnc
-	// and within AuthVnc would be if (m_ms_logon) { /* MS-Logon code */ }. THat could never be hit since the first case
-	// would always match!
-
 	// Authenticate the connection, if required
 	BOOL auth_success = FALSE;
-	BOOL auth_is_mslogon = FALSE;
 	BOOL version_warning = FALSE;
 	switch (auth_accepted)
 	{
@@ -1521,33 +1488,6 @@ BOOL vncClientThread::AuthenticateClient(std::vector<CARD8>& current_auth)
 		auth_success = 0;
 		version_warning = 1;
 		break;
-	case rfbUltraVNC_MsLogonIVAuth:
-		auth_success = AuthMsLogonIV(auth_message);
-		vnclog.Print(LL_LOGSCREEN, "MsLogonIV success = %d", auth_success);
-		if (auth_success) {
-			auth_is_mslogon = TRUE;
-		}
-		break;
-	case rfbUltraVNC_MsLogonIIIAuth:
-		auth_success = AuthMsLogonIII(auth_message);
-		vnclog.Print(LL_LOGSCREEN, "MsLogonIII success = %d", auth_success);
-		if (auth_success) {
-			auth_is_mslogon = TRUE;
-		}
-		break;
-	case rfbUltraVNC_MsLogonIIAuth:
-		if (is_mslogonii_fallback) {
-			// Old viewer tried MS-Logon II, which is retired (broken 31-bit
-			// DH). Do the handshake so the protocol stays in sync, then
-			// reject with an upgrade message.
-			auth_success = AuthMsLogonReject(auth_message);
-			vnclog.Print(LL_LOGSCREEN, "MsLogonII rejected (legacy auth retired) = %d", auth_success);
-			break;
-		}
-		// MS-Logon II selected without MS-Logon enabled: reject.
-		auth_success = FALSE;
-		auth_message = "MS-Logon II is not supported by this server. Please upgrade your viewer.";
-		break;
 	case rfbVncAuth:
 		auth_success = AuthVnc(auth_message);
 		vnclog.Print(LL_LOGSCREEN, "Vnc password success = %d", auth_success);
@@ -1559,49 +1499,23 @@ BOOL vncClientThread::AuthenticateClient(std::vector<CARD8>& current_auth)
 		// adzm 2010-10 - Do the SCPrompt auth
 		auth_success = AuthSCPrompt(auth_message);
 		break;
-	case rfbUltraVNC_SessionSelect:
-		// adzm 2010-10 - Do the SessionSelect auth
-		auth_success = AuthSessionSelect(auth_message);
-		break;
 	default:
 		auth_success = FALSE;
 		break;
 	}
-	// Log authentication success or failure
-	if (!auth_is_mslogon) {
-		LogAuthResult(auth_success ? true : false);
-	}
+	LogAuthResult(auth_success ? true : false);
 
 	// Return the result
 	CARD32 auth_result = rfbVncAuthFailed;
 	if (auth_success == 1) {
 		current_auth.push_back(auth_accepted);
 
-		// continue the authentication if MS-Logon is enabled. any method of authentication should
-		// work out fine with this method. Currently we limit ourselves to only one layer beyond
-		// the plugin to avoid deep recursion, but that can easily be changed if necessary.
-		if (m_ms_logon && auth_accepted == rfbUltraVNC_SecureVNCPluginAuth_new && m_socket->GetIntegratedPlugin()) {
+		if (auth_accepted == rfbUltraVNC) {
 			auth_result = rfbVncAuthContinue;
-		}
-		else if (auth_accepted == rfbUltraVNC) {
-			auth_result = rfbVncAuthContinue;
-		}
-		else if (auth_accepted == rfbUltraVNC_MsLogonIIIAuth) {
-			// MS-Logon III successful - auth complete
-			auth_result = rfbVncAuthOK;
-			vnclog.Print(LL_LOGSCREEN, "MS-Logon III auth completed successfully\n");
-		}
-		else if (auth_accepted == rfbUltraVNC_MsLogonIVAuth) {
-			// MS-Logon IV successful - auth complete
-			auth_result = rfbVncAuthOK;
-			vnclog.Print(LL_LOGSCREEN, "MS-Logon IV auth completed successfully\n");
 		}
 		else if ((settings->getScPrompt() || settings->getScExit()) && !bSCPromptActive) {
 			auth_result = rfbVncAuthContinue;
 		}
-		else if (bUseSessionSelect && !bSessionSelectActive) {
-			auth_result = rfbVncAuthContinue;
-		}		
 		else {
 			auth_result = rfbVncAuthOK;
 		}
@@ -1669,7 +1583,7 @@ BOOL vncClientThread::AuthenticateClient(std::vector<CARD8>& current_auth)
 	}
 }
 
-BOOL vncClientThread::AuthenticateLegacyClient(bool isconnected)
+BOOL vncClientThread::AuthenticateLegacyClient()
 {
 	vncPasswd::ToText plain(settings->getPasswd(), settings->getSecure());
 
@@ -1678,10 +1592,6 @@ BOOL vncClientThread::AuthenticateLegacyClient(bool isconnected)
 	if (m_socket->IsUsePluginEnabled() && m_server->GetDSMPluginPointer()->IsEnabled() && m_socket->GetIntegratedPlugin() != NULL)
 	{
 		auth_type = rfbLegacy_SecureVNCPlugin;
-	}
-	else if (m_ms_logon)
-	{
-		auth_type = rfbLegacy_MsLogon;
 	}
 	else if (strlen(plain) > 0)
 	{
@@ -1710,35 +1620,12 @@ BOOL vncClientThread::AuthenticateLegacyClient(bool isconnected)
 
 	// Authenticate the connection, if required
 	BOOL auth_success = FALSE;
-	BOOL auth_is_mslogon = FALSE;
 
 	std::string auth_message;
 	switch (auth_type)
 	{
 	case rfbLegacy_SecureVNCPlugin:
 		auth_success = AuthSecureVNCPlugin(auth_message);
-		// adzm 2010-11 - Legacy 1.0.8.2 special build will continue here with MS-Logon
-		if (auth_success && m_ms_logon) {
-			CARD32 auth_result_msg = Swap32IfLE(rfbLegacy_MsLogon);
-			if (!m_socket->SendExact((char*)&auth_result_msg, sizeof(auth_result_msg)))
-				return FALSE;
-
-			//adzm 2010-09 - Set handshake complete if integrated plugin finished auth
-			if (auth_success && auth_type == rfbLegacy_SecureVNCPlugin && m_socket->GetIntegratedPlugin()) {
-				m_socket->GetIntegratedPlugin()->SetHandshakeComplete();
-			}
-
-			auth_type = rfbLegacy_MsLogon;
-			auth_success = AuthMsLogon(auth_message);
-		}
-		break;
-	case rfbLegacy_MsLogon:
-		// Legacy viewers can only do MS-Logon II, whose 31-bit DH is broken.
-		// Complete the handshake so the protocol stays in sync, then reject
-		// with an upgrade message. (The SecureVNCPlugin path above still runs
-		// AuthMsLogon inside the plugin's encrypted channel, where the weak
-		// DH exchange is not exposed.)
-		auth_success = AuthMsLogonReject(auth_message);
 		break;
 	case rfbVncAuth:
 		auth_success = AuthVnc(auth_message);
@@ -1751,10 +1638,7 @@ BOOL vncClientThread::AuthenticateLegacyClient(bool isconnected)
 		break;
 	}
 
-	// Log authentication success or failure
-	if (!auth_is_mslogon) {
-		LogAuthResult(auth_success ? true : false);
-	}
+	LogAuthResult(auth_success ? true : false);
 
 	// Return the result
 	CARD32 auth_result = rfbVncAuthFailed;
@@ -1804,9 +1688,6 @@ BOOL vncClientThread::AuthSecureVNCPlugin(std::string& auth_message)
 
 	const char* plainPassword = plain;
 	const char* plainPasswordViewOnly = plainViewOnly;
-	/*if (!m_ms_logon && plainPassword && strlen(plainPassword) > 0) {
-		m_socket->GetIntegratedPlugin()->SetPasswordData((const BYTE*)plainPassword, strlen(plainPassword));
-	}*/
 
 	int nSequenceNumber = 0;
 	bool bSendChallenge = true;
@@ -1833,7 +1714,7 @@ BOOL vncClientThread::AuthSecureVNCPlugin(std::string& auth_message)
 		}
 
 		char passphraseused = bPassphrase;
-		if (m_ms_logon || strlen(plainPassword) == 0) passphraseused = 2;
+		if (strlen(plainPassword) == 0) passphraseused = 2;
 		if (!m_socket->SendExact((const char*)&passphraseused, 1)) {
 			m_socket->GetIntegratedPlugin()->FreeMemory(pChallenge);
 			return FALSE;
@@ -1865,7 +1746,7 @@ BOOL vncClientThread::AuthSecureVNCPlugin(std::string& auth_message)
 
 		m_socket->GetIntegratedPlugin()->SetHandshakeComplete();
 
-		if (!m_ms_logon && (strlen(plainPassword) != 0 || strlen(plainPasswordViewOnly) != 0))
+		if (strlen(plainPassword) != 0 || strlen(plainPasswordViewOnly) != 0)
 		{
 			if (!m_socket->ReadExact((char*)&wResponseLength, sizeof(wResponseLength))) {
 				return FALSE;
@@ -1916,7 +1797,7 @@ BOOL vncClientThread::AuthSecureVNCPlugin_old(std::string& auth_message)
 
 	const char* plainPassword = plain;
 
-	if (!m_ms_logon && plainPassword && strlen(plainPassword) > 0) {
+	if (plainPassword && strlen(plainPassword) > 0) {
 		m_socket->GetIntegratedPlugin()->SetPasswordData((const BYTE*)plainPassword, (int)strlen(plainPassword));
 	}
 
@@ -1977,286 +1858,6 @@ BOOL vncClientThread::AuthSecureVNCPlugin_old(std::string& auth_message)
 	else {
 		return FALSE;
 	}
-}
-
-// marscha@2006: Try to better hide the windows password.
-// I know that this is no breakthrough in modern cryptography.
-// It's just a patch/kludge/workaround.
-BOOL
-vncClientThread::AuthMsLogon(std::string& auth_message)
-{
-	DH dh;
-	char gen[8], mod[8], pub[8], resp[8];
-	char user[256], passwd[64];
-	unsigned char key[8]{};
-
-	dh.createKeys();
-	int64ToBytes(dh.getValue(DH_GEN), gen);
-	int64ToBytes(dh.getValue(DH_MOD), mod);
-	int64ToBytes(dh.createInterKey(), pub);
-
-	//adzm 2010-09 - minimize packets. SendExact flushes the queue.
-	if (!m_socket->SendExactQueue(gen, sizeof(gen))) return FALSE;
-	if (!m_socket->SendExactQueue(mod, sizeof(mod))) return FALSE;
-	if (!m_socket->SendExact(pub, sizeof(pub))) return FALSE;
-	// Give the user time to type credentials (raise timeout for interactive wait)
-	m_socket->SetTimeout(120000);
-	m_client->authAttempted = true;
-	if (!m_socket->ReadExact(resp, sizeof(resp))) return FALSE;
-	if (!m_socket->ReadExact(user, sizeof(user))) return FALSE;
-	if (!m_socket->ReadExact(passwd, sizeof(passwd))) return FALSE;
-	// Restore handshake timeout after interactive wait
-	m_socket->SetTimeout(30000);
-
-	int64ToBytes(dh.createEncryptionKey(bytesToInt64(resp)), (char*)key);
-	vnclog.Print(0, "After DH: g=%I64u, m=%I64u, i=%I64u, key=%I64u\n", bytesToInt64(gen), bytesToInt64(mod), bytesToInt64(pub), bytesToInt64((char*)key));
-	vncDecryptBytes((unsigned char*)user, sizeof(user), key); user[255] = '\0';
-	vncDecryptBytes((unsigned char*)passwd, sizeof(passwd), key); passwd[63] = '\0';
-
-	int result = CheckUserGroupPasswordUni(user, passwd, m_client->GetClientNameAddress());
-	vnclog.Print(LL_INTINFO, "CheckUserGroupPasswordUni result=%i\n", result);
-	if (result == 2) { // ViewOnly?
-		m_client->EnableKeyboard(false);
-		m_client->EnablePointer(false);
-		m_client->EnableGii(false);
-	}
-
-	if (result) {
-		m_client->m_client_domain_username = _strdup(user);
-		return TRUE;
-	}
-	else {
-		return FALSE;
-	}
-}
-
-// MS-Logon III: X25519 key exchange, but credentials are still DES-CBC
-// (vncDecryptBytes) under the first 8 bytes of the derived key.
-// Prefer MS-Logon IV (XChaCha20-Poly1305 AEAD) when the viewer supports it.
-BOOL
-vncClientThread::AuthMsLogonIII(std::string& auth_message)
-{
-	// X25519 key exchange
-	unsigned char server_pk[crypto_scalarmult_BYTES];
-	unsigned char server_sk[crypto_scalarmult_BYTES];
-	unsigned char client_pk[crypto_scalarmult_BYTES];
-	unsigned char shared_secret[crypto_scalarmult_BYTES];
-	
-	char user[256], passwd[64];
-	
-	// Generate X25519 keypair
-	if (crypto_box_keypair(server_pk, server_sk) != 0) {
-		vnclog.Print(LL_LOGSCREEN, "Failed to generate X25519 keypair\n");
-		return FALSE;
-	}
-	
-	// Send server public key
-	if (!m_socket->SendExactQueue((char*)server_pk, sizeof(server_pk))) return FALSE;
-	if (!m_socket->ClearQueue()) return FALSE;
-	
-	// Give the user time to type credentials
-	m_socket->SetTimeout(120000);
-	m_client->authAttempted = true;
-	
-	// Read client public key
-	if (!m_socket->ReadExact((char*)client_pk, sizeof(client_pk))) return FALSE;
-	
-	// Compute shared secret
-	if (crypto_scalarmult(shared_secret, server_sk, client_pk) != 0) {
-		vnclog.Print(LL_LOGSCREEN, "X25519 key exchange failed\n");
-		return FALSE;
-	}
-	
-	// Derive key material from shared secret (only first 8 bytes are used for DES)
-	unsigned char aes_key[32];
-	crypto_hash_sha256(aes_key, shared_secret, sizeof(shared_secret));
-	
-	// Zero out secrets
-	sodium_memzero(shared_secret, sizeof(shared_secret));
-	sodium_memzero(server_sk, sizeof(server_sk));
-	
-	// Read encrypted credentials
-	if (!m_socket->ReadExact(user, sizeof(user))) return FALSE;
-	if (!m_socket->ReadExact(passwd, sizeof(passwd))) return FALSE;
-	
-	// Restore timeout
-	m_socket->SetTimeout(30000);
-	
-	// Decrypt with DES-CBC (legacy wire format; key truncated to 8 bytes).
-	// MS-Logon IV replaces this with XChaCha20-Poly1305 AEAD.
-	unsigned char key[8];
-	memcpy(key, aes_key, 8);
-	vncDecryptBytes((unsigned char*)user, sizeof(user), key); user[255] = '\0';
-	vncDecryptBytes((unsigned char*)passwd, sizeof(passwd), key); passwd[63] = '\0';
-
-	// Verify credentials
-	int result = CheckUserGroupPasswordUni(user, passwd, m_client->GetClientNameAddress());
-	vnclog.Print(LL_INTINFO, "CheckUserGroupPasswordUni result=%i\n", result);
-	
-	if (result == 2) { // ViewOnly?
-		m_client->EnableKeyboard(false);
-		m_client->EnablePointer(false);
-		m_client->EnableGii(false);
-	}
-	
-	// Cleanup
-	sodium_memzero(aes_key, sizeof(aes_key));
-	sodium_memzero(key, sizeof(key));
-	
-	if (result) {
-		m_client->m_client_domain_username = _strdup(user);
-		return TRUE;
-	}
-	else {
-		return FALSE;
-	}
-}
-
-// MS-Logon IV: X25519 key exchange + XChaCha20-Poly1305 AEAD on credentials.
-// Wire format: server_pk(32) -> client_pk(32) -> user_ct(256+16) -> passwd_ct(64+16).
-// Key and per-message nonces are derived from the shared secret (same derivation
-// as the viewer), so nothing extra travels on the wire beyond ciphertexts + tags.
-BOOL
-vncClientThread::AuthMsLogonIV(std::string& auth_message)
-{
-	// X25519 key exchange
-	unsigned char server_pk[crypto_scalarmult_BYTES];
-	unsigned char server_sk[crypto_scalarmult_BYTES];
-	unsigned char client_pk[crypto_scalarmult_BYTES];
-	unsigned char shared_secret[crypto_scalarmult_BYTES];
-
-	char user[256], passwd[64];
-
-	// Generate X25519 keypair
-	if (crypto_box_keypair(server_pk, server_sk) != 0) {
-		vnclog.Print(LL_LOGSCREEN, "Failed to generate X25519 keypair\n");
-		return FALSE;
-	}
-
-	// Send server public key
-	if (!m_socket->SendExactQueue((char*)server_pk, sizeof(server_pk))) return FALSE;
-	if (!m_socket->ClearQueue()) return FALSE;
-
-	// Give the user time to type credentials
-	m_socket->SetTimeout(120000);
-	m_client->authAttempted = true;
-
-	// Read client public key
-	if (!m_socket->ReadExact((char*)client_pk, sizeof(client_pk))) return FALSE;
-
-	// Compute shared secret
-	if (crypto_scalarmult(shared_secret, server_sk, client_pk) != 0) {
-		vnclog.Print(LL_LOGSCREEN, "X25519 key exchange failed\n");
-		return FALSE;
-	}
-
-	// Derive AEAD key and per-message nonces from the shared secret
-	unsigned char enc_key[crypto_aead_xchacha20poly1305_ietf_KEYBYTES];
-	unsigned char nonce_user[crypto_aead_xchacha20poly1305_ietf_NPUBBYTES];
-	unsigned char nonce_pass[crypto_aead_xchacha20poly1305_ietf_NPUBBYTES];
-	crypto_generichash(enc_key, sizeof(enc_key),
-		(const unsigned char*)"uvnc-mslogon4-key", 17, shared_secret, sizeof(shared_secret));
-	crypto_generichash(nonce_user, sizeof(nonce_user),
-		(const unsigned char*)"uvnc-mslogon4-user", 18, shared_secret, sizeof(shared_secret));
-	crypto_generichash(nonce_pass, sizeof(nonce_pass),
-		(const unsigned char*)"uvnc-mslogon4-passwd", 20, shared_secret, sizeof(shared_secret));
-
-	// Zero out secrets
-	sodium_memzero(shared_secret, sizeof(shared_secret));
-	sodium_memzero(server_sk, sizeof(server_sk));
-
-	// Read encrypted credentials (plaintext size + 16-byte Poly1305 tag)
-	unsigned char user_ct[256 + crypto_aead_xchacha20poly1305_ietf_ABYTES];
-	unsigned char passwd_ct[64 + crypto_aead_xchacha20poly1305_ietf_ABYTES];
-	if (!m_socket->ReadExact((char*)user_ct, sizeof(user_ct))) return FALSE;
-	if (!m_socket->ReadExact((char*)passwd_ct, sizeof(passwd_ct))) return FALSE;
-
-	// Restore timeout
-	m_socket->SetTimeout(30000);
-
-	// Decrypt and authenticate credentials
-	if (crypto_aead_xchacha20poly1305_ietf_decrypt((unsigned char*)user, NULL, NULL,
-		user_ct, sizeof(user_ct), NULL, 0, nonce_user, enc_key) != 0) {
-		vnclog.Print(LL_LOGSCREEN, "MS-Logon IV: credential authentication failed (user)\n");
-		sodium_memzero(enc_key, sizeof(enc_key));
-		return FALSE;
-	}
-	if (crypto_aead_xchacha20poly1305_ietf_decrypt((unsigned char*)passwd, NULL, NULL,
-		passwd_ct, sizeof(passwd_ct), NULL, 0, nonce_pass, enc_key) != 0) {
-		vnclog.Print(LL_LOGSCREEN, "MS-Logon IV: credential authentication failed (passwd)\n");
-		sodium_memzero(enc_key, sizeof(enc_key));
-		return FALSE;
-	}
-	user[255] = '\0';
-	passwd[63] = '\0';
-
-	// Verify credentials
-	int result = CheckUserGroupPasswordUni(user, passwd, m_client->GetClientNameAddress());
-	vnclog.Print(LL_INTINFO, "CheckUserGroupPasswordUni result=%i\n", result);
-
-	if (result == 2) { // ViewOnly?
-		m_client->EnableKeyboard(false);
-		m_client->EnablePointer(false);
-		m_client->EnableGii(false);
-	}
-
-	// Cleanup
-	sodium_memzero(enc_key, sizeof(enc_key));
-	sodium_memzero(passwd, sizeof(passwd));
-
-	if (result) {
-		m_client->m_client_domain_username = _strdup(user);
-		return TRUE;
-	}
-	else {
-		return FALSE;
-	}
-}
-
-// MS-Logon II fallback for old viewers when RequireMSLogonIII is set
-// Does normal DH handshake but always rejects with upgrade message
-BOOL
-vncClientThread::AuthMsLogonReject(std::string& auth_message)
-{
-	DH dh;
-	char gen[8], mod[8], pub[8], resp[8];
-	char user[256], passwd[64];
-	unsigned char key[8]{};
-
-	dh.createKeys();
-	int64ToBytes(dh.getValue(DH_GEN), gen);
-	int64ToBytes(dh.getValue(DH_MOD), mod);
-	int64ToBytes(dh.createInterKey(), pub);
-
-	// Send DH params (same as normal AuthMsLogon)
-	if (!m_socket->SendExactQueue(gen, sizeof(gen))) return FALSE;
-	if (!m_socket->SendExactQueue(mod, sizeof(mod))) return FALSE;
-	if (!m_socket->SendExact(pub, sizeof(pub))) return FALSE;
-	
-	// Give user time to respond
-	m_socket->SetTimeout(120000);
-	m_client->authAttempted = true;
-	
-	// Read viewer's response (we don't care about it)
-	if (!m_socket->ReadExact(resp, sizeof(resp))) return FALSE;
-	if (!m_socket->ReadExact(user, sizeof(user))) return FALSE;
-	if (!m_socket->ReadExact(passwd, sizeof(passwd))) return FALSE;
-	
-	// Restore timeout
-	m_socket->SetTimeout(30000);
-
-	// Compute key but don't use it for anything
-	int64ToBytes(dh.createEncryptionKey(bytesToInt64(resp)), (char*)key);
-
-	// Set error message for old viewer
-	auth_message = "This server requires MS-Logon III or newer (secure authentication). "
-		"Your viewer is too old and only supports the legacy MS-Logon II. "
-		"Please upgrade your UltraVNC viewer to version 1.8.2.3 or later.";
-	
-	vnclog.Print(LL_LOGSCREEN, "Auth rejected: Viewer lacks MS-Logon III support (server enforces secure auth)\n");
-	
-	// Always return FALSE (reject)
-	return FALSE;
 }
 
 BOOL vncClientThread::AuthVnc(std::string& auth_message)
@@ -2370,41 +1971,6 @@ BOOL vncClientThread::AuthSCPrompt(std::string& auth_message)
 	else {
 		return TRUE;
 	}
-}
-
-BOOL vncClientThread::AuthSessionSelect(std::string& auth_message)
-{
-	return TRUE;
-	/* Session select */
-	/*
-	{
-		//Fake Function
-		CARD32 auth_result_msg = Swap32IfLE(rfbUltraVNC_SessionSelect);
-		if (!m_socket->SendExact((char *)&auth_result_msg, sizeof(auth_result_msg)))
-			return FALSE;
-		CARD8 Items=3;
-		if (!m_socket->SendExact((char *)&Items, sizeof(Items)))
-			return FALSE;
-		char line1[128];
-		char line2[128];
-		char line3[128];
-		strcpy_s(line1,"line1 ");
-		strcpy_s(line2,"line22 ");
-		strcpy_s(line3,"line312 123 ");
-		if (!m_socket->SendExact((char *)line1, 128))
-			return FALSE;
-		if (!m_socket->SendExact((char *)line2, 128))
-			return FALSE;
-		if (!m_socket->SendExact((char *)line3, 128))
-			return FALSE;
-		int nummer;
-		if (!m_socket->ReadExact((char *)&nummer, sizeof(int)))
-		{
-			return FALSE;
-		}
-		int a=0;
-	}
-	*/
 }
 
 void
@@ -5441,7 +5007,6 @@ vncClient::vncClient() : m_clipboard(ClipboardSettings::defaultServerCaps), Send
 	m_socket = NULL;
 	m_client_name_name = NULL;
 	m_client_name_address = NULL;
-	m_client_domain_username = NULL;
 
 	// Initialise mouse fields
 	m_mousemoved = FALSE;
@@ -5592,10 +5157,6 @@ vncClient::~vncClient()
 		m_client_name_address = NULL;
 	}
 	
-	if (m_client_domain_username != NULL) {
-		free(m_client_domain_username);
-		m_client_domain_username = NULL;
-	}
 	if (m_client_name_name != NULL) {
 		free(m_client_name_name);
 		m_client_name_name = NULL;

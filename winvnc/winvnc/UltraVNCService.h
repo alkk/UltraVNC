@@ -10,6 +10,7 @@
 
 
 #pragma once
+#include "common/inifile.h"
 #define MAXSTRLENGTH    255
 
 typedef struct _CPAU_PARAM {

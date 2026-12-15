@@ -108,9 +108,6 @@ public:
 	BOOL getnoscreensaver() { return m_pref_Noscreensaver; };
 	BOOL getLoopbackOnly() { return m_pref_LoopbackOnly; };
 	int getConnectPriority() { return m_pref_ConnectPriority; };
-	BOOL getRequireMSLogon() { return m_pref_RequireMSLogon; };
-	BOOL getRequireMSLogonIII() { return m_pref_RequireMSLogonIII; };
-	BOOL getNewMSLogon() { return m_pref_NewMSLogon; };
 	BOOL getReverseAuthRequired() { return m_pref_ReverseAuthRequired; };
 	int getftTimeout() { return m_pref_ftTimeout; };
 	int getkeepAliveInterval() { return m_pref_keepAliveInterval; };
@@ -162,9 +159,6 @@ public:
 	void setNotificationSelection(int value) { m_pref_NotificationSelection = value; };
 	void setOSD(BOOL value) { m_pref_OSD = value; };
 
-	void setRequireMSLogon(BOOL value) { m_pref_RequireMSLogon = value; };
-	void setRequireMSLogonIII(BOOL value) { m_pref_RequireMSLogonIII = value; };
-	void setNewMSLogon(BOOL value) { m_pref_NewMSLogon = value; };
 	void setReverseAuthRequired(BOOL value) { m_pref_ReverseAuthRequired = value; };
 
 	void setEnableBlankMonitor(BOOL value) { m_pref_EnableBlankMonitor = value; };
@@ -216,20 +210,6 @@ public:
 	void setMaxFPS(int value) { m_pref_MaxFPS = value < 1 ? 1 : value; };
 	int getMaxFPS() { return m_pref_MaxFPS; };
 
-	void setGroup1(TCHAR* value) { strcpy_s(m_pref_group1, value); };
-	TCHAR* getGroup1() { return m_pref_group1; };
-	void setGroup2(TCHAR* value) { strcpy_s(m_pref_group2, value); };
-	TCHAR* getGroup2() { return m_pref_group2; };
-	void setGroup3(TCHAR* value) { strcpy_s(m_pref_group3, value); };
-	TCHAR* getGroup3() { return m_pref_group3; };
-
-	void setLocdom1(BOOL value) { m_pref_locdom1 = value; };
-	BOOL getLocdom1() { return m_pref_locdom1; };
-	void setLocdom2(BOOL value) { m_pref_locdom2 = value; };
-	BOOL getLocdom2() { return m_pref_locdom2; };
-	void setLocdom3(BOOL value) { m_pref_locdom3 = value; };
-	BOOL getLocdom3() { return m_pref_locdom3; };
-
 	void setCloudEnabled(BOOL value) { m_pref_cloudEnabled = value; };
 	BOOL getCloudEnabled() { return m_pref_cloudEnabled; };
 
@@ -255,8 +235,6 @@ public:
 
 	bool getShowSettings();
 	void setShowSettings(bool value) { showSettings = value; };
-	char *getLogFile() { return logfile; };
-	void setLogFile(char* value) { strcpy_s(logfile, value); };
 private:
 	SettingsManager();
 	static SettingsManager* s_instance;
@@ -312,10 +290,7 @@ private:
 	char m_pref_BlankFont[LF_FACESIZE];
 	int m_pref_BlankFontSize;
 	int  m_pref_DefaultScale;
-	BOOL m_pref_RequireMSLogon;
-	BOOL m_pref_RequireMSLogonIII;  // Enforce only MS-Logon III (no legacy II)
 	BOOL m_pref_Secure;
-	BOOL m_pref_NewMSLogon;
 	BOOL m_pref_ReverseAuthRequired;
 	BOOL m_pref_UseDSMPlugin;
 	char m_pref_szDSMPlugin[128];
@@ -341,7 +316,6 @@ private:
 	BOOL m_pref_DebugLevel;
 	BOOL m_pref_UseIpv6;
 	unsigned int G_SENDBUFFER_EX;
-	char logfile[MAX_PATH];
 	bool m_pref_fEnableStateUpdates;
 	bool m_pref_fEnableKeepAlive;
 	BOOL m_pref_fRunningFromExternalService;
@@ -355,14 +329,6 @@ private:
 	std::atomic<LONG> m_pref_MaxFPS;
 	BOOL m_pref_ipv6_allowed;
 	bool m_pref_RunninAsAdministrator;
-
-	char m_pref_group1[150];
-	char m_pref_group2[150];
-	char m_pref_group3[150];
-
-	BOOL m_pref_locdom1;
-	BOOL m_pref_locdom2;
-	BOOL m_pref_locdom3;
 
 	TCHAR m_pref_cloudServer[MAX_HOST_NAME_LEN];
 	char m_pref_alternateShell[1024];

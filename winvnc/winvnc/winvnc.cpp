@@ -169,18 +169,6 @@ bool return2(bool value)
 	return value;
 }
 
-void replaceFilename(char* path, const char* newFilename) {
-	char* lastSlash = strrchr(path, '\\'); // Find the last '/'
-	if (lastSlash) {
-		*(lastSlash + 1) = '\0'; // Truncate after the last '/'
-		strcat_s(path, MAX_PATH, newFilename); // Append the new filename
-	}
-	else {
-		// No '/' found, replace the whole string
-		strcpy_s(path, MAX_PATH, newFilename);
-	}
-}
-
 // Check if running in portable mode
 // Portable mode is detected by the presence of "ultravnc.portable" file in the application folder
 bool IsPortableMode(const char* appFolder) {
@@ -417,10 +405,6 @@ void extractConfig(char* szCmdLine)
 		// Explicit config file specified via command line
 		showSettings = true;
 	}
-	char logFile[MAX_PATH];
-	strcpy_s(logFile, configFile);
-	replaceFilename(logFile, "mslogon.log");
-	settings->setLogFile(logFile);
 	settings->setShowSettings(showSettings);
 }
 	
@@ -529,18 +513,6 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine2
 		settings->Initialize(configFile);
 		settings->setScExit(false);
 		settings->setScPrompt(false);
-		// Update mslogon.log path to use path= setting from INI
-		char* debugPath = settings->getDebugPath();
-		if (debugPath && strlen(debugPath) > 0) {
-			char logFile[MAX_PATH];
-			strcpy_s(logFile, debugPath);
-			size_t len = strlen(logFile);
-			if (len > 0 && logFile[len-1] != '\\') {
-				strcat_s(logFile, "\\");
-			}
-			strcat_s(logFile, "mslogon.log");
-			settings->setLogFile(logFile);
-		}
 		setbuf(stderr, 0);
 
 		// Note: Language DLL and localization already loaded early in WinMain
@@ -711,30 +683,6 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine2
 				UltraVNCService::Reboot_with_force_reboot_elevated();
 				return return2(0);
 			}
-			if (strncmp(&szCmdLine[i], winvncSecurityEditorHelper, strlen(winvncSecurityEditorHelper)) == 0)
-			{
-				Sleep(3000);
-				serviceHelpers::winvncSecurityEditorHelper_as_admin();
-				return return2(0);
-			}
-			if (strncmp(&szCmdLine[i], winvncSecurityEditor, strlen(winvncSecurityEditor)) == 0)
-			{
-				typedef void (*vncEditSecurityFn) (HWND hwnd, HINSTANCE hInstance);
-				vncEditSecurityFn vncEditSecurity = 0;
-				char szCurrentDir[MAX_PATH]{};
-				strcpy_s(szCurrentDir, winvncFolder);
-				strcat_s(szCurrentDir, "\\authSSP.dll");
-				HMODULE hModule = LoadLibrary(szCurrentDir);
-				if (hModule) {
-					vncEditSecurity = (vncEditSecurityFn)GetProcAddress(hModule, "vncEditSecurity");
-					CoInitialize(NULL);
-					vncEditSecurity(NULL, hAppInstance);
-					CoUninitialize();
-					FreeLibrary(hModule);
-				}
-				return return2(0);
-			}
-
 			if (strncmp(&szCmdLine[i], winvncSoftwarecad, strlen(winvncSoftwarecad)) == 0)
 			{
 				vncCad::Enable_softwareCAD();

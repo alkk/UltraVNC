@@ -94,7 +94,6 @@ typedef BOOL(WINAPI* PtrInjectTouchInput)(UINT32, POINTER_TOUCH_INFO*);
 typedef BOOL(WINAPI* PtrInitializeTouchInjection)(UINT32, DWORD);
 #endif
 
-extern int CheckUserGroupPasswordUni(char * userin,char *password,const char *machine);
 
 using namespace rfb;
 
@@ -509,7 +508,6 @@ protected:
 	// The server
 	vncServer		*m_server;
 	
-	char			*m_client_domain_username;
 	char			*m_client_name_name;
 	char			* m_client_name_address;
 
@@ -665,17 +663,12 @@ public:
 #endif
 	virtual BOOL InitAuthenticate();
 	virtual BOOL AuthenticateClient(std::vector<CARD8>& current_auth);
-	virtual BOOL AuthenticateLegacyClient(bool isconnected);
+	virtual BOOL AuthenticateLegacyClient();
 
 	BOOL AuthSecureVNCPlugin(std::string& auth_message); // must SetHandshakeComplete after sending auth result!
 	BOOL AuthSecureVNCPlugin_old(std::string& auth_message);
-	BOOL AuthMsLogon(std::string& auth_message);
-	BOOL AuthMsLogonIII(std::string& auth_message);  // X25519 key exchange, DES-CBC credentials
-	BOOL AuthMsLogonIV(std::string& auth_message);   // X25519 + XChaCha20-Poly1305 AEAD credentials
-	BOOL AuthMsLogonReject(std::string& auth_message);  // Reject old viewers with upgrade message
 	BOOL AuthVnc(std::string& auth_message);
 	BOOL AuthSCPrompt(std::string& auth_message); // adzm 2010-10
-	BOOL AuthSessionSelect(std::string& auth_message); // adzm 2010-10
 
 	BOOL FilterClients_Blacklist();
 	BOOL FilterClients_Ask_Permission();
@@ -707,7 +700,6 @@ protected:
 	vncClient *m_client;
 	BOOL m_auth;
 	BOOL m_shared;
-	BOOL m_ms_logon;
 	int m_major;
 	int m_minor;
 #ifdef _Gii

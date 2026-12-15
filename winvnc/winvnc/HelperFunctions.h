@@ -84,7 +84,6 @@ namespace desktopSelector {
 namespace serviceHelpers {
 	//bool ExistServiceName(TCHAR* pszAppPath, TCHAR* pszServiceName);
 	void make_upper(std::string& str);
-	void winvncSecurityEditorHelper_as_admin();
 	void Set_uninstall_service_as_admin();
 	void Set_install_service_as_admin();
 	void Real_start_service();

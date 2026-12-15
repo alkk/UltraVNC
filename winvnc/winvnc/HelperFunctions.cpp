@@ -179,24 +179,6 @@ namespace serviceHelpers {
 		ShellExecuteEx(&shExecInfo);
 	}
 
-	void winvncSecurityEditorHelper_as_admin() {
-		char exe_file_name[MAX_PATH];
-		GetModuleFileName(0, exe_file_name, MAX_PATH);
-
-		SHELLEXECUTEINFO shExecInfo{};
-
-		shExecInfo.cbSize = sizeof(SHELLEXECUTEINFO);
-		shExecInfo.fMask = NULL;
-		shExecInfo.hwnd = GetForegroundWindow();
-		shExecInfo.lpVerb = "runas";
-		shExecInfo.lpFile = exe_file_name;
-		shExecInfo.lpParameters = winvncSecurityEditor;
-		shExecInfo.lpDirectory = NULL;
-		shExecInfo.nShow = SW_SHOWNORMAL;
-		shExecInfo.hInstApp = NULL;
-		ShellExecuteEx(&shExecInfo);
-	}
-
 	void make_upper(std::string& str)
 	{
 		// convert to uppercase

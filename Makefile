@@ -159,7 +159,6 @@ SERVER_SRC := \
 	common/win32_helpers.cpp \
 	common/ZipUnzip/MiniZipNG.cpp \
 	lzo/minilzo.c \
-	rfb/dh.cpp \
 	omnithread/nt.cpp \
 	$(addprefix rdr/, \
 		FdInStream.cxx FdOutStream.cxx InStream.cxx NullOutStream.cxx \
@@ -181,8 +180,8 @@ SERVER_SRC := \
 		vncEncodeTight.cpp vncEncodeUltra.cpp vncEncodeUltra2.cpp \
 		vncEncodeXZ.cpp vncEncodeZlib.cpp vncEncodeZlibHex.cpp \
 		vncencodezrle.cpp vncinsthandler.cpp vnckeymap.cpp \
-		vncListDlg.cpp vnclog.cpp vncmenu.cpp vncMultiMonitor.cpp vncntlm.cpp \
-		vncOSVersion.cpp vncserver.cpp vncsetauth.cpp vncsockconnect.cpp \
+		vncListDlg.cpp vnclog.cpp vncmenu.cpp vncMultiMonitor.cpp \
+		vncOSVersion.cpp vncserver.cpp vncsockconnect.cpp \
 		vnctimedmsgbox.cpp vsocket.cpp winvnc.cpp)
 
 OBJDIR      := $(BUILD)/obj

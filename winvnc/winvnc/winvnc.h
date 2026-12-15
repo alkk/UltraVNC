@@ -86,8 +86,6 @@ const char winvncRebootForceHelper[]		= "-rebootforcehelper";
 const char winvncdelSoftwarecad[]			= "-delsoftwarecad";
 const char winvncdelSoftwarecadHelper[]		= "-delsoftwarecadhelper";
 
-const char winvncSecurityEditorHelper[]		= "-securityeditorhelper";
-const char winvncSecurityEditor[]			= "-securityeditor";
 const char winvncKill[]						= "-kill";
 const char winvncopenhomepage[]				= "-openhomepage";
 const char winvncopenforum[]				= "-openforum";

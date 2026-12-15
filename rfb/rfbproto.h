@@ -286,29 +286,16 @@ typedef char rfbProtocolVersionMsg[13];	/* allow extra byte for null */
 #define rfbVeNCypt 19
 
 #define rfbUltraVNC_SCPrompt 0x68
-#define rfbUltraVNC_SessionSelect 0x69
 // adzm 2010-09 - Ultra subtypes
-#define rfbUltraVNC_MsLogonIAuth 0x70
-
-	// MS-Logon I never seems to be used anymore -- the old code would say if (m_ms_logon) AuthMsLogon (II) else AuthVnc
-	// and within AuthVnc would be if (m_ms_logon) { /* MS-Logon code */ }. That could never be hit since the first case
-	// would always match!
-
-#define rfbUltraVNC_MsLogonIIAuth 0x71
 //Handshake needed to change for a possible security leak
 //Only new viewers can connect
 #define rfbUltraVNC_SecureVNCPluginAuth 0x72
 #define rfbUltraVNC_SecureVNCPluginAuth_new 0x73
 #define rfbClientInitExtraMsgSupport 0x74
 #define rfbClientInitExtraMsgSupportNew 0x75
-// MS-Logon III: X25519 key exchange, credentials still DES-CBC (see FINDING-002)
-#define rfbUltraVNC_MsLogonIIIAuth 0x76
-// MS-Logon IV: X25519 + XChaCha20-Poly1305 AEAD on the credential buffers
-#define rfbUltraVNC_MsLogonIVAuth 0x77
 
 //adzm 2010-05-10 - for backwards compatibility with pre-3.8
 #define rfbLegacy_SecureVNCPlugin 17
-#define rfbLegacy_MsLogon 0xfffffffa // UltraVNC MS-Logon with (hopefully) better security
 
 // please see ABOVE these definitions for more discussion on authentication
 

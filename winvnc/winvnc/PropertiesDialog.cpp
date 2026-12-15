@@ -533,18 +533,6 @@ bool PropertiesDialog::DlgInitDialog(HWND hwnd)
 	if (GetDlgItem(hwnd, IDC_SAVEPASSWORDSECURE))
 		SendMessage(GetDlgItem(hwnd, IDC_SAVEPASSWORDSECURE), BM_SETCHECK, settings->getSecure(), 0);
 
-	if (GetDlgItem(hwnd, IDC_MSLOGON)) {
-		HWND hMSLogon = GetDlgItem(hwnd, IDC_MSLOGON_CHECKD);
-		SendMessage(hMSLogon, BM_SETCHECK, settings->getRequireMSLogon(), 0);
-
-		HWND hNewMSLogon = GetDlgItem(hwnd, IDC_NEW_MSLOGON);
-		SendMessage(hNewMSLogon, BM_SETCHECK, settings->getNewMSLogon(), 0);
-
-		EnableWindow(GetDlgItem(hwnd, IDC_NEW_MSLOGON), settings->getRequireMSLogon());
-		EnableWindow(GetDlgItem(hwnd, IDC_MSLOGON), settings->getRequireMSLogon());
-	}
-
-
 	if (GetDlgItem(hwnd, IDC_REVERSEAUTH))
 		SendMessage(GetDlgItem(hwnd, IDC_REVERSEAUTH), BM_SETCHECK, settings->getReverseAuthRequired(), 0);
 
@@ -1315,15 +1303,6 @@ bool PropertiesDialog::onCommand( int command, HWND hwnd, int subcommand)
 		}
 		return TRUE;
 
-	case IDC_MSLOGON_CHECKD:
-	{
-		BOOL bMSLogonChecked =
-			(SendDlgItemMessage(hwnd, IDC_MSLOGON_CHECKD,
-				BM_GETCHECK, 0, 0) == BST_CHECKED);
-
-		EnableWindow(GetDlgItem(hwnd, IDC_NEW_MSLOGON), bMSLogonChecked);
-		EnableWindow(GetDlgItem(hwnd, IDC_MSLOGON), bMSLogonChecked);
-	}
 	case IDC_AUTHREQUIRED:{
 		bool checked = (SendMessage(GetDlgItem(hwnd, IDC_AUTHREQUIRED), BM_GETCHECK, 0, 0) == BST_CHECKED);
 		EnableWindow(GetDlgItem(hwnd, IDC_CLEARPASSWORD), checked == 0);
@@ -1333,48 +1312,6 @@ bool PropertiesDialog::onCommand( int command, HWND hwnd, int subcommand)
 
 	return TRUE;
 
-	case IDC_MSLOGON:
-	{
-		// Marscha@2004 - authSSP: if "New MS-Logon" is checked,
-		// call vncEditSecurity from SecurityEditor.dll,
-		// else call "old" dialog.
-		BOOL bNewMSLogonChecked = (SendDlgItemMessage(hwnd, IDC_NEW_MSLOGON, BM_GETCHECK, 0, 0) == BST_CHECKED);
-		if (bNewMSLogonChecked) {
-			HANDLE hPToken = DesktopUsersToken::getInstance()->getDesktopUsersToken();
-			if (!hPToken)
-				break;
-
-			char dir[MAX_PATH + 32];
-			char exe_file_name[MAX_PATH];
-			GetModuleFileName(0, exe_file_name, MAX_PATH);
-			sprintf_s(dir, "\"%s\" -securityeditorhelper", exe_file_name);
-
-			STARTUPINFO          StartUPInfo;
-			PROCESS_INFORMATION  ProcessInfo;
-			ZeroMemory(&StartUPInfo, sizeof(STARTUPINFO));
-			ZeroMemory(&ProcessInfo, sizeof(PROCESS_INFORMATION));
-			StartUPInfo.wShowWindow = SW_SHOW;
-			StartUPInfo.lpDesktop = "Winsta0\\Default";
-			StartUPInfo.cb = sizeof(STARTUPINFO);
-
-			CreateProcessAsUser(hPToken, NULL, dir, NULL, NULL, FALSE, DETACHED_PROCESS, NULL, NULL, &StartUPInfo, &ProcessInfo);
-			DWORD errorcode = GetLastError();
-			if (ProcessInfo.hThread)
-				CloseHandle(ProcessInfo.hThread);
-			if (ProcessInfo.hProcess)
-				CloseHandle(ProcessInfo.hProcess);
-			if (errorcode == 1314)
-				goto error;
-			break;
-		error:
-			serviceHelpers::winvncSecurityEditorHelper_as_admin();
-		}
-		else {
-			m_vncauth.Init();
-			m_vncauth.Show(TRUE);
-		}
-	}
-	return TRUE;
 	case IDC_CHANGEPASSWORD:
 	{
 		static bool isRunningPw = false;
@@ -1929,15 +1866,6 @@ void PropertiesDialog::onTabsAPPLY(HWND hwnd)
 		}
 		else
 			vnclog.SetMode(0);
-	}
-
-	if (GetDlgItem(hwnd, IDC_MSLOGON_CHECKD)) {
-		HWND hMSLogon = GetDlgItem(hwnd, IDC_MSLOGON_CHECKD);
-		settings->setRequireMSLogon(SendMessage(hMSLogon, BM_GETCHECK, 0, 0) == BST_CHECKED);
-	}
-	if (GetDlgItem(hwnd, IDC_NEW_MSLOGON)) {
-		HWND hNewMSLogon = GetDlgItem(hwnd, IDC_NEW_MSLOGON);
-		settings->setNewMSLogon(SendMessage(hNewMSLogon, BM_GETCHECK, 0, 0) == BST_CHECKED);
 	}
 
 	if (GetDlgItem(hwnd, IDC_REVERSEAUTH)) {

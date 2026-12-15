@@ -11,7 +11,6 @@
 
 #pragma once
 #include "stdhdrs.h"
-#include "vncsetauth.h"
 
 #define DIALOG_MAKEINTRESOURCE MAKEINTRESOURCE
 class vncServer;
@@ -27,7 +26,6 @@ private:
 	int ListPlugins(HWND hComboBox);
 	RulesListView *rulesListView;
 	vncServer* m_server = NULL;
-	vncSetAuth	m_vncauth;	
 	void onTabsOK(HWND hwnd);
 	void onTabsAPPLY(HWND hwnd);
 	void InitPortSettings(HWND hwnd);

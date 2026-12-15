@@ -332,10 +332,7 @@ void SettingsManager::setDefaults()
 	m_pref_BlankFontSize = 0;
 	m_pref_QueryIfNoLogon = 1;
 	m_pref_DefaultScale = 1;
-	m_pref_RequireMSLogon = false;
-	m_pref_RequireMSLogonIII = false;
 	m_pref_Secure = false;
-	m_pref_NewMSLogon = false;
 	m_pref_ReverseAuthRequired = true;
 
 	m_pref_DisableTrayIcon = false;
@@ -368,13 +365,6 @@ void SettingsManager::setDefaults()
 
 	m_pref_RunninAsAdministrator = false;
 
-	memset(reinterpret_cast<void*>(m_pref_group1), 0, sizeof(m_pref_group1));
-	memset(reinterpret_cast<void*>(m_pref_group2), 0, sizeof(m_pref_group2));
-	memset(reinterpret_cast<void*>(m_pref_group3), 0, sizeof(m_pref_group3));
-	m_pref_locdom1 = false;
-	m_pref_locdom2 = false;
-	m_pref_locdom3 = false;
-
 	memset(m_pref_cloudServer, 0, MAX_HOST_NAME_LEN);
 	memset(m_pref_alternateShell, 0, 129);
 	m_pref_cloudEnabled = false;
@@ -395,9 +385,6 @@ void SettingsManager::load()
 	m_pref_Noscreensaver = iniFile.ReadInt("admin", "noscreensaver", m_pref_Noscreensaver);
 	m_pref_LoopbackOnly = iniFile.ReadInt("admin", "LoopbackOnly", m_pref_LoopbackOnly);
 	m_pref_Secure = iniFile.ReadInt("admin", "Secure", m_pref_Secure);
-	m_pref_RequireMSLogon = iniFile.ReadInt("admin", "MSLogonRequired", m_pref_RequireMSLogon);
-	m_pref_RequireMSLogonIII = iniFile.ReadInt("admin", "RequireMSLogonIII", m_pref_RequireMSLogonIII);
-	m_pref_NewMSLogon = iniFile.ReadInt("admin", "NewMSLogon", m_pref_NewMSLogon);
 	m_pref_UseDSMPlugin = iniFile.ReadInt("admin", "UseDSMPlugin", m_pref_UseDSMPlugin);
 	iniFile.ReadString("admin", "DSMPlugin", m_pref_szDSMPlugin, 128);
 	m_pref_ReverseAuthRequired = iniFile.ReadInt("admin", "ReverseAuthRequired", m_pref_ReverseAuthRequired);
@@ -511,22 +498,11 @@ void SettingsManager::load()
 	}
 	m_pref_clearconsole = iniFile.ReadInt("admin", "clearconsole", m_pref_clearconsole);
 	G_SENDBUFFER_EX = iniFile.ReadInt("admin", "sendbuffer", G_SENDBUFFER_EX);	
-	_tcscpy_s(m_pref_group1, "VNCACCESS");
-	iniFile.ReadString("admin_auth", "group1", m_pref_group1, 150);
-	_tcscpy_s(m_pref_group2, "Administrators");
-	iniFile.ReadString("admin_auth", "group2", m_pref_group2, 150);	
-	_tcscpy_s(m_pref_group3, "VNCVIEWONLY");
-	iniFile.ReadString("admin_auth", "group3", m_pref_group3, 150);
-
 	iniFile.ReadString("admin", "cloudServer", m_pref_cloudServer, MAX_HOST_NAME_LEN);
 	m_pref_cloudEnabled = iniFile.ReadInt("admin", "cloudEnabled", m_pref_cloudEnabled);
 
 	iniFile.ReadString("admin", "alternate_shell", m_pref_alternateShell, 1024);
 
-
-	m_pref_locdom1 = iniFile.ReadInt("admin_auth", "locdom1", m_pref_locdom1);
-	m_pref_locdom2 = iniFile.ReadInt("admin_auth", "locdom2", m_pref_locdom2);
-	m_pref_locdom3 = iniFile.ReadInt("admin_auth", "locdom3", m_pref_locdom3);
 	m_pref_MaxCpu = iniFile.ReadInt("poll", "MaxCpu2", m_pref_MaxCpu);
 	if (m_pref_MaxCpu == 0)
 		m_pref_MaxCpu = 100;
@@ -616,9 +592,6 @@ void SettingsManager::save()
 	iniFile.WriteInt("admin", "rdpmode", m_pref_Rdpmode);
 	iniFile.WriteInt("admin", "noscreensaver", m_pref_Noscreensaver);
 	iniFile.WriteInt("admin", "Secure", m_pref_Secure);
-	iniFile.WriteInt("admin", "MSLogonRequired", m_pref_RequireMSLogon);
-	iniFile.WriteInt("admin", "RequireMSLogonIII", m_pref_RequireMSLogonIII);
-	iniFile.WriteInt("admin", "NewMSLogon", m_pref_NewMSLogon);
 	iniFile.WriteInt("admin", "ReverseAuthRequired", m_pref_ReverseAuthRequired);
 	iniFile.WriteInt("admin", "ConnectPriority", m_pref_ConnectPriority);
 	iniFile.WriteInt("admin", "AuthRequired", m_pref_AuthRequired);
@@ -630,14 +603,6 @@ void SettingsManager::save()
 	iniFile.WriteString("admin", "cloudServer", m_pref_cloudServer);
 	iniFile.WriteInt("admin", "cloudEnabled", m_pref_cloudEnabled);
 
-	iniFile.WriteString("admin_auth", "group1", m_pref_group1);
-	iniFile.WriteString("admin_auth", "group2", m_pref_group2);
-	iniFile.WriteString("admin_auth", "group3", m_pref_group3);
-
-	iniFile.WriteInt("admin_auth", "locdom1", m_pref_locdom1);
-	iniFile.WriteInt("admin_auth", "locdom2", m_pref_locdom2);
-	iniFile.WriteInt("admin_auth", "locdom3", m_pref_locdom3);
-	
 	// Language setting
 	iniFile.WriteString("admin", "Language", m_pref_language);
 }

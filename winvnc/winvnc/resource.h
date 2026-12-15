@@ -26,7 +26,6 @@
 #define IDD_DOMAIN                      128
 #define IDD_LIST_DLG                    129
 #define IDD_LOGON                       130
-#define IDD_MSLOGON                     131
 #define IDD_OUTGOING_CONN               132
 #define IDD_PASSWORD                    133
 #define IDD_PATHS                       134
@@ -65,12 +64,6 @@
 #define IDC_CHECK3                      1028
 #define IDC_CHECK4                      1029
 #define IDC_CHECK5                      1030
-#define IDC_CHECKG1D                    1033
-#define IDC_CHECKG1L                    1034
-#define IDC_CHECKG2D                    1035
-#define IDC_CHECKG2L                    1036
-#define IDC_CHECKG3D                    1037
-#define IDC_CHECKG3L                    1038
 #define IDC_CLEAR_B                     1040
 #define IDC_CLIENTTEXT                  1041
 #define IDC_COLLABO                     1046
@@ -116,9 +109,6 @@
 #define IDC_FRAME                       1089
 #define IDC_FTUSERIMPERSONATION_CHECK   1090
 #define IDC_GAMMAGRAY                   1091
-#define IDC_GROUP1                      1093
-#define IDC_GROUP2                      1094
-#define IDC_GROUP3                      1095
 #define IDC_HIDE_B                      1097
 #define IDC_HOSTNAME_EDIT               1099
 #define IDC_HOSTNAME_STATIC             1100
@@ -144,17 +134,12 @@
 #define IDC_MAXDISCONNECT               1123
 #define IDC_MAXREFUSE                   1124
 #define IDC_MAXVIEWERS                  1125
-#define IDC_MSLOGON                     1126
-#define IDC_MSLOGON_CHECK               1127
-#define IDC_MSLOGON_CHECKD              1128
-#define IDC_MSLOGON_CHECKD2             1129
 #define IDC_MV1                         1130
 #define IDC_MV2                         1131
 #define IDC_MV3                         1132
 #define IDC_MV4                         1133
 #define IDC_NAME                        1134
 #define IDC_NAME_APPLI                  1135
-#define IDC_NEW_MSLOGON                 1136
 #define IDC_NOSCREENSAVER               1137
 #define IDC_NOTE_STATIC                 1138
 #define IDC_NOTIFOCATION                1139
@@ -282,8 +267,6 @@
 #define ID_ABOUT                        32771
 #define ID_ADMIN_PROPERTIES             32772
 #define ID_ANOTHER_INST                 32773
-#define ID_AUTHAD_NOT_FO                32774
-#define ID_AUTH_NOT_FO                  32775
 #define ID_AUTOACCEPT_U                 32776
 #define ID_AUTOREJECT_U                 32777
 #define ID_CADERROR                     32778
@@ -351,7 +334,6 @@
 #define ID_ULTRAVNC_TEXTCHAT            32840
 #define ID_ULTRAVNC_WARNING             32841
 #define ID_UNABLE_INST                  32842
-#define ID_UNABLE_PROC_MSLOGON          32843
 #define ID_UNINSTALL_SERVICE            32844
 #define ID_VISITUSONLINE_BLUESKY        32845
 #define ID_VISITUSONLINE_FACEBOOK       32846
@@ -375,11 +357,6 @@
 #define IDS_WARNING_CAPTION             32864
 #define IDS_ERROR_OS_NOT_SUPPORTED      32865
 #define IDS_UNSUPPORTED_OS_CAPTION      32866
-#define IDS_AUTHADMIN_DLL_NOT_FOUND     32867
-#define IDS_WORKGRPDOMNT4_DLL_NOT_FOUND 32868
-#define IDS_LDAPAUTH_DLL_NOT_FOUND      32869
-#define IDS_LDAPAUTHNT4_DLL_NOT_FOUND   32870
-#define IDS_LDAPAUTH9X_DLL_NOT_FOUND    32871
 #define IDS_KILL_VIEWERS_QUESTION       32872
 #define IDS_RESTART_SERVER_QUESTION     32873
 #define IDS_CLOSE_SERVER_QUESTION       32874

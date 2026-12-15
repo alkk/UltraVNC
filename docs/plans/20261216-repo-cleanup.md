@@ -195,14 +195,17 @@ This task keeps all auth that is not MS-Logon:
 
 `m_ms_logon` is removed, and every site takes its current false branch.
 
-- [ ] the MS-Logon IV and III auth, the MS-Logon II reject handshake and the dead `SessionSelect` pseudo-auth are removed
-- [ ] `m_ms_logon` is gone from `AuthenticateClient`, `AuthenticateLegacyClient`, `AuthSecureVNCPlugin` and `AuthSecureVNCPlugin_old`, and the plugin handshake completion is kept
-- [ ] `vncntlm.cpp`, `rfb/dh.*` and `vncsetauth.*` with their `SERVER_SRC` entries, `PropertiesDialog::m_vncauth`, and the rest of `addon/` are removed
-- [ ] the settings `MSLogonRequired`, `NewMSLogon`, `RequireMSLogonIII`, `Group1-3`/`locdom1-3` (`admin_auth`) and `SettingsManager::logfile` with the `mslogon.log` setup in `winvnc.cpp` are removed
-- [ ] `-securityeditor`, `-securityeditorhelper`, `serviceHelpers::winvncSecurityEditorHelper_as_admin`, the `ID_UNABLE_PROC_MSLOGON` string and the MS-Logon missing-DLL strings in `Localization.h` are removed
-- [ ] `vncClient::m_client_domain_username` with its allocation in the MS-Logon routines and its handling in the constructor and destructor, and the `rfbLegacy_MsLogon`/`rfbUltraVNC_MsLogon*` identifiers in `rfb/rfbproto.h`, are removed
-- [ ] the `IDD_MSLOGON` dialog with its IDs and layout entries, the three MS-Logon controls (`IDC_MSLOGON_CHECKD`, `IDC_NEW_MSLOGON`, `IDC_MSLOGON`), and the "Windows authentication" group box and "Admin account required" label on `IDD_FORM_AUTHENTICATION` are removed
-- [ ] the commit message holds the upgrade note for MS-Logon users
+- [x] the MS-Logon IV and III auth, the MS-Logon II reject handshake and the dead `SessionSelect` pseudo-auth are removed
+- [x] `m_ms_logon` is gone from `AuthenticateClient`, `AuthenticateLegacyClient`, `AuthSecureVNCPlugin` and `AuthSecureVNCPlugin_old`, and the plugin handshake completion is kept
+- [x] `vncntlm.cpp`, `rfb/dh.*` and `vncsetauth.*` with their `SERVER_SRC` entries, `PropertiesDialog::m_vncauth`, and the rest of `addon/` are removed
+- [x] the settings `MSLogonRequired`, `NewMSLogon`, `RequireMSLogonIII`, `Group1-3`/`locdom1-3` (`admin_auth`) and `SettingsManager::logfile` with the `mslogon.log` setup in `winvnc.cpp` are removed
+- [x] `-securityeditor`, `-securityeditorhelper`, `serviceHelpers::winvncSecurityEditorHelper_as_admin`, the `ID_UNABLE_PROC_MSLOGON` string and the MS-Logon missing-DLL strings in `Localization.h` are removed
+- [x] `vncClient::m_client_domain_username` with its allocation in the MS-Logon routines and its handling in the constructor and destructor, and the `rfbLegacy_MsLogon`/`rfbUltraVNC_MsLogon*` identifiers in `rfb/rfbproto.h`, are removed
+- [x] the `IDD_MSLOGON` dialog with its IDs and layout entries, the three MS-Logon controls (`IDC_MSLOGON_CHECKD`, `IDC_NEW_MSLOGON`, `IDC_MSLOGON`), and the "Windows authentication" group box and "Admin account required" label on `IDD_FORM_AUTHENTICATION` are removed
+- [x] the commit message holds the upgrade note for MS-Logon users
+- ➕ `ID_AUTH_NOT_FO` and `ID_AUTHAD_NOT_FO` ("You selected MS-Logon, but the auth.dll / authad.dll was not found") go with the other MS-Logon DLL strings. `AuthenticateLegacyClient` loses its unused `isconnected` parameter (the ⚠️ from Task 6), `replaceFilename` in `winvnc.cpp` goes (its only use was `mslogon.log`), and `UltraVNCService.h` now includes `common/inifile.h` itself; it used to get it through `vncsetauth.h`
+- ➕ the Authentication tab rows below the removed "Windows authentication" box move up 48 units
+- ⚠️ the RFB version-numbering comment in `rfb/rfbproto.h` (lines ~163-245) still mentions MS-Logon: it documents how old viewers and servers encoded features in the minor version, which still holds for the protocol, so it stays
 
 ### Task 11: Remove the DSM plugin loader
 
