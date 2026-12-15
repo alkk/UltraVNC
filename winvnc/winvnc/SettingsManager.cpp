@@ -307,7 +307,6 @@ void SettingsManager::setDefaults()
 	m_pref_EnableJapInput = FALSE;
 	m_pref_ForceCursorShape = FALSE;
 	m_pref_EnableUnicodeInput = TRUE;
-	m_pref_EnableWin8Helper = FALSE;
 	m_pref_clearconsole = FALSE;
 	m_pref_LockSettings = -1;
 	m_pref_Collabo = false;
@@ -520,7 +519,6 @@ void SettingsManager::load()
 	if (m_pref_EnableJapInput && m_pref_EnableUnicodeInput) {
 		m_pref_EnableUnicodeInput = FALSE;
 	}
-	m_pref_EnableWin8Helper = iniFile.ReadInt("admin", "EnableWin8Helper", m_pref_EnableWin8Helper);
 	m_pref_clearconsole = iniFile.ReadInt("admin", "clearconsole", m_pref_clearconsole);
 	G_SENDBUFFER_EX = iniFile.ReadInt("admin", "sendbuffer", G_SENDBUFFER_EX);	
 	_tcscpy_s(m_pref_group1, "VNCACCESS");
@@ -600,7 +598,6 @@ void SettingsManager::save()
 	iniFile.WriteInt("admin", "EnableJapInput", m_pref_EnableJapInput);
 	iniFile.WriteInt("admin", "ForceCursorShape", m_pref_ForceCursorShape);
 	iniFile.WriteInt("admin", "EnableUnicodeInput", m_pref_EnableUnicodeInput);
-	iniFile.WriteInt("admin", "EnableWin8Helper", m_pref_EnableWin8Helper);
 	iniFile.WriteInt("admin", "QuerySetting", m_pref_QuerySetting);
 	iniFile.WriteInt("admin", "QueryTimeout", m_pref_QueryTimeout);
 	iniFile.WriteInt("admin", "QueryDisableTime", m_pref_QueryDisableTime);

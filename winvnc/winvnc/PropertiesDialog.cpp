@@ -595,9 +595,6 @@ bool PropertiesDialog::DlgInitDialog(HWND hwnd)
 	if (GetDlgItem(hwnd, IDC_UNICODE_INPUTS))
 		SendMessage(GetDlgItem(hwnd, IDC_UNICODE_INPUTS), BM_SETCHECK, settings->getEnableUnicodeInput(), 0);
 
-	if (GetDlgItem(hwnd, IDC_WIN8_HELPER))
-		SendMessage(GetDlgItem(hwnd, IDC_WIN8_HELPER), BM_SETCHECK, settings->getEnableWin8Helper(), 0);
-
 	// Remove the wallpaper
 	if (GetDlgItem(hwnd, IDC_REMOVE_WALLPAPER))
 		SendMessage(GetDlgItem(hwnd, IDC_REMOVE_WALLPAPER), BM_SETCHECK, settings->getRemoveWallpaper(), 0);
@@ -1832,11 +1829,6 @@ void PropertiesDialog::onTabsAPPLY(HWND hwnd)
 		if (m_server)
 			m_server->EnableUnicodeInput(unicodeChecked);
 		settings->setEnableUnicodeInput(unicodeChecked);
-	}
-
-	if (GetDlgItem(hwnd, IDC_WIN8_HELPER)) {
-		HWND hwinhelper = GetDlgItem(hwnd, IDC_WIN8_HELPER);
-		settings->setEnableWin8Helper(SendMessage(hwinhelper, BM_GETCHECK, 0, 0) == BST_CHECKED);
 	}
 
 	if (GetDlgItem(hwnd, IDC_REMOVE_WALLPAPER)) {

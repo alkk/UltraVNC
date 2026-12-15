@@ -11,7 +11,6 @@
 
 #include "vncdesktopthread.h"
 #include "vncOSVersion.h"
-#include "uvncUiAccess.h"
 #include "SettingsManager.h"
 #include <algorithm>
 
@@ -283,8 +282,8 @@ vncDesktopThread::run_undetached(void *arg)
 	m_desktop->m_home_desktop = GetThreadDesktop(GetCurrentThreadId());
 	// Attempt to initialise and return success or failure
 	m_desktop->KillScreenSaver();
-	keybd_uni_event(VK_CONTROL, 0, 0, 0);
-    keybd_uni_event(VK_CONTROL, 0, KEYEVENTF_KEYUP, 0);
+	keybd_event(VK_CONTROL, 0, 0, 0);
+    keybd_event(VK_CONTROL, 0, KEYEVENTF_KEYUP, 0);
 	Sleep(500); //Give screen some time to kill screensaver
 	m_desktop->m_selection = m_desktop->RequestedSelection();
 	m_desktop->Checkmonitors();

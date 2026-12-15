@@ -224,7 +224,6 @@
 #define IDC_VNC                         1218
 #define IDC_VNCLOGO                     1219
 #define IDC_WARNING                     1220
-#define IDC_WIN8_HELPER                 1221
 #define IDC_WWW                         1222
 #define IDC_WWW2                        1223
 #define IDC_WWW3                        1224

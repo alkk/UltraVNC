@@ -13,9 +13,7 @@
 #include "vncserver.h"
 #include "vncdesktop.h"
 #include <string.h>
-#include "uvncUiAccess.h"
 #include "vncOSVersion.h"
-#include "SettingsManager.h"
 
 #if !defined(WM_DPICHANGED)
 #define WM_DPICHANGED       0x02E0
@@ -23,7 +21,6 @@
 
 int OSversion();
 DWORD WINAPI InitWindowThread(LPVOID lpParam);
-extern int g_lockcode;
 
 namespace {
 LRESULT CALLBACK FilterLocalKeyboard(int code, WPARAM wParam, LPARAM lParam)
@@ -88,7 +85,6 @@ vncDesktop::ShutdownInitWindowthread()
 {
 	// Keep the sink window alive while capture restarts.
 	m_onDefaultDesktop = false;
-	g_lockcode = 0;
 	vnclog.Print(LL_INTINFO, VNCLOG("ShutdownInitWindowthread \n"));
 }
 
@@ -97,7 +93,6 @@ vncDesktop::StopInitWindowthread()
 {
 	//vndesktopthread is closing, all threads need to be stopped
 	//else UltraVNC Server will stay running in background on exit
-	g_lockcode = 0;
 		m_onDefaultDesktop = false;
 		if (InitWindowThreadh)
 		{
@@ -145,8 +140,6 @@ vncDesktop::StartInitWindowthread()
 			if (InitWindowThreadh==NULL)
 			{
 				ResetEvent(restart_event);
-				if (settings->getEnableWin8Helper())
-					keybd_initialize();
 				InitWindowThreadh=CreateThread(NULL,0,InitWindowThread,this,0,&pumpID);
 				DWORD status=WaitForSingleObject(restart_event,10000);
 				if (status != WAIT_OBJECT_0 || Window() == NULL)
@@ -181,8 +174,6 @@ InitWindowThread(LPVOID lpParam)
 {	
 	vncDesktop *mydesk=(vncDesktop*)lpParam;
 	mydesk->InitWindow();
-	if (settings->getEnableWin8Helper())
-		keybd_delete();
 	return 0;
 }
 
@@ -206,8 +197,6 @@ DesktopWndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lParam)
 		vnclog.Print(LL_INTERR, VNCLOG("wmcreate  \n"));
 		break;
 	case WM_TIMER:
-		if (wParam==1001 && settings->getEnableWin8Helper())
-			keepalive();
 		if (wParam == 110) {
 			_this->m_buffer.m_cursor_shape_cleared = TRUE;
 			KillTimer(hwnd, 110);
@@ -444,7 +433,6 @@ vncDesktop::InitWindow()
 		SetEvent(restart_event);
 		return FALSE;
 	}
-	SetTimer(m_hwnd,1001,1000,NULL);
 	// Set the "this" pointer for the window
     helper::SafeSetWindowUserData(m_hwnd, (LONG_PTR)this);
 
@@ -487,11 +475,6 @@ vncDesktop::InitWindow()
 		}
 		else WaitMessage();
 	}
-	while (g_lockcode != 0)
-	{
-		Sleep(100);
-	}
-	KillTimer(m_hwnd,1001);
 	SetThreadDesktop(old_desktop);
     CloseDesktop(desktop);
 	m_hwnd = NULL;

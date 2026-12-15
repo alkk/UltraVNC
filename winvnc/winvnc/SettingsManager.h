@@ -89,7 +89,6 @@ public:
 	BOOL getEnableJapInput() { return m_pref_EnableJapInput; };
 	BOOL getForceCursorShape() { return m_pref_ForceCursorShape; };
 	BOOL getEnableUnicodeInput() { return m_pref_EnableUnicodeInput; };
-	BOOL getEnableWin8Helper() { return m_pref_EnableWin8Helper; };
 	BOOL getClearconsole() { return m_pref_clearconsole; };
 	char* getPasswd() { return m_pref_passwd; };
 	char* getPasswdViewOnly() { return m_pref_passwdViewOnly; };
@@ -169,7 +168,6 @@ public:
 
 	void setLockSettings(int value) { m_pref_LockSettings = value; };
 	void setRemoveWallpaper(BOOL value) { m_pref_RemoveWallpaper = value; };
-	void setEnableWin8Helper(BOOL value) { m_pref_EnableWin8Helper = value; };
 	void setFrame(BOOL value) { m_pref_Frame = value; };
 	void setNotification(BOOL value) { m_pref_Notification = value; };
 	void setNotificationSelection(int value) { m_pref_NotificationSelection = value; };
@@ -317,7 +315,6 @@ private:
 	BOOL m_pref_EnableJapInput;
 	BOOL m_pref_ForceCursorShape;
 	BOOL m_pref_EnableUnicodeInput;
-	BOOL m_pref_EnableWin8Helper;
 	BOOL m_pref_clearconsole;
 	BOOL m_pref_EnableFileTransfer;
 	BOOL m_pref_FTUserImpersonation;

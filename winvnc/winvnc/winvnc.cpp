@@ -88,7 +88,6 @@ int port_int;
 HINSTANCE	hInstResDLL;
 //BOOL G_HTTP;
 
-void Shellexecuteforuiaccess();
 
 //HACK to use name in autoreconnect from service with dyn dns
 char dnsname[255];

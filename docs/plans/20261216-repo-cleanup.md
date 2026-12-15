@@ -164,10 +164,10 @@ Server (desktop capture, settings, Properties).
 
 Server (key injection, desktop sink, settings, Properties).
 
-- [ ] every `keybd_uni_event` call becomes `keybd_event`. Today Windows 10 and 11 already take this path
-- [ ] `uvncUiAccess.*` with its `SERVER_SRC` entry and its includes (`vncclient.cpp`, `vncdesktopthread.cpp`, `vnckeymap.cpp`, `vncdesktopsink.cpp`), and the `Shellexecuteforuiaccess` declaration in `winvnc.cpp`, are removed
-- [ ] in `vncdesktopsink.cpp`, the `keybd_initialize`/`keybd_delete` calls, `g_lockcode` (extern, writes and wait) and timer 1001 (`SetTimer`, `KillTimer` and the `WM_TIMER` branch) are removed. The sink thread shutdown and the cursor timer stay
-- [ ] `EnableWin8Helper`, `IDC_WIN8_HELPER` and `uvnckeyboardhelper/` are removed
+- [x] every `keybd_uni_event` call becomes `keybd_event`. Today Windows 10 and 11 already take this path
+- [x] `uvncUiAccess.*` with its `SERVER_SRC` entry and its includes (`vncclient.cpp`, `vncdesktopthread.cpp`, `vnckeymap.cpp`, `vncdesktopsink.cpp`), and the `Shellexecuteforuiaccess` declaration in `winvnc.cpp`, are removed
+- [x] in `vncdesktopsink.cpp`, the `keybd_initialize`/`keybd_delete` calls, `g_lockcode` (extern, writes and wait) and timer 1001 (`SetTimer`, `KillTimer` and the `WM_TIMER` branch) are removed. The sink thread shutdown and the cursor timer stay
+- [x] `EnableWin8Helper`, `IDC_WIN8_HELPER` and `uvnckeyboardhelper/` are removed
 
 ### Task 9: Remove the HTTP server, noVNC and SchannelTLS
 
