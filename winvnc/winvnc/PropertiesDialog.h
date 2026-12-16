@@ -22,8 +22,7 @@ class RulesListView;
 class PropertiesDialog
 {
 private:
-	HWND hTabControl, hTabAuthentication, hTabIncoming, hTabInput, hTabMisc, hTabNotifications,
-		hTabNetwork, hTabRules, hTabLog;
+	HWND sheet = NULL;
 	RulesListView *rulesListView;
 	// Set and clear wait for the commit. Plain text, encrypted with the Secure
 	// mode the commit writes.
@@ -33,26 +32,29 @@ private:
 	};
 	StagedPassword stagedPasswd, stagedViewOnly;
 	bool rulesEdited = false;
+	bool applying = false;
+	// The service took the settings: the next PSN_APPLY only closes the sheet.
+	bool closing = false;
+	bool closeWhenApplied = false;
+	// Apply restarted the service and nothing was edited since: OK does not restart it again.
+	bool restarted = false;
 	void collectTab(HWND hwnd);
 	void collect();
 	bool commit(char* error, size_t errorSize);
-	bool applying = false;
-	void setBusy(HWND hwnd, bool busy);
+	void setBusy(bool busy);
 	bool passwordSet(bool viewOnly);
 	void stagePassword(HWND hwnd, bool viewOnly, const char* plain);
+	void rulesChanged(HWND page, bool edited);
+	LONG_PTR onApply(HWND page, bool ok);
 
 public:
 	PropertiesDialog();
 	~PropertiesDialog();
 
-	HWND PropertiesDialogHwnd = NULL;
 	int ShowDialog();
-	int HandleNotify(HWND hwndDlg, WPARAM wParam, LPARAM lParam);
-	bool InitDialog(HWND hwnd);
-	bool DlgInitDialog(HWND hwnd);
+	void DlgInitDialog(HWND hwnd);
+	INT_PTR onNotify(HWND page, NMHDR* header);
 	bool onCommand(int command, HWND hwnd, int subcommand);
-	void onSave(HWND hwnd);
-	void onApply(HWND hwnd);
-	void onApplyDone(HWND hwnd, bool applied, char* reason);
-	bool isApplying() const { return applying; }
+	void markChanged(HWND page);
+	void onApplyDone(bool applied, char* reason);
 };

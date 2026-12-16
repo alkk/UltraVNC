@@ -149,9 +149,9 @@ BOOL CALLBACK vncAcceptDialog::vncAcceptDlgProc(HWND hwnd,
 
 			char temp[256];
 			if (_this->m_acceptOnTimeout)
-				sprintf_s(temp, "AutoAccept:%u", (_this->m_timeoutCount));
+				sprintf_s(temp, "Auto-accept in %u s", (_this->m_timeoutCount));
 			else
-				sprintf_s(temp, "AutoReject:%u", (_this->m_timeoutCount));
+				sprintf_s(temp, "Auto-reject in %u s", (_this->m_timeoutCount));
 			SetDlgItemText(hwnd, IDC_ACCEPT_TIMEOUT, temp);
 
 			if (!_this->m_foreground_hack) {
@@ -194,9 +194,9 @@ BOOL CALLBACK vncAcceptDialog::vncAcceptDlgProc(HWND hwnd,
 		// Update the displayed count
 		char temp[256];
 		if ( _this->m_acceptOnTimeout )
-			sprintf_s(temp, "AutoAccept: %u", (_this->m_timeoutCount));
+			sprintf_s(temp, "Auto-accept in %u s", (_this->m_timeoutCount));
 		else
-			sprintf_s(temp, "AutoReject: %u", (_this->m_timeoutCount));
+			sprintf_s(temp, "Auto-reject in %u s", (_this->m_timeoutCount));
 		SetDlgItemText(hwnd, IDC_ACCEPT_TIMEOUT, temp);
 		break;
 

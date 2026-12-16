@@ -33,7 +33,6 @@
 #define IDD_FORM_AUTHENTICATION         139
 #define IDD_EDIT_IP_ACESS_CONTROL       140
 #define IDS_WARNING                     200
-#define IDD_PROPERTIESDIALOG            202
 #define IDD_DIALOG1                     205
 #define IDD_ADMINPASSWORD               205
 #define IDD_CHANGE_PASSWORD             207
@@ -197,7 +196,6 @@
 #define IDC_WWW                         1222
 #define IDC_WWW2                        1223
 #define IDC_WWW3                        1224
-#define IDC_PROPERTIESTAB               1226
 #define IDC_AUTHREQUIRED                1227
 #define IDC_IP_CHECK_RESULT_LABEL       1228
 #define IDC_BUILDTEXT                   1230
@@ -231,7 +229,6 @@
 #define IDC_EDIT_PATH                   1273
 #define IDD_FORM_Log                    1274
 #define IDC_STATIC_ADMIN                1275
-#define IDC_APPLY                       1276
 #define IDC_CLEARPASSWORD               1277
 #define IDC_CHANGEPASSWORDVO            1278
 #define IDC_BUTTON4                     1279

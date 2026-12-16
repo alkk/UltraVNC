@@ -30,11 +30,12 @@ Setup copies the bundled settings before running `nxvnc.exe -setpasswd` when a p
 
 Open **NetXMS VNC Server Settings** from the Start menu and approve the User Account Control (UAC) prompt. Standard users need administrator credentials. The app edits `%ProgramData%\NetXMS\VNC Server\nxvnc.ini` for the `nxvnc` service. The server uses this file by default. The worker uses the first `-config "<file>"` argument. The `nxvnc` service supplies the ProgramData INI first.
 
-- **Save** writes the INI and leaves current connections open. A saved change takes effect when the worker process starts next, for example after a service restart or a session switch. Changing users within the same session keeps the existing worker and its settings.
-- **Save & apply** writes the INI and asks the running service to replace its worker. **This disconnects all viewers.** If the server is configured to lock the workstation or log off the user when the last viewer disconnects, that action still runs. If the service is stopped, the app starts it unless it is disabled.
+- **OK** writes the INI and closes the dialog. **Apply** writes the INI and keeps the dialog open.
+- With **Restart the service** checked (the default), OK and Apply also ask the running service to replace its worker. **This disconnects all viewers.** If the server is configured to lock the workstation or log off the user when the last viewer disconnects, that action still runs. If the service is stopped, the app starts it unless it is disabled.
+- Without it, current connections stay open. A saved change takes effect when the worker process starts next, for example after a service restart or a session switch. Changing users within the same session keeps the existing worker and its settings.
 - **Cancel** discards unsaved edits, including password changes.
 
-For a running service, the dialog closes when the service accepts the request. The new worker may still be starting. If applying fails, the settings remain saved and the dialog stays open. Choose **Save & apply** again to retry without making another edit.
+For a running service, OK closes the dialog when the service accepts the request. The new worker may still be starting. If the restart fails, the settings remain saved and the dialog stays open. Choose **OK** again to retry without making another edit. After a successful restart with **Apply**, OK does not restart the service again unless you edit a setting.
 
 Setup configures Windows to restart the service after a crash, on both new installs and upgrades. Windows waits 5 seconds after each of the first two failures and 30 seconds after each subsequent failure. The failure count resets after a day without a failure.
 

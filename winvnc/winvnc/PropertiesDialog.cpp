@@ -26,292 +26,97 @@ extern HINSTANCE	hInstResDLL;
 extern char configFile[MAX_PATH];
 
 #define WM_APPLY_DONE (WM_APP + 1)
+#define WM_ADD_RESTART_CHECKBOX (WM_APP + 2)
 
+// comctl32 does not publish the ID of the property sheet's Apply button.
+static const int ApplyButton = 0x3021;
 
-BOOL CALLBACK DlgProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
-BOOL CALLBACK PropertiesDlgProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
+static const WORD PageTemplates[] = { IDD_FORM_AUTHENTICATION, IDD_FORM_Incoming, IDD_FORM_input_FT,
+	IDD_FORM_Misc, IDD_FORM_Notifications, IDD_FORM_Network, IDD_FORM_Rules, IDD_FORM_Log };
+static const int PageCount = _countof(PageTemplates);
+static const int RestartCheckbox = 100;
+
+// These buttons call markChanged themselves, and only when they change something.
+static bool IsEdit(int id, int code)
+{
+	switch (id) {
+	case IDC_IP_FOR_CHECK_EDIT:
+	case IDC_CHECKIP:
+	case IDC_ADD_BUTTON:
+	case IDC_EDIT_BUTTON:
+	case IDC_REMOVE_BUTTON:
+	case IDC_MOVE_UP_BUTTON:
+	case IDC_MOVE_DOWN_BUTTON:
+	case IDC_CHANGEPASSWORD:
+	case IDC_CHANGEPASSWORDVO:
+	case IDC_CLEARPASSWORD:
+	case IDC_CLEARPASSWORDVO:
+		return false;
+	}
+	return code == BN_CLICKED || code == EN_CHANGE || code == CBN_SELCHANGE;
+}
+
+// The checkbox sits in the button row, from the left edge of the tabs to OK.
+static void AddRestartCheckbox(HWND sheet)
+{
+	RECT tabs, ok;
+	GetWindowRect(PropSheet_GetTabControl(sheet), &tabs);
+	HWND okButton = GetDlgItem(sheet, IDOK);
+	GetWindowRect(okButton, &ok);
+	MapWindowPoints(NULL, sheet, (POINT*)&tabs, 2);
+	MapWindowPoints(NULL, sheet, (POINT*)&ok, 2);
+	HWND checkbox = CreateWindowEx(0, WC_BUTTON, "&Restart the service (disconnects all viewers)",
+		WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
+		tabs.left, ok.top, ok.left - tabs.left, ok.bottom - ok.top,
+		sheet, (HMENU)(INT_PTR)RestartCheckbox, hInstResDLL, NULL);
+	SendMessage(checkbox, WM_SETFONT, SendMessage(sheet, WM_GETFONT, 0, 0), FALSE);
+	SendMessage(checkbox, BM_SETCHECK, BST_CHECKED, 0);
+	SetWindowPos(checkbox, GetWindow(okButton, GW_HWNDPREV), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+}
+
+static INT_PTR CALLBACK PageProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
 	PropertiesDialog* _this;
 	if (uMsg == WM_INITDIALOG) {
-		_this = (PropertiesDialog*)lParam;
-		helper::SafeSetWindowUserData(hwnd, lParam);		
+		_this = (PropertiesDialog*)((PROPSHEETPAGE*)lParam)->lParam;
+		helper::SafeSetWindowUserData(hwnd, (LPARAM)_this);
 	}
 	else
-		_this = (PropertiesDialog*)helper::SafeGetWindowUserData<PropertiesDialog>(hwnd);
-
-	switch (uMsg) {
-		case WM_INITDIALOG:
-			return _this->InitDialog(hwnd);
-
-		case WM_NOTIFY:
-			return _this->HandleNotify(hwnd, wParam, lParam);
-
-		case WM_APPLY_DONE:
-			_this->onApplyDone(hwnd, wParam != 0, (char*)lParam);
-			return TRUE;
-
-		case WM_COMMAND:
-			switch (LOWORD(wParam)) {
-			case IDCANCEL:
-				if (!_this->isApplying())
-					EndDialog(hwnd, IDCANCEL);
-				return TRUE;
-			case IDOK:
-				if (!_this->isApplying())
-					_this->onSave(hwnd);
-				return TRUE;
-			case IDC_APPLY:
-				if (!_this->isApplying())
-					_this->onApply(hwnd);
-				return TRUE;
-			default:
-				break;
-			}
-		case WM_CLOSE:
-			if (_this && _this->isApplying())
-				return TRUE;
-			return FALSE;
-		case WM_DESTROY:
-			EndDialog(hwnd, FALSE);
-			return TRUE;
-	}
-	return 0;
-}
-
-bool PropertiesDialog::InitDialog(HWND hwnd)
-{
-	PropertiesDialogHwnd = hwnd;
-	SetForegroundWindow(hwnd);
-	HICON hIcon = LoadIcon(GetModuleHandle(NULL), MAKEINTRESOURCE(IDI_WINVNC));
-	SendMessage(hwnd, WM_SETICON, ICON_BIG, (LPARAM)hIcon);
-	SendMessage(hwnd, WM_SETICON, ICON_SMALL, (LPARAM)hIcon);
-
-	char szTitle[MAX_PATH + 64];
-	_snprintf_s(szTitle, _TRUNCATE, NXVNC_PRODUCT_NAME " - Settings - %s", configFile);
-	SetWindowText(hwnd, szTitle);
-
-	hTabControl = GetDlgItem(hwnd, IDC_PROPERTIESTAB);
-	TCITEM item;
-	item.mask = TCIF_TEXT;
-	item.pszText = "Security";
-	TabCtrl_InsertItem(hTabControl, 0, &item);
-	item.pszText = "Connection";
-	TabCtrl_InsertItem(hTabControl, 1, &item);
-	item.pszText = "Input/FT";
-	TabCtrl_InsertItem(hTabControl, 2, &item);
-	item.pszText = "Misc";
-	TabCtrl_InsertItem(hTabControl, 3, &item);
-	item.pszText = "Notifications";
-	TabCtrl_InsertItem(hTabControl, 4, &item);
-	item.pszText = "Network";
-	TabCtrl_InsertItem(hTabControl, 5, &item);
-	item.pszText = "Rules";
-	TabCtrl_InsertItem(hTabControl, 6, &item);
-	item.pszText = "Log";
-	TabCtrl_InsertItem(hTabControl, 7, &item);
-
-
-	hTabAuthentication = CreateDialogParam(hInstResDLL,
-		MAKEINTRESOURCE(IDD_FORM_AUTHENTICATION),
-		hwnd,
-		(DLGPROC)DlgProc,
-		(LONG_PTR)this);
-	hTabIncoming = CreateDialogParam(hInstResDLL,
-		MAKEINTRESOURCE(IDD_FORM_Incoming),
-		hwnd,
-		(DLGPROC)DlgProc,
-		(LONG_PTR)this);
-	hTabInput = CreateDialogParam(hInstResDLL,
-		MAKEINTRESOURCE(IDD_FORM_input_FT),
-		hwnd,
-		(DLGPROC)DlgProc,
-		(LONG_PTR)this);
-	hTabMisc = CreateDialogParam(hInstResDLL,
-		MAKEINTRESOURCE(IDD_FORM_Misc),
-		hwnd,
-		(DLGPROC)DlgProc,
-		(LONG_PTR)this);
-	hTabNotifications = CreateDialogParam(hInstResDLL,
-		MAKEINTRESOURCE(IDD_FORM_Notifications),
-		hwnd,
-		(DLGPROC)DlgProc,
-		(LONG_PTR)this);
-	hTabNetwork = CreateDialogParam(hInstResDLL,
-		MAKEINTRESOURCE(IDD_FORM_Network),
-		hwnd,
-		(DLGPROC)DlgProc,
-		(LONG_PTR)this);
-	hTabRules = CreateDialogParam(hInstResDLL,
-		MAKEINTRESOURCE(IDD_FORM_Rules),
-		hwnd,
-		(DLGPROC)DlgProc,
-		(LONG_PTR)this);
-	hTabLog = CreateDialogParam(hInstResDLL,
-		MAKEINTRESOURCE(IDD_FORM_Log),
-		hwnd,
-		(DLGPROC)DlgProc,
-		(LONG_PTR)this);
-	RECT rc;
-	GetWindowRect(hTabControl, &rc);
-	MapWindowPoints(NULL, hwnd, (POINT*)&rc, 2);
-	TabCtrl_AdjustRect(hTabControl, FALSE, &rc);
-	SetWindowPos(hTabAuthentication, HWND_TOP, rc.left, rc.top,
-		rc.right - rc.left, rc.bottom - rc.top,
-		SWP_SHOWWINDOW);
-	SetWindowPos(hTabIncoming, HWND_TOP, rc.left, rc.top,
-		rc.right - rc.left, rc.bottom - rc.top,
-		SWP_HIDEWINDOW);
-	SetWindowPos(hTabInput, HWND_TOP, rc.left, rc.top,
-		rc.right - rc.left, rc.bottom - rc.top,
-		SWP_HIDEWINDOW);
-	SetWindowPos(hTabMisc, HWND_TOP, rc.left, rc.top,
-		rc.right - rc.left, rc.bottom - rc.top,
-		SWP_HIDEWINDOW);
-	SetWindowPos(hTabNotifications, HWND_TOP, rc.left, rc.top,
-		rc.right - rc.left, rc.bottom - rc.top,
-		SWP_HIDEWINDOW);
-	SetWindowPos(hTabNetwork, HWND_TOP, rc.left, rc.top,
-		rc.right - rc.left, rc.bottom - rc.top,
-		SWP_HIDEWINDOW);
-	SetWindowPos(hTabRules, HWND_TOP, rc.left, rc.top,
-		rc.right - rc.left, rc.bottom - rc.top,
-		SWP_HIDEWINDOW);
-	SetWindowPos(hTabLog, HWND_TOP, rc.left, rc.top,
-		rc.right - rc.left, rc.bottom - rc.top,
-		SWP_HIDEWINDOW);
-	return TRUE;
-};
-int PropertiesDialog::HandleNotify(HWND hwndDlg, WPARAM wParam, LPARAM lParam)
-{
-	LPNMHDR pn = (LPNMHDR)lParam;
-	switch (pn->code) {
-	case TCN_SELCHANGE:
-		switch (pn->idFrom) {
-		case IDC_PROPERTIESTAB:
-			int i = TabCtrl_GetCurFocus(hTabControl);
-			switch (i) {
-			case 0:
-				ShowWindow(hTabAuthentication, SW_SHOW);
-				SetFocus(hTabAuthentication);
-				return 0;
-			case 1:
-				ShowWindow(hTabIncoming, SW_SHOW);
-				SetFocus(hTabIncoming);
-				return 0;
-
-			case 2:
-				ShowWindow(hTabInput, SW_SHOW);
-				SetFocus(hTabInput);
-				return 0;
-
-			case 3:
-				ShowWindow(hTabMisc, SW_SHOW);
-				SetFocus(hTabMisc);
-				return 0;
-
-			case 4:
-				ShowWindow(hTabNotifications, SW_SHOW);
-				SetFocus(hTabNotifications);
-				return 0;
-
-			case 5:
-				ShowWindow(hTabNetwork, SW_SHOW);
-				SetFocus(hTabNetwork);
-				return 0;
-
-			case 6:
-				ShowWindow(hTabRules, SW_SHOW);
-				SetFocus(hTabRules);
-				return 0;
-			case 7:
-				ShowWindow(hTabLog, SW_SHOW);
-				SetFocus(hTabLog);
-				return 0;
-			}
-			return 0;
-		}
-		return 0;
-	case TCN_SELCHANGING:
-		switch (pn->idFrom) {
-		case IDC_PROPERTIESTAB:
-			int i = TabCtrl_GetCurFocus(hTabControl);
-			switch (i) {
-			case 0:
-				ShowWindow(hTabAuthentication, SW_HIDE);
-				break;
-			case 1:
-				ShowWindow(hTabIncoming, SW_HIDE);
-				break;
-
-			case 2:
-				ShowWindow(hTabInput, SW_HIDE);
-				break;
-
-			case 3:
-				ShowWindow(hTabMisc, SW_HIDE);
-				break;
-
-			case 4:
-				ShowWindow(hTabNotifications, SW_HIDE);
-				break;
-
-			case 5:
-				ShowWindow(hTabNetwork, SW_HIDE);
-				break;
-
-			case 6:
-				ShowWindow(hTabRules, SW_HIDE);
-				break;
-			case 7:
-				ShowWindow(hTabLog, SW_HIDE);
-				break;
-			}
-			return 0;
-		}
-		return 0;
-	}
-	return 0;
-}
-
-
-BOOL CALLBACK DlgProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
-{
-	PropertiesDialog* _this;
-	if (uMsg == WM_INITDIALOG) {
-		_this = (PropertiesDialog*)lParam;
-		helper::SafeSetWindowUserData(hwnd, lParam);
-	}
-	else
-		_this = (PropertiesDialog*)helper::SafeGetWindowUserData<PropertiesDialog>(hwnd);
+		_this = helper::SafeGetWindowUserData<PropertiesDialog>(hwnd);
 
 	switch (uMsg)
 	{
-	case WM_INITDIALOG: {
-		_this = (PropertiesDialog*)lParam;
-		return _this->DlgInitDialog(hwnd);
-	}
-	case WM_CTLCOLORDLG:
-		return (INT_PTR)GetStockObject(WHITE_BRUSH);
-	case WM_CTLCOLORSTATIC: {
-		HDC hdcStatic = (HDC)wParam;
-		SetTextColor(hdcStatic, RGB(0, 0, 0));
-		SetBkMode(hdcStatic, TRANSPARENT);
-		return (LONG)(INT_PTR)GetStockObject(WHITE_BRUSH);
-	}
-	case WM_NOTIFY:
-		{
-		LPNMHDR nmhdr = (LPNMHDR)lParam;
-		if (nmhdr->idFrom == IDC_SLIDERFPS) {
-			int fps = SendMessage(GetDlgItem(hwnd, IDC_SLIDERFPS), TBM_GETPOS, 0, 0L);
-			CHAR temp[250];
-			sprintf_s(temp, "%d", fps);
-			SetDlgItemText(hwnd, IDC_STATICFPS, temp);
+	case WM_INITDIALOG:
+		_this->DlgInitDialog(hwnd);
+		// The sheet places its buttons after PSCB_INITIALIZED, so wait for its layout.
+		if (((PROPSHEETPAGE*)lParam)->pszTemplate == MAKEINTRESOURCE(PageTemplates[0]))
+			PostMessage(hwnd, WM_ADD_RESTART_CHECKBOX, 0, 0);
+		// The EN_CHANGE sent while the page fills its fields is not an edit.
+		SetWindowLongPtr(hwnd, DWLP_USER, TRUE);
+		return TRUE;
+	case WM_HSCROLL:
+		if ((HWND)lParam == GetDlgItem(hwnd, IDC_SLIDERFPS)) {
+			// A click on the thumb that does not move it still sends TB_ENDTRACK.
+			UINT fps = (UINT)SendMessage((HWND)lParam, TBM_GETPOS, 0, 0);
+			if (fps != GetDlgItemInt(hwnd, IDC_STATICFPS, NULL, FALSE)) {
+				SetDlgItemInt(hwnd, IDC_STATICFPS, fps, FALSE);
+				_this->markChanged(hwnd);
 			}
 		}
-		return true;
+		return TRUE;
+	case WM_NOTIFY:
+		return _this->onNotify(hwnd, (NMHDR*)lParam);
+	case WM_ADD_RESTART_CHECKBOX:
+		AddRestartCheckbox(GetParent(hwnd));
+		return TRUE;
+	case WM_APPLY_DONE:
+		_this->onApplyDone(wParam != 0, (char*)lParam);
+		return TRUE;
 	case WM_COMMAND:
 		_this->onCommand(LOWORD(wParam), hwnd, HIWORD(wParam));
-		break;
+		if (GetWindowLongPtr(hwnd, DWLP_USER) && IsEdit(LOWORD(wParam), HIWORD(wParam)))
+			_this->markChanged(hwnd);
+		return TRUE;
 	case WM_DESTROY:
 		// Free language combobox item data (combo lives in the Misc tab)
 		if (GetDlgItem(hwnd, IDC_LANGUAGE_COMBO)) {
@@ -324,23 +129,55 @@ BOOL CALLBACK DlgProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 		}
 		break;
 	}
-	return (INT_PTR)FALSE;
+	return FALSE;
 }
-bool PropertiesDialog::DlgInitDialog(HWND hwnd)
+
+static int CALLBACK SheetCallback(HWND sheet, UINT message, LPARAM)
 {
-	if (GetDlgItem(hwnd, IDC_CHANGEPASSWORD)) {
-		SetWindowText(GetDlgItem(hwnd, IDC_CHANGEPASSWORD), passwordSet(false) ? "CHANGE" : "SET");
+	if (message == PSCB_INITIALIZED)
+		SetForegroundWindow(sheet);
+	return 0;
+}
+
+INT_PTR PropertiesDialog::onNotify(HWND page, NMHDR* header)
+{
+	switch (header->code) {
+	case PSN_APPLY: {
+		// The sheet sends PSN_APPLY to every page; the first one commits them all.
+		LONG_PTR result = PSNRET_NOERROR;
+		if (!closing && PropSheet_HwndToIndex(sheet, page) == 0)
+			result = onApply(page, ((PSHNOTIFY*)header)->lParam != 0);
+		SetWindowLongPtr(page, DWLP_MSGRESULT, result);
+		return TRUE;
 	}
-	if (GetDlgItem(hwnd, IDC_CHANGEPASSWORDVO)) {
-		SetWindowText(GetDlgItem(hwnd, IDC_CHANGEPASSWORDVO), passwordSet(true) ? "CHANGE" : "SET");
+	case PSN_QUERYCANCEL:
+		SetWindowLongPtr(page, DWLP_MSGRESULT, applying);
+		return TRUE;
+	case PSN_TRANSLATEACCELERATOR: {
+		// Enter in the test address runs the check instead of the default OK, which can restart the service.
+		MSG* msg = (MSG*)((PSHNOTIFY*)header)->lParam;
+		if (msg->message != WM_KEYDOWN || msg->wParam != VK_RETURN || msg->hwnd != GetDlgItem(page, IDC_IP_FOR_CHECK_EDIT))
+			return FALSE;
+		onCommand(IDC_CHECKIP, page, BN_CLICKED);
+		SetWindowLongPtr(page, DWLP_MSGRESULT, PSNRET_MESSAGEHANDLED);
+		return TRUE;
 	}
+	}
+	return FALSE;
+}
+
+void PropertiesDialog::DlgInitDialog(HWND hwnd)
+{
+	sheet = GetParent(hwnd);
+	if (GetDlgItem(hwnd, IDC_CHANGEPASSWORD))
+		SetWindowText(GetDlgItem(hwnd, IDC_CHANGEPASSWORD), passwordSet(false) ? "Change..." : "Set...");
+	if (GetDlgItem(hwnd, IDC_CHANGEPASSWORDVO))
+		SetWindowText(GetDlgItem(hwnd, IDC_CHANGEPASSWORDVO), passwordSet(true) ? "Change..." : "Set...");
 
 	BOOL bConnectSock = settings->getEnableConnections();
 
-	if (GetDlgItem(hwnd, IDC_CONNECT_SOCK)) {
-		SetFocus(GetDlgItem(hwnd, IDC_CONNECT_SOCK));
+	if (GetDlgItem(hwnd, IDC_CONNECT_SOCK))
 		SendMessage(GetDlgItem(hwnd, IDC_CONNECT_SOCK), BM_SETCHECK, bConnectSock, 0);
-	}
 
 	// Set display/ports settings
 	BOOL bAutoPort = settings->getAutoPortSelect();
@@ -370,9 +207,9 @@ bool PropertiesDialog::DlgInitDialog(HWND hwnd)
 	if (GetDlgItem(hwnd, IDC_BLANK)) {
 		SendMessage(GetDlgItem(hwnd, IDC_BLANK), BM_SETCHECK, settings->getEnableBlankMonitor(), 0);
 		if (!VNC_OSVersion::getInstance()->OS_WIN10_TRANS && VNC_OSVersion::getInstance()->OS_WIN10)
-			SetDlgItemText(hwnd, IDC_BLANK, "Enable Blank Monitor on Viewer Request require Min Win10 build 19041 ");
+			SetDlgItemText(hwnd, IDC_BLANK, "Blank the monitor on viewer request (needs Windows 10 build 19041)");
 		if (VNC_OSVersion::getInstance()->OS_WIN8)
-			SetDlgItemText(hwnd, IDC_BLANK, "Enable Blank Monitor on Viewer Not supported on windows 8 ");
+			SetDlgItemText(hwnd, IDC_BLANK, "Blank the monitor on viewer request (not supported on Windows 8)");
 	}
 
 	if (GetDlgItem(hwnd, IDC_BLANK2)) //PGM
@@ -706,13 +543,10 @@ bool PropertiesDialog::DlgInitDialog(HWND hwnd)
 		}
 	}
 
-	SetForegroundWindow(hwnd);
-	return FALSE; // Because we've set the focus
 }
 
 PropertiesDialog::PropertiesDialog()
 {
-	hTabControl = NULL;
 	rulesListView = new RulesListView();
 };
 
@@ -723,15 +557,35 @@ PropertiesDialog::~PropertiesDialog()
 
 int PropertiesDialog::ShowDialog()
 {
-	return (int)DialogBoxParam(hInstResDLL, MAKEINTRESOURCE(IDD_PROPERTIESDIALOG),
-		NULL, (DLGPROC)PropertiesDlgProc, (LONG_PTR)this);
-};
+	PROPSHEETPAGE pages[PageCount] = {};
+	for (int i = 0; i < PageCount; i++) {
+		pages[i].dwSize = sizeof(PROPSHEETPAGE);
+		// Created up front: commit reads every page, visited or not.
+		pages[i].dwFlags = PSP_PREMATURE;
+		pages[i].hInstance = hInstResDLL;
+		pages[i].pszTemplate = MAKEINTRESOURCE(PageTemplates[i]);
+		pages[i].pfnDlgProc = PageProc;
+		pages[i].lParam = (LPARAM)this;
+	}
+
+	char title[MAX_PATH + 64];
+	_snprintf_s(title, _TRUNCATE, NXVNC_PRODUCT_NAME " - Settings - %s", configFile);
+	PROPSHEETHEADER header = {};
+	header.dwSize = sizeof(header);
+	header.dwFlags = PSH_PROPSHEETPAGE | PSH_USEHICON | PSH_NOCONTEXTHELP | PSH_USECALLBACK;
+	header.hInstance = hInstResDLL;
+	header.hIcon = LoadIcon(hInstResDLL, MAKEINTRESOURCE(IDI_WINVNC));
+	header.pszCaption = title;
+	header.nPages = PageCount;
+	header.ppsp = pages;
+	header.pfnCallback = SheetCallback;
+	return (int)PropertySheet(&header);
+}
 
 void PropertiesDialog::collect()
 {
-	for (HWND tab : { hTabAuthentication, hTabIncoming, hTabInput, hTabMisc, hTabNotifications,
-		hTabNetwork, hTabRules, hTabLog })
-		collectTab(tab);
+	for (int i = 0; i < PageCount; i++)
+		collectTab(PropSheet_IndexToHwnd(sheet, i));
 }
 
 static bool PreparePassword(const char* staged, bool viewOnly, IniFile& disk, bool diskSecure)
@@ -792,15 +646,6 @@ bool PropertiesDialog::commit(char* error, size_t errorSize)
 	SecureZeroMemory(&stagedViewOnly, sizeof(stagedViewOnly));
 	rulesEdited = false;
 	return true;
-}
-
-void PropertiesDialog::onSave(HWND hwnd)
-{
-	char error[512];
-	if (commit(error, sizeof(error)))
-		EndDialog(hwnd, IDOK);
-	else
-		MessageBoxA(hwnd, error, NXVNC_PRODUCT_NAME " - Settings", MB_OK | MB_ICONERROR);
 }
 
 std::string ErrorText(DWORD error)
@@ -911,43 +756,58 @@ static DWORD WINAPI ApplyThread(LPVOID param)
 	return 0;
 }
 
-void PropertiesDialog::setBusy(HWND hwnd, bool busy)
+void PropertiesDialog::setBusy(bool busy)
 {
 	applying = busy;
-	for (HWND window : { hTabControl, hTabAuthentication, hTabIncoming, hTabInput, hTabMisc,
-		hTabNotifications, hTabNetwork, hTabRules, hTabLog,
-		GetDlgItem(hwnd, IDOK), GetDlgItem(hwnd, IDCANCEL), GetDlgItem(hwnd, IDC_APPLY) })
-		EnableWindow(window, !busy);
-	EnableMenuItem(GetSystemMenu(hwnd, FALSE), SC_CLOSE, MF_BYCOMMAND | (busy ? MF_GRAYED : MF_ENABLED));
+	EnableWindow(PropSheet_GetTabControl(sheet), !busy);
+	for (int i = 0; i < PageCount; i++)
+		EnableWindow(PropSheet_IndexToHwnd(sheet, i), !busy);
+	for (int button : { IDOK, IDCANCEL, ApplyButton, RestartCheckbox })
+		EnableWindow(GetDlgItem(sheet, button), !busy);
+	EnableMenuItem(GetSystemMenu(sheet, FALSE), SC_CLOSE, MF_BYCOMMAND | (busy ? MF_GRAYED : MF_ENABLED));
 }
 
-void PropertiesDialog::onApply(HWND hwnd)
+// With "Restart the service" checked, OK closes only once the service took the settings.
+LONG_PTR PropertiesDialog::onApply(HWND page, bool ok)
 {
 	char error[512];
 	if (!commit(error, sizeof(error))) {
-		MessageBoxA(hwnd, error, NXVNC_PRODUCT_NAME " - Settings", MB_OK | MB_ICONERROR);
-		return;
+		MessageBoxA(sheet, error, NXVNC_PRODUCT_NAME " - Settings", MB_OK | MB_ICONERROR);
+		return PSNRET_INVALID_NOCHANGEPAGE;
 	}
-	setBusy(hwnd, true);
-	HANDLE thread = CreateThread(NULL, 0, ApplyThread, hwnd, 0, NULL);
+	if (restarted || IsDlgButtonChecked(sheet, RestartCheckbox) != BST_CHECKED)
+		return PSNRET_NOERROR;
+	closeWhenApplied = ok;
+	setBusy(true);
+	HANDLE thread = CreateThread(NULL, 0, ApplyThread, page, 0, NULL);
 	if (thread)
 		CloseHandle(thread);
 	else
-		onApplyDone(hwnd, false, _strdup(("cannot start the apply thread: " + ErrorText(GetLastError())).c_str()));
+		onApplyDone(false, _strdup(("cannot start the apply thread: " + ErrorText(GetLastError())).c_str()));
+	return PSNRET_INVALID_NOCHANGEPAGE;
 }
 
-void PropertiesDialog::onApplyDone(HWND hwnd, bool applied, char* reason)
+void PropertiesDialog::onApplyDone(bool applied, char* reason)
 {
-	setBusy(hwnd, false);
-	if (applied) {
+	setBusy(false);
+	if (applied && closeWhenApplied) {
 		free(reason);
-		EndDialog(hwnd, IDOK);
+		closing = true;
+		PropSheet_PressButton(sheet, PSBTN_OK);
+		return;
+	}
+	// Saved either way: what is left to retry is the restart, which OK does.
+	for (int i = 0; i < PageCount; i++)
+		PropSheet_UnChanged(sheet, PropSheet_IndexToHwnd(sheet, i));
+	if (applied) {
+		restarted = true;
+		free(reason);
 		return;
 	}
 	char message[512];
 	_snprintf_s(message, _TRUNCATE, "Settings saved, but not applied: %s.", reason ? reason : "out of memory");
 	free(reason);
-	MessageBoxA(hwnd, message, NXVNC_PRODUCT_NAME " - Settings", MB_OK | MB_ICONWARNING);
+	MessageBoxA(sheet, message, NXVNC_PRODUCT_NAME " - Settings", MB_OK | MB_ICONWARNING);
 }
 
 bool PropertiesDialog::passwordSet(bool viewOnly)
@@ -964,26 +824,41 @@ void PropertiesDialog::stagePassword(HWND hwnd, bool viewOnly, const char* plain
 	staged.changed = true;
 	strncpy_s(staged.plain, plain, _TRUNCATE);
 	SetWindowText(GetDlgItem(hwnd, viewOnly ? IDC_CHANGEPASSWORDVO : IDC_CHANGEPASSWORD),
-		passwordSet(viewOnly) ? "CHANGE" : "SET");
+		passwordSet(viewOnly) ? "Change..." : "Set...");
+	markChanged(hwnd);
+}
+
+void PropertiesDialog::rulesChanged(HWND page, bool edited)
+{
+	if (!edited)
+		return;
+	rulesEdited = true;
+	markChanged(page);
+}
+
+void PropertiesDialog::markChanged(HWND page)
+{
+	restarted = false;
+	PropSheet_Changed(sheet, page);
 }
 
 bool PropertiesDialog::onCommand( int command, HWND hwnd, int subcommand)
 {
 	switch (command) {
 	case IDC_REMOVE_BUTTON:
-		rulesEdited |= rulesListView->removeSelectedItem();
+		rulesChanged(hwnd, rulesListView->removeSelectedItem());
 		break;
 	case IDC_MOVE_DOWN_BUTTON:
-		rulesEdited |= rulesListView->moveDown();
+		rulesChanged(hwnd, rulesListView->moveDown());
 		break;
 	case IDC_MOVE_UP_BUTTON:
-		rulesEdited |= rulesListView->moveUp();
+		rulesChanged(hwnd, rulesListView->moveUp());
 		break;
 	case IDC_ADD_BUTTON:
-		rulesEdited |= rulesListView->add(PropertiesDialogHwnd);
+		rulesChanged(hwnd, rulesListView->add(sheet));
 		break;
 	case IDC_EDIT_BUTTON:
-		rulesEdited |= rulesListView->edit(PropertiesDialogHwnd);
+		rulesChanged(hwnd, rulesListView->edit(sheet));
 		break;
 	case IDC_BLANK:
 	{
@@ -1063,7 +938,7 @@ bool PropertiesDialog::onCommand( int command, HWND hwnd, int subcommand)
 		_snprintf_s(title, _TRUNCATE, NXVNC_PRODUCT_NAME " - %s %sPassword",
 			passwordSet(viewOnly) ? "Change" : "Set", viewOnly ? "View-only " : "");
 		DlgChangePassword dialog;
-		if (dialog.ShowDlg(PropertiesDialogHwnd, title, MAXPWLEN) == TRUE)
+		if (dialog.ShowDlg(sheet, title, MAXPWLEN) == TRUE)
 			stagePassword(hwnd, viewOnly, dialog.getPassword());
 		return true;
 	}
