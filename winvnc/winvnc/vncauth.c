@@ -127,12 +127,6 @@ vncRandomBytes(unsigned char *where) {
     memset(where, 0, CHALLENGESIZE);
 }
 
-void
-vncRandomBytesMs(unsigned char *where) {
-  if (!vncSecureRandomBytes(where, CHALLENGESIZEMS))
-    memset(where, 0, CHALLENGESIZEMS);
-}
-
 /*
  *   Encrypt some bytes in memory using a password.
  */
@@ -164,17 +158,3 @@ vncEncryptBytes(unsigned char *where, const char *passwd)
  *   Decrypt bytes[length] in memory using key.
  *   Key has to be 8 bytes, length a multiple of 8 bytes.
  */
-void
-vncDecryptBytes(unsigned char *where, const int length, const unsigned char *key) {
-	int i, j;
-	deskey((unsigned char*) key, DE1);
-	for (i = length - 8; i > 0; i -= 8) {
-		des(where + i, where + i);
-		for (j = 0; j < 8; j++)
-			where[i + j] ^= where[i + j - 8];
-	}
-	/* i = 0 */
-	des (where, where);
-	for (i = 0; i < 8; i++)
-		where[i] ^= key[i];
-}

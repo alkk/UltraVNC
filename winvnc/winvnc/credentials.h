@@ -12,13 +12,6 @@
 #pragma once
 #include "stdhdrs.h"
 
-class Credentials {
-private:
-	static DWORD GetCurrentUserToken(HANDLE& process, HANDLE& Token, bool RunningFromExternalService);
-public:
-	static bool RunningAsAdministrator(bool RunningFromExternalService);
-};
-
 class DesktopUsersToken {
 private:
 	HANDLE hProcess, hPToken;

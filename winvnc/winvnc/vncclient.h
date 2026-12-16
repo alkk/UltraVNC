@@ -28,9 +28,6 @@ typedef SHORT vncClientId;
 
 #if (!defined(_WINVNC_VNCCLIENT))
 #define _WINVNC_VNCCLIENT
-#ifndef __GNUC__
-#pragma warning(disable : 4786)
-#endif
 
 #include <list>
 #include <string>
@@ -53,7 +50,6 @@ typedef std::list<vncClientId> vncClientList;
 #include "rfbUpdateTracker.h"
 #include "vncbuffer.h"
 #include "vncencodemgr.h"
-#include "TextChat.h" // sf@2002 - Text Chat
 #include "common/ZipUnzip/MiniZipNG.h"
 //#include "timer.h"
 // adzm - 2010-07 - Extended clipboard
@@ -74,7 +70,6 @@ class vncClientUpdateThread;
 #define FT_PROTO_VERSION_3   3  // new File Transfer Protocol session messages
 #define FT_PROTO_VERSION_4   4  // Adds: rfbADirInaccessible, rfbRDirContentUnicode/rfbADirUnicode
 
-#ifdef _Gii
 struct MyTouchINfo
 {
 	DWORD TouchId;
@@ -86,13 +81,8 @@ struct MyTouchINfo
 	int ContactHeight;
 	DWORD time;
 };
-#ifdef _USE_DLL
-typedef BOOL(__cdecl*PInitializeTouchInjection)(int);
-typedef BOOL(__cdecl*PInjectTouch)(int points, MyTouchINfo *ti_array);
-#endif
 typedef BOOL(WINAPI* PtrInjectTouchInput)(UINT32, POINTER_TOUCH_INFO*);
 typedef BOOL(WINAPI* PtrInitializeTouchInjection)(UINT32, DWORD);
-#endif
 
 
 using namespace rfb;
@@ -247,9 +237,6 @@ public:
 	virtual void InitialUpdate(bool value);
 	void InitialCaptureDone();
 
-	virtual TextChat* GetTextChatPointer() { return m_pTextChat; }; // sf@2002
-	virtual void SetUltraViewer(bool fTrue) { m_fUltraViewer = fTrue;};
-	virtual bool IsUltraViewer() { return m_fUltraViewer;};
 	virtual void EnableCache(BOOL enabled);
 	// sf@2002
 	virtual void SetConnectTime(long lTime) {m_lConnectTime = lTime;};
@@ -355,7 +342,6 @@ public:
 protected:
 	DesktopUsersToken* desktopUsersToken;
 	BOOL SendUpdate(rfb::SimpleUpdateTracker &update);
-	BOOL SendRFBMsg(CARD8 type, BYTE *buffer, int buflen);
 	//adzm 2010-09 - minimize packets. SendExact flushes the queue.
 	BOOL SendRFBMsgQueue(CARD8 type, BYTE *buffer, int buflen);
 	BOOL SendRectangles(const rfb::RectVector &rects);
@@ -490,9 +476,7 @@ protected:
 	bool			m_jap;
 	bool			m_ForceCursorShape;
 	bool			m_unicode;
-	bool			m_supportsUnicodeTextChat;
 	bool			m_supportsHighResolutionWheel;
-	bool			m_supportsChatFileTransfer;
 	int				m_capability;
 	vncClientId		m_id;
 	long			m_lConnectTime;
@@ -613,10 +597,7 @@ protected:
 	BYTE* m_pRawCacheZipBuf;
 	unsigned int m_nRawCacheZipBufSize;
 
-	friend class TextChat; 
-	TextChat *m_pTextChat;	// Modif sf@2002 - Text Chat
 
-	bool m_fUltraViewer; // sf@2002 
 
 	// sf@2005 - FTUserImpersonation
 	bool m_fFTUserImpersonatedOk;
@@ -653,9 +634,7 @@ public:
 
 	// Sub-Init routines
 	virtual BOOL InitVersion();
-#ifdef _Gii
 	BOOL InitGiiVersion();
-#endif
 	virtual BOOL InitAuthenticate();
 	virtual BOOL AuthenticateClient(std::vector<CARD8>& current_auth);
 	virtual BOOL AuthenticateLegacyClient();
@@ -695,16 +674,9 @@ protected:
 	BOOL m_shared;
 	int m_major;
 	int m_minor;
-#ifdef _Gii
-#ifdef _USE_DLL
-	PInitializeTouchInjection DLL_InitializeTouchInjection;
-	PInjectTouch DLL_PInjectTouch;
-	HMODULE win8dllHandle;
-#endif
 	PtrInjectTouchInput InjectTouchInputUVNC;
 	PtrInitializeTouchInjection InitializeTouchInjectionUVNC;
 	bool *point_status;
 	DWORD nr_points;
-#endif
 };
 #endif

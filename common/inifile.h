@@ -44,9 +44,6 @@ public:
 
 	void setIniFile(char* iniFile);
 
-    bool IsWritable();
-	void ReadHash(char* value, int valuesize);
-	bool WriteHash(char* value, int valuesize);
 
 protected:
 		

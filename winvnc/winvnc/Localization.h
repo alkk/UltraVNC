@@ -59,15 +59,11 @@ char sz_ID_DESKTOP_BITBLT_MEM [128];  //   "vncDesktop : memory device doesn't s
 char sz_ID_DESKTOP_PLANAR_NOTC [128]; //   "vncDesktop : current display is PLANAR, not CHUNKY!\n"   "NetXMS VNC Server cannot be used with this graphics device driver";
 char sz_ID_FAILED_CONNECT_LISTING_VIEW [64]; //  "Failed to connect to listening VNC Viewer";
 char sz_ID_OUTGOING_CONNECTION [64] ; //  "Outgoing Connection";
-char sz_ID_RICHED32_UNLOAD [64]; //  "Unable to load the Rich Edit (RICHED32.DLL) control!";
-char sz_ID_RICHED32_DLL_LD [64]; //  "Rich Edit Dll Loading";
 char sz_ID_SERV_SUCCESS_INST[200];
 char sz_ID_SERV_SUCCESS_REG[200];
 char sz_ID_SERV_SUCCESS_UNREG[64]; //    "The NetXMS VNC Server service has been unregistered";
-char sz_ID_ULTRAVNC_TEXTCHAT[128]; // "The selected client is not an UltraVNC Viewer!\n" "It presumably does not support Text Chat\n";
 char sz_ID_ULTRAVNC_WARNING [64]; //     "NetXMS VNC Server - Warning";
 
-char sz_ID_CHAT_WITH_S_ULTRAVNC [64]; //   "NetXMS VNC Server - Chat with <%s>"
 char sz_ID_CURRENT_USER_PROP [64]; //   "NetXMS VNC Server: Current User Properties"
 char sz_ID_DEFAULT_SYST_PROP [64]; //  "NetXMS VNC Server: Default Local System Properties"
 char sz_ID_AUTOREJECT_U [64] ; //  "AutoReject:%u"
@@ -145,14 +141,10 @@ int Load_Localization(HINSTANCE hInstance)
    LoadString(hInstance, ID_DESKTOP_PLANAR_NOTC, sz_ID_DESKTOP_PLANAR_NOTC, _countof(sz_ID_DESKTOP_PLANAR_NOTC)); 
    LoadString(hInstance, ID_FAILED_CONNECT_LISTING_VIEW, sz_ID_FAILED_CONNECT_LISTING_VIEW, _countof(sz_ID_FAILED_CONNECT_LISTING_VIEW));
    LoadString(hInstance, ID_OUTGOING_CONNECTION, sz_ID_OUTGOING_CONNECTION, _countof(sz_ID_OUTGOING_CONNECTION)); 
-   LoadString(hInstance, ID_RICHED32_UNLOAD, sz_ID_RICHED32_UNLOAD, _countof(sz_ID_RICHED32_UNLOAD)); 
-   LoadString(hInstance, ID_RICHED32_DLL_LD, sz_ID_RICHED32_DLL_LD, _countof(sz_ID_RICHED32_DLL_LD)); 
    LoadString(hInstance, ID_SERV_SUCCESS_INST, sz_ID_SERV_SUCCESS_INST, _countof(sz_ID_SERV_SUCCESS_INST));
    LoadString(hInstance, ID_SERV_SUCCESS_REG, sz_ID_SERV_SUCCESS_REG, _countof(sz_ID_SERV_SUCCESS_REG));
    LoadString(hInstance, ID_SERV_SUCCESS_UNREG, sz_ID_SERV_SUCCESS_UNREG, _countof(sz_ID_SERV_SUCCESS_UNREG)); 
-   LoadString(hInstance, ID_ULTRAVNC_TEXTCHAT, sz_ID_ULTRAVNC_TEXTCHAT, _countof(sz_ID_ULTRAVNC_TEXTCHAT)); 
    LoadString(hInstance, ID_ULTRAVNC_WARNING, sz_ID_ULTRAVNC_WARNING, _countof(sz_ID_ULTRAVNC_WARNING)); 
-   LoadString(hInstance, ID_CHAT_WITH_S_ULTRAVNC, sz_ID_CHAT_WITH_S_ULTRAVNC, _countof(sz_ID_CHAT_WITH_S_ULTRAVNC));
    LoadString(hInstance, ID_CURRENT_USER_PROP, sz_ID_CURRENT_USER_PROP, _countof(sz_ID_CURRENT_USER_PROP)); 
    LoadString(hInstance, ID_DEFAULT_SYST_PROP, sz_ID_DEFAULT_SYST_PROP, _countof(sz_ID_DEFAULT_SYST_PROP)); 
    LoadString(hInstance, ID_AUTOREJECT_U, sz_ID_AUTOREJECT_U, _countof(sz_ID_AUTOREJECT_U));
@@ -232,16 +224,12 @@ extern char sz_ID_DESKTOP_BITBLT_MEM [128];  //   "vncDesktop : memory device do
 extern char sz_ID_DESKTOP_PLANAR_NOTC [128]; //   "vncDesktop : current display is PLANAR, not CHUNKY!\n"   "NetXMS VNC Server cannot be used with this graphics device driver";
 extern char sz_ID_FAILED_CONNECT_LISTING_VIEW [64]; //  "Failed to connect to listening VNC Viewer";
 extern char sz_ID_OUTGOING_CONNECTION [64] ; //  "Outgoing Connection";
-extern char sz_ID_RICHED32_UNLOAD [64]; //  "Unable to load the Rich Edit (RICHED32.DLL) control!";
-extern char sz_ID_RICHED32_DLL_LD [64]; //  "Rich Edit Dll Loading";
 extern char sz_ID_SERV_SUCCESS_INST[200];
 extern char sz_ID_SERV_SUCCESS_REG[200];
 extern char sz_ID_SERV_SUCCESS_UNREG[64]; //    "The NetXMS VNC Server service has been unregistered";
-extern char sz_ID_ULTRAVNC_TEXTCHAT[128]; // "The selected client is not an UltraVNC Viewer!\n" "It presumably does not support Text Chat\n";
 extern char sz_ID_ULTRAVNC_WARNING [64]; //     "NetXMS VNC Server - Warning";
 
 
-extern char sz_ID_CHAT_WITH_S_ULTRAVNC [64]; //   "NetXMS VNC Server - Chat with <%s>"
 extern char sz_ID_CURRENT_USER_PROP [64]; //   "NetXMS VNC Server: Current User Properties"
 extern char sz_ID_DEFAULT_SYST_PROP [64]; //  "NetXMS VNC Server: Default Local System Properties"
 extern char sz_ID_AUTOREJECT_U [64] ; //  "AutoReject:%u"

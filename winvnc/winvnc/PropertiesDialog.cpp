@@ -300,7 +300,6 @@ BOOL CALLBACK DlgProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 	}
 	case WM_NOTIFY:
 		{
-		int a = 0;
 		LPNMHDR nmhdr = (LPNMHDR)lParam;
 		if (nmhdr->idFrom == IDC_SLIDERFPS) {
 			int fps = SendMessage(GetDlgItem(hwnd, IDC_SLIDERFPS), TBM_GETPOS, 0, 0L);

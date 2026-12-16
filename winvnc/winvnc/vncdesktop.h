@@ -36,7 +36,6 @@ class vncServer;
 #include <omnithread.h>
 #include <list>
 #include <set>
-#include "TextChat.h"
 #include "common/Clipboard.h"
 #include <atomic>
 #include <mutex>
@@ -157,7 +156,6 @@ public:
 	// The footprint drawn in the previous pass: the viewers still show the cursor there.
 	rfb::Rect m_cursorFootprint;
 	rfb::Rect MouseRect();
-	void SetCursor(HCURSOR cursor);
 	// CURSOR HANDLING
 	BOOL GetRichCursorData(BYTE *databuf, HCURSOR hcursor, int width, int height, BOOL isColorCursor);
 	HCURSOR GetCursor() { return m_hcursor; }
@@ -270,8 +268,6 @@ protected:
 	int          m_nGridCycle;   // Cycle index for grid shifting
 
 	// sf@2002 - Text Chat - No more used for now
-	// bool m_fTextChatRunning;
-	// TextChat* m_pCurrentTextChat;
 
 	// DATA
 

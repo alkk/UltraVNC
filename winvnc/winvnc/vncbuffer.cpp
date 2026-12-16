@@ -261,7 +261,6 @@ BOOL vncBuffer::SetAccuracy(int nAccuracy)
 
 // Check a specified rectangle for changes and fill the region with
 // the changed subrects
-//#pragma function(memcpy,Save_memcmp)
 
 const int BLOCK_SIZE = 32;
 void vncBuffer::CheckRect(rfb::Region2D &dest, rfb::Region2D &cacheRgn, const rfb::Rect &srcrect, bool full)
@@ -623,19 +622,6 @@ void vncBuffer::ScaleRect(rfb::Rect &rect)
     fCanReduceColors = (((m_scrinfo.format.redMax ^ m_scrinfo.format.blueMax ^
                         m_scrinfo.format.greenMax ^ 0xff) == 0)  && m_fGreyPalette);
 
-#if 0
-	if ((m_scrinfo.format.redMax == 255)
-		&&
-		(m_scrinfo.format.blueMax == 255)
-		&&
-		(m_scrinfo.format.greenMax == 255)
-		&&
-		m_fGreyPalette
-		)
-		fCanReduceColors = true;
-	else
-		fCanReduceColors = false;
-#endif
 	//End JK
 
 	// called from GrabRect, on the desktop thread under the update lock
@@ -797,22 +783,6 @@ bool vncBuffer::GreyScaleRect(rfb::Rect &rect)
 	bool fCanReduceColors = true;
     fCanReduceColors = (((m_scrinfo.format.redMax ^ m_scrinfo.format.blueMax ^
                         m_scrinfo.format.greenMax ^ 0xff) == 0)  && m_fGreyPalette);
-#if 0
-    //JK 26th Jan, 2005: Color conversion to 8 shades of gray added,
-	//at the moment only works if server has 24/32-bit color
-	if ((m_scrinfo.format.redMax == 255)
-		&&
-		(m_scrinfo.format.blueMax == 255)
-		&&
-		(m_scrinfo.format.greenMax == 255)
-		&&
-		m_fGreyPalette
-		)
-		fCanReduceColors = true;
-	else
-		fCanReduceColors = false;
-	//End JK
-#endif
 	// ScaleRect blends and reduces scaled cells.
 	if (!fCanReduceColors || m_nScale != 1) return false;
 	if (!FastCheckMainbuffer())

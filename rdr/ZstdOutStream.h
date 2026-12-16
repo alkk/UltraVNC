@@ -20,11 +20,7 @@
 
 #include "OutStream.h"
 
-#ifdef _VCPKG
 #include <zstd.h>
-#else
-#include "../zstd/lib/zstd.h"
-#endif
 
 
 struct z_stream_s;

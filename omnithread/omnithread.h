@@ -76,81 +76,7 @@ class omni_thread;
 //
 
 
-#if defined(__arm__) && defined(__atmos__)
-#include <omnithread/posix.h>
-
-#elif defined(__alpha__) && defined(__osf1__)
-#include <omnithread/posix.h>
-
-#elif defined(__powerpc__) && defined(__aix__)
-#include <omnithread/posix.h>
-
-#elif defined(__hpux__)
-#include <omnithread/posix.h>
-
-#elif defined(__WIN32__)
 #include "nt.h"
-
-#ifdef _MSC_VER
-
-// Using MSVC++ to compile. If compiling library as a DLL,
-// define _OMNITHREAD_DLL. If compiling as a statuc library, define
-// _WINSTATIC
-// If compiling an application that is to be statically linked to omnithread,
-// define _WINSTATIC (if the application is  to be dynamically linked, 
-// there is no need to define any of these macros).
-
-#if defined (_OMNITHREAD_DLL) && defined(_WINSTATIC)
-#error "Both _OMNITHREAD_DLL and _WINSTATIC are defined."
-#elif defined(_OMNITHREAD_DLL)
-#define _OMNITHREAD_NTDLL_ __declspec(dllexport)
-#elif !defined(_WINSTATIC)
-#define _OMNITHREAD_NTDLL_ __declspec(dllimport)
-#elif defined(_WINSTATIC)
-#define _OMNITHREAD_NTDLL_
-#endif
- // _OMNITHREAD_DLL && _WINSTATIC
-
-#else
-
-// Not using MSVC++ to compile
-#define _OMNITHREAD_NTDLL_
-
-#endif
- // _MSC_VER
- 
-#elif defined(__sunos__) && (__OSVERSION__ == 5)
-#ifdef UsePthread
-#include <omnithread/posix.h>
-#else
-#include <omnithread/solaris.h>
-#endif
-
-#elif defined(__linux__)
-#include <omnithread/posix.h>
-
-#elif defined(__nextstep__)
-#include <omnithread/mach.h>
-
-#elif defined(__VMS)
-#include <omnithread/posix.h>
-
-#elif defined(__SINIX__)
-#include <omnithread/posix.h>
-
-#elif defined(__osr5__)
-#include <omnithread/posix.h>
-
-#elif defined(__irix__)
-#include <omnithread/posix.h>
-
-#else
-#error "No implementation header file"
-#endif
-
-#if !defined(__WIN32__)
-#define _OMNITHREAD_NTDLL_
-#endif
 
 #if (!defined(OMNI_MUTEX_IMPLEMENTATION) || \
      !defined(OMNI_CONDITION_IMPLEMENTATION) || \
@@ -164,7 +90,7 @@ class omni_thread;
 // This exception is thrown in the event of a fatal error.
 //
 
-class _OMNITHREAD_NTDLL_ omni_thread_fatal {
+class omni_thread_fatal {
 public:
     int error;
     omni_thread_fatal(int e = 0) : error(e) {}
@@ -176,7 +102,7 @@ public:
 // arguments.
 //
 
-class _OMNITHREAD_NTDLL_ omni_thread_invalid {};
+class omni_thread_invalid {};
 
 
 ///////////////////////////////////////////////////////////////////////////
@@ -185,7 +111,7 @@ class _OMNITHREAD_NTDLL_ omni_thread_invalid {};
 //
 ///////////////////////////////////////////////////////////////////////////
 
-class _OMNITHREAD_NTDLL_ omni_mutex {
+class omni_mutex {
 
 public:
     omni_mutex(void);
@@ -228,7 +154,7 @@ OMNI_THREAD_EXPOSE:
 // when an exception is thrown.
 //
 
-class _OMNITHREAD_NTDLL_ omni_mutex_lock {
+class omni_mutex_lock {
     omni_mutex& mutex;
 public:
     	int nummer;
@@ -256,7 +182,7 @@ private:
 };
 
 //adzm 2009-06-21 - only locks/unlocks if conditional is true
-class _OMNITHREAD_NTDLL_ omni_mutex_conditional_lock {
+class omni_mutex_conditional_lock {
     omni_mutex& mutex;
 	bool conditional;
 public:
@@ -275,7 +201,7 @@ private:
 //
 ///////////////////////////////////////////////////////////////////////////
 
-class _OMNITHREAD_NTDLL_ omni_condition {
+class omni_condition {
 
     omni_mutex* mutex;
 
@@ -325,7 +251,7 @@ OMNI_THREAD_EXPOSE:
 //
 ///////////////////////////////////////////////////////////////////////////
 
-class _OMNITHREAD_NTDLL_ omni_semaphore {
+class omni_semaphore {
 
 public:
     omni_semaphore(unsigned int initial = 1);
@@ -356,7 +282,7 @@ OMNI_THREAD_EXPOSE:
 // A helper class for semaphores, similar to omni_mutex_lock above.
 //
 
-class _OMNITHREAD_NTDLL_ omni_semaphore_lock {
+class omni_semaphore_lock {
     omni_semaphore& sem;
 public:
     omni_semaphore_lock(omni_semaphore& s) : sem(s) { sem.wait(); }
@@ -374,7 +300,7 @@ private:
 //
 ///////////////////////////////////////////////////////////////////////////
 
-class _OMNITHREAD_NTDLL_ omni_thread {
+class omni_thread {
 
 public:
 
@@ -525,7 +451,7 @@ public:
     // This class plus the instance of it declared below allows us to execute
     // some initialisation code before main() is called.
 
-    class _OMNITHREAD_NTDLL_ init_t {
+    class init_t {
 	static int count;
     public:
 	init_t(void);

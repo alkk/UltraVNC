@@ -34,12 +34,10 @@ struct ExtendedClipboardDataMessage {
 	void AddFlag(CARD32 flag);
 	bool HasFlag(CARD32 flag);
 
-	int GetMessageLength();	// does not include rfbExtendedClipboardData
 	int GetDataLength();	// does include rfbExtendedClipboardData
 	const BYTE* GetData();
 
 	BYTE* GetBuffer();		// writable buffer
-	int GetBufferLength();	// does include rfbExtendedClipboardData
 
 	const BYTE* GetCurrentPos();
 
@@ -47,7 +45,6 @@ struct ExtendedClipboardDataMessage {
 
 	void AppendInt(CARD32 val); // swaps if LE
 	void AppendBytes(BYTE* pData, int length);
-	void Advance(int len);
 	CARD32 ReadInt();
 
 	void EnsureBufferLength(int len, bool bGrowBeyond = true);
@@ -84,7 +81,6 @@ struct ClipboardSettings {
 	static const int defaultLimitHTML;
 	static const int defaultLimitDIB;
 
-	static const int defaultLimit;
 
 	///////
 

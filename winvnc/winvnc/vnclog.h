@@ -51,18 +51,13 @@ public:
 	//    append   - if logging to a file, whether or not to append to any
 	//               existing log.
 	VNCLog();
-#ifdef __MINGW32__
 	void Print(int level, const char* format, ...) __attribute__((format(ms_printf, 3, 4)));
-#else
-	void Print(int level, const char* format, ...);
-#endif
 
 	// Change the log level
 	void SetLevel(int level);
 	int  GetLevel() const { return m_level; };
 
 	void SetPath(char path[512]);
-	char* GetPath();
 
 	// Change the logging mode
 	void SetMode(int mode);
@@ -88,7 +83,6 @@ private:
 	char m_path[MAX_PATH];
 
 	time_t m_lastLogTime;
-	void GetLastErrorMsg(LPSTR szErrorMsg) const;
 };
 
 #endif // VNCLOGGING

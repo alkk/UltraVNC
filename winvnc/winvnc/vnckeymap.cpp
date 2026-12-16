@@ -16,7 +16,6 @@
 // This code originally just mapped between X keysyms and local Windows
 // virtual keycodes. Now it actually does the local-end simulation of
 // key presses, to keep this messy code on one place!
-#pragma warning(disable : 4786)
 #include <stdlib.h>
 #include "vnckeymap.h"
 #include <rdr/types.h>
@@ -187,152 +186,10 @@ static keymap_t keymap[] = {
   { XK_Hangul,			VK_HANGEUL, 0 },
 };
 
-struct latin1ToDeadChars_t {
-  rdr::U8 latin1Char;
-  rdr::U8 deadChar;
-  rdr::U8 baseChar;
-  int a,b,c;
-};
-
-latin1ToDeadChars_t latin1ToDeadChars[] = {
-
-  { XK_Agrave, XK_grave, XK_A },
-  { XK_Egrave, XK_grave, XK_E },
-  { XK_Igrave, XK_grave, XK_I },
-  { XK_Ograve, XK_grave, XK_O },
-  { XK_Ugrave, XK_grave, XK_U },
-  { XK_agrave, XK_grave, XK_a },
-  { XK_egrave, XK_grave, XK_e },
-  { XK_igrave, XK_grave, XK_i },
-  { XK_ograve, XK_grave, XK_o},
-  { XK_ugrave, XK_grave, XK_u },
-
-  { XK_Aacute, XK_acute, XK_A },
-  { XK_Eacute, XK_acute, XK_E },
-  { XK_Iacute, XK_acute, XK_I },
-  { XK_Oacute, XK_acute, XK_O },
-  { XK_Uacute, XK_acute, XK_U },
-  { XK_Yacute, XK_acute, XK_Y },
-  { XK_aacute, XK_acute, XK_a },
-  { XK_eacute, XK_acute, XK_e },
-  { XK_iacute, XK_acute, XK_i },
-  { XK_oacute, XK_acute, XK_o},
-  { XK_uacute, XK_acute, XK_u },
-  { XK_yacute, XK_acute, XK_y },
-
-  { XK_Acircumflex, XK_asciicircum, XK_A },
-  { XK_Ecircumflex, XK_asciicircum, XK_E },
-  { XK_Icircumflex, XK_asciicircum, XK_I },
-  { XK_Ocircumflex, XK_asciicircum, XK_O },
-  { XK_Ucircumflex, XK_asciicircum, XK_U },
-  { XK_acircumflex, XK_asciicircum, XK_a },
-  { XK_ecircumflex, XK_asciicircum, XK_e },
-  { XK_icircumflex, XK_asciicircum, XK_i },
-  { XK_ocircumflex, XK_asciicircum, XK_o},
-  { XK_ucircumflex, XK_asciicircum, XK_u },
-
-  { XK_Adiaeresis, XK_diaeresis, XK_A },
-  { XK_Ediaeresis, XK_diaeresis, XK_E },
-  { XK_Idiaeresis, XK_diaeresis, XK_I },
-  { XK_Odiaeresis, XK_diaeresis, XK_O },
-  { XK_Udiaeresis, XK_diaeresis, XK_U },
-  { XK_adiaeresis, XK_diaeresis, XK_a },
-  { XK_ediaeresis, XK_diaeresis, XK_e },
-  { XK_idiaeresis, XK_diaeresis, XK_i },
-  { XK_odiaeresis, XK_diaeresis, XK_o},
-  { XK_udiaeresis, XK_diaeresis, XK_u },
-  { XK_ydiaeresis, XK_diaeresis, XK_y },
-
-  { XK_Aring, XK_degree, XK_A },
-  { XK_aring, XK_degree, XK_a },
-
-  { XK_Ccedilla, XK_cedilla, XK_C },
-  { XK_ccedilla, XK_cedilla, XK_c },
-
-  { XK_Atilde, XK_asciitilde, XK_A },
-  { XK_Ntilde, XK_asciitilde, XK_N },
-  { XK_Otilde, XK_asciitilde, XK_O },
-  { XK_atilde, XK_asciitilde, XK_a },
-  { XK_ntilde, XK_asciitilde, XK_n },
-  { XK_otilde, XK_asciitilde, XK_o },
-};
-
 rdr::U8 latin1DeadChars[] = {
   XK_grave, XK_acute, XK_asciicircum, XK_diaeresis, XK_degree, XK_cedilla,
   XK_asciitilde
 };
-
-#define NoSymbol 0xfff
-rdr::U16 ascii_to_x[256] = {
-	NoSymbol,	NoSymbol,	NoSymbol,	XK_KP_Enter,
-	NoSymbol,	NoSymbol,	NoSymbol,	NoSymbol,
-	XK_Delete,	XK_Tab,		XK_Linefeed,	NoSymbol,
-	NoSymbol,	XK_Return,	NoSymbol,	NoSymbol,
-	NoSymbol,	NoSymbol,	NoSymbol,	NoSymbol,
-	NoSymbol,	NoSymbol,	NoSymbol,	NoSymbol,
-	NoSymbol,	NoSymbol,	NoSymbol,	XK_Escape,
-	NoSymbol,	NoSymbol,	NoSymbol,	NoSymbol,
-	XK_space,	XK_exclam,	XK_quotedbl,	XK_numbersign,
-	XK_dollar,	XK_percent,	XK_ampersand,	XK_apostrophe,
-	XK_parenleft,	XK_parenright,	XK_asterisk,	XK_plus,
-	XK_comma,	XK_minus,	XK_period,	XK_slash,
-	XK_0,		XK_1,		XK_2,		XK_3,
-	XK_4,		XK_5,		XK_6,		XK_7,
-	XK_8,		XK_9,		XK_colon,	XK_semicolon,
-	XK_less,	XK_equal,	XK_greater,	XK_question,
-	XK_at,		XK_A,		XK_B,		XK_C,
-	XK_D,		XK_E,		XK_F,		XK_G,
-	XK_H,		XK_I,		XK_J,		XK_K,
-	XK_L,		XK_M,		XK_N,		XK_O,
-	XK_P,		XK_Q,		XK_R,		XK_S,
-	XK_T,		XK_U,		XK_V,		XK_W,
-	XK_X,		XK_Y,		XK_Z,		XK_bracketleft,
-	XK_backslash,	XK_bracketright,XK_asciicircum,	XK_underscore,
-	XK_grave,	XK_a,		XK_b,		XK_c,
-	XK_d,		XK_e,		XK_f,		XK_g,
-	XK_h,		XK_i,		XK_j,		XK_k,
-	XK_l,		XK_m,		XK_n,		XK_o,
-	XK_p,		XK_q,		XK_r,		XK_s,
-	XK_t,		XK_u,		XK_v,		XK_w,
-	XK_x,		XK_y,		XK_z,		XK_braceleft,
-	XK_bar,		XK_braceright,	XK_asciitilde,	XK_BackSpace,
-// 128
-	XK_Ccedilla,	XK_udiaeresis,	XK_eacute,	XK_acircumflex,
-	XK_adiaeresis,	XK_agrave,	XK_aring,	XK_ccedilla,
-	XK_ecircumflex,	XK_ediaeresis,	XK_egrave,	XK_idiaeresis,
-	XK_icircumflex,	XK_igrave,	XK_Adiaeresis,	XK_Aring,
-	XK_Eacute,	XK_ae,		XK_AE,		XK_ocircumflex,
-	XK_odiaeresis,	XK_ograve,	XK_ntilde,	XK_ugrave,
-	XK_ydiaeresis,	XK_Odiaeresis,	XK_Udiaeresis,	XK_cent,
-	XK_sterling,	XK_yen,		XK_paragraph,	XK_section,
-// 160
-	XK_aacute,	XK_degree,	XK_cent,	XK_sterling,
-	XK_ntilde,	XK_Ntilde,	XK_paragraph,	XK_Greek_BETA,
-	XK_questiondown,XK_hyphen,	XK_notsign,	XK_onehalf,
-	XK_onequarter,	XK_exclamdown,	XK_guillemotleft,XK_guillemotright,
-	NoSymbol,	NoSymbol,	NoSymbol,	NoSymbol,
-	NoSymbol,	NoSymbol,	NoSymbol,	NoSymbol,
-	NoSymbol,	NoSymbol,	NoSymbol,	NoSymbol,
-	NoSymbol,	NoSymbol,	NoSymbol,	NoSymbol,
-// 192
-	XK_questiondown,XK_exclamdown,	NoSymbol,	NoSymbol,
-	NoSymbol,	NoSymbol,	NoSymbol,	NoSymbol,
-	NoSymbol,	NoSymbol,	NoSymbol,	XK_Agrave,
-	NoSymbol,	NoSymbol,	XK_AE,		XK_ae,
-	NoSymbol,	NoSymbol,	NoSymbol,	NoSymbol,
-	NoSymbol,	NoSymbol,	NoSymbol,	NoSymbol,
-	NoSymbol,	NoSymbol,	NoSymbol,	NoSymbol,
-	NoSymbol,	NoSymbol,	NoSymbol,	NoSymbol,
-// 224
-	XK_Greek_alpha,	XK_ssharp,	XK_Greek_GAMMA,	XK_Greek_pi,
-	XK_Greek_SIGMA,	XK_Greek_sigma,	XK_mu,	        XK_Greek_tau,
-	XK_Greek_PHI,	XK_Greek_THETA,	XK_Greek_OMEGA,	XK_Greek_delta,
-	XK_infinity,	XK_Ooblique,	XK_Greek_epsilon, XK_intersection,
-	XK_identical,	XK_plusminus,	XK_greaterthanequal, XK_lessthanequal,
-	XK_topintegral,	XK_botintegral,	XK_division,	XK_similarequal,
-	XK_degree,	NoSymbol,	NoSymbol,	XK_radical,
-	XK_Greek_eta,	XK_twosuperior,	XK_periodcentered, NoSymbol,
-  };
 
 
 
@@ -387,24 +244,6 @@ public:
 
 // Keymapper - a single instance of this class is used to generate Windows key
 // events.
-void doKeyEventWithModifiers(BYTE vkCode, BYTE modifierState, bool down)
-{
-  KeyStateModifier ctrl(VK_CONTROL);
-  KeyStateModifier alt(VK_MENU);
-  KeyStateModifier shift(VK_SHIFT);
-
-  if (down) {
-    if (modifierState & 2) ctrl.press();
-    if (modifierState & 4) alt.press();
-    if (modifierState & 1) {
-      shift.press(); 
-    } else {
-      shift.release();
-    }
-  }
-  doKeyboardEvent(vkCode, down ? 0 : KEYEVENTF_KEYUP);
-}
-
 // X11 keysym to Unicode conversion tables
 // Identical to viewer KeyMap.h - sourced from X.Org/XFree86 keysym tables
 static unsigned short const ks_to_ucs_1a1_1ff[] = {
@@ -852,15 +691,7 @@ public:
 			{
 			  vnclog.Print(LL_INTWARN, " Found key");
 			  //Lookup ascii representation
-			  int ascii=0;
-#if 0
-              // 11 Dec 2008 jdp disabled since the viewer is sending unicode now
-			  for (ascii=0;ascii<256;ascii++)
-			  {
-				  if (keysym==ascii_to_x[ascii]) break;
-			  }
-#endif
-              ascii = keysym;
+			  int ascii = keysym;
 			  if (ascii <= 255)
 			  {
 
@@ -1031,7 +862,6 @@ public:
 		  LRESULT MainStatus = ::SendMessage(hIME_Main, WM_IME_CONTROL, 5, 0);
 		  
 		  HWND hChildWnd = GetWindow(hWnd, GW_CHILD);
-		  long childCount = 0L;
 
 		  while (IsWindow(hChildWnd))
 		  {
@@ -1053,7 +883,6 @@ public:
 				  ::SendMessage(hIME, WM_IME_CONTROL, 6, 1);
 			  }
 
-			  childCount++;
 			  hChildWnd = GetWindow(hChildWnd, GW_HWNDNEXT);
 		  }
 		  return;

@@ -144,25 +144,21 @@ deps: $(STAMP)
 SERVER_SRC := \
 	common/Clipboard.cpp \
 	common/d3des.c \
-	common/Hyperlinks.cpp \
 	common/inifile.cpp \
 	common/UltraVncZ.cpp \
 	common/win32_helpers.cpp \
 	common/ZipUnzip/MiniZipNG.cpp \
 	lzo/minilzo.c \
 	omnithread/nt.cpp \
-	$(addprefix rdr/, \
-		FdInStream.cxx FdOutStream.cxx InStream.cxx NullOutStream.cxx \
-		xzInStream.cxx xzOutStream.cxx ZlibInStream.cxx ZlibOutStream.cxx \
-		ZstdInStream.cxx ZstdOutStream.cxx) \
+	$(addprefix rdr/, xzOutStream.cxx ZlibOutStream.cxx ZstdOutStream.cxx) \
 	$(addprefix winvnc/winvnc/, \
 		cadthread.cpp ConfigPaths.cpp CpuUsage.cpp credentials.cpp \
 		Dtwinver.cpp DxgiSource.cpp GdiSource.cpp getinfo.cpp \
 		HelperFunctions.cpp HideDesktop.cpp LayeredWindows.cpp \
 		MouseSimulator.cpp PasswordTool.cpp rfbRegion_win32.cpp \
-		rfbRegion_X11.cxx rfbUpdateTracker.cpp \
+		rfbUpdateTracker.cpp \
 		SettingsManager.cpp \
-		stdhdrs.cpp TextChat.cpp translate.cpp \
+		stdhdrs.cpp translate.cpp \
 		UltraVNCService.cpp \
 		vncacceptdialog.cpp vncauth.c vncbuffer.cpp vncclient.cpp \
 		vncconndialog.cpp vncdesktop.cpp vncdesktopsink.cpp vncDesktopSW.cpp \
@@ -195,8 +191,7 @@ SETTINGS_RES_O := $(OBJDIR)/winvnc/winvnc/nxvnc-settings.rc.o
 CLIPBOARD_TEST_O := $(call obj,tests/clipboard.cpp)
 ALL_OBJ       := $(sort $(SERVER_OBJ) $(SETTINGS_OBJ)) $(CLIPBOARD_TEST_O)
 
-DEFINES  := -DNDEBUG -D__WIN32__ -DWIN32 -D_WINDOWS -DXMD_H -D_WINSTATIC \
-            -D_X64 -D_XZ -D_RDPMODE -D_VCPKG -DLZMA_API_STATIC
+DEFINES  := -DNDEBUG -D__WIN32__ -DWIN32 -D_WINDOWS -DXMD_H -D_X64 -DLZMA_API_STATIC
 INCLUDES := -I. -Iwinvnc -Iomnithread -I$(NDEPS)/include
 WARN     := -w
 CFLAGS   ?= -O2
@@ -262,7 +257,7 @@ $(BUILD)/host/%: tests/%.cpp
 
 clipboard-test: tests/clipboard.exe
 
-tests/clipboard.exe: $(CLIPBOARD_TEST_O) $(call obj,common/Clipboard.cpp rdr/ZlibInStream.cxx rdr/ZlibOutStream.cxx)
+tests/clipboard.exe: $(CLIPBOARD_TEST_O) $(call obj,common/Clipboard.cpp rdr/ZlibOutStream.cxx)
 	$(CXX) -static -o $@ $^ $(LDFLAGS) -L$(NDEPS)/lib -lz -luser32
 
 ISCC     ?= $(or $(shell command -v iscc),/c/Program Files (x86)/Inno Setup 6/ISCC.exe)

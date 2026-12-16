@@ -8,7 +8,6 @@
 // SPDX-FileCopyrightText: Copyright (C) 1999-2002 Vdacc-VNC & eSVNC Projects. All Rights Reserved.
 
 
-#pragma warning(disable: 4996 4995)
 #include <winsock2.h>
 #include <windows.h>
 #include "vncOSVersion.h"
@@ -187,11 +186,6 @@ VNC_OSVersion::ResetAero(VOID)
 		 else OS_AERO_ON=false;	
         
  } 
-
-HWND GetConsoleHwnd(void)
-{
-	return FindWindow("ConsoleWindowClass", NULL);
-}
 
 BOOL CALLBACK speichereFenster(HWND hwnd, LPARAM substring) {
 	if (WS_EX_LAYERED == (GetWindowLong(hwnd, GWL_EXSTYLE) & WS_EX_LAYERED)) {

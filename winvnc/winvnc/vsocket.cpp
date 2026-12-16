@@ -22,28 +22,15 @@ class VSocket;
 ////////////////////////////////////////////////////////
 // System includes
 
-#define _WINSOCK_DEPRECATED_NO_WARNINGS 1
 
 #include "stdhdrs.h"
 #include <iostream>
 
 #include <stdio.h>
-#ifdef __WIN32__
 #include <io.h>
 #include <winsock2.h>
 #include <in6addr.h>
 #include <mstcpip.h>
-#else
-#include <sys/types.h>
-#include <sys/socket.h>
-#include <arpa/inet.h>
-#include <netinet/in.h>
-#include <netdb.h>
-#include <unistd.h>
-#include <errno.h>
-#include <string.h>
-#include <signal.h>
-#endif
 #include <sys/types.h>
 
 ////////////////////////////////////////////////////////
@@ -55,10 +42,8 @@ class VSocket;
 ////////////////////////////////////////////////////////
 // *** Lovely hacks to make Win32 work. Hurrah!
 
-#ifdef __WIN32__
 #ifndef EWOULDBLOCK
 #define EWOULDBLOCK WSAEWOULDBLOCK
-#endif
 #endif
 
 ////////////////////////////////////////////////////////
@@ -79,7 +64,6 @@ VSocketSystem::VSocketSystem()
   // Initialise the socket subsystem
   // This is only provided for compatibility with Windows.
 
-#ifdef __WIN32__
   // Initialise WinPoxySockets on Win32
   WORD wVersionRequested;
   WSADATA wsaData;
@@ -93,10 +77,6 @@ VSocketSystem::VSocketSystem()
 
   winsockVersion = wsaData.wVersion;
  
-#else
-  // Disable the nasty read/write failure signals on UNIX
-  signal(SIGPIPE, SIG_IGN);
-#endif
 
   // If successful, or if not required, then continue!
   m_status = VTrue;
@@ -391,11 +371,7 @@ VSocket::CloseIPV4()
     {
 	  vnclog.Print(LL_SOCKINFO, VNCLOG("closing socket\n"));
 	  shutdown(sock, SD_BOTH);
-#ifdef __WIN32__
 	  closesocket(sock);
-#else
-	  close(sock);
-#endif
       sock = INVALID_SOCKET;
     }
 
@@ -505,7 +481,6 @@ VSocket::Bind6(const VCard port, const VBool localOnly)
 	// And do the binding
 	if (bind(sock6, (struct sockaddr *)&addr, sizeof(addr)) == SOCKET_ERROR)
 	{
-		DWORD lerror = WSAGetLastError();
 		return VFalse;
 	}
 
@@ -947,56 +922,6 @@ VSocket::GetSockName()
 
 // 25 January 2008 jdp
 
-bool VSocket::GetPeerAddress4(char *address, int size)
-{
-	struct sockaddr_in addr;
-	int addrsize = sizeof(sockaddr_in);
-
-	if (sock4 == INVALID_SOCKET)
-		return false;
-
-	if (getpeername(sock4, (struct sockaddr *) &addr, &addrsize) != 0)
-		return false;
-
-	_snprintf_s(address, size, size, "%s:%d",inet_ntoa(addr.sin_addr),ntohs(addr.sin_port));
-
-	return true;
-}
-bool VSocket::GetPeerAddress6(char *address, int size)
-{
-	struct sockaddr_in6 addr;
-	memset(&addr, 0, sizeof(addr));
-	int addrsize = sizeof(sockaddr_in6);
-	char straddr[INET6_ADDRSTRLEN];
-	memset(straddr, 0, INET6_ADDRSTRLEN);
-	if (sock6 == INVALID_SOCKET)
-		return false;
-	if (getpeername(sock6, (struct sockaddr *) &addr, &addrsize) != 0)
-		return false;
-	inet_ntop(AF_INET6, &addr.sin6_addr, straddr, sizeof(straddr));
-	_snprintf_s(address, size, size, "%s:%d", straddr, ntohs(addr.sin6_port));
-
-	return true;
-}
-
-bool VSocket::GetPeerAddress(char *address, int size)
-{
-    struct sockaddr_in addr;
-    int addrsize = sizeof(sockaddr_in);
-
-    if (sock == INVALID_SOCKET)
-        return false;
-
-    if (getpeername(sock, (struct sockaddr *) &addr, &addrsize) != 0)
-        return false;
-
-    _snprintf_s(address, size, size, "%s:%d",
-              inet_ntoa(addr.sin_addr),
-              ntohs(addr.sin_port));
-
-    return true;
-}
-
 ////////////////////////////
 
 VCard32
@@ -1274,15 +1199,6 @@ VBool VSocket::SetRecvTimeoutIPV6(VCard32 msecs)
 	return true;
 }
 
-VBool VSocket::SetSendTimeout4(VCard32 msecs)
-{
-	return SetTimeout4 (msecs);
-}
-
-VBool VSocket::SetRecvTimeout4(VCard32 msecs)
-{
-	return SetTimeout4 (msecs);
-}
 VBool
 VSocket::SetTimeout6(VCard32 msecs)
 {
@@ -1298,16 +1214,6 @@ VSocket::SetTimeout6(VCard32 msecs)
 		return VFalse;
 	}
 	return VTrue;
-}
-
-VBool VSocket::SetSendTimeout6(VCard32 msecs)
-{
-	return SetTimeout6(msecs);
-}
-
-VBool VSocket::SetRecvTimeout6(VCard32 msecs)
-{
-	return SetTimeout6(msecs);
 }
 
 VBool
@@ -1700,7 +1606,6 @@ VInt
 VSocket::ReadSock(char *buff, const VCard bufflen, SOCKET allsock)
 {
 	if (allsock == -1) return allsock;
-	int counter = 0;
 	int s = 0;
 	s = recv(allsock, buff, bufflen, 0);
 	return s;

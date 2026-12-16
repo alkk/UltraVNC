@@ -11,7 +11,6 @@
 
 //#include "stdhdrs.h"
 #include "inifile.h"
-#pragma warning( disable : 4100 )
 
 IniFile::IniFile()
 {
@@ -94,23 +93,3 @@ IniFile::ClearPasswordViewOnly()
 	return (FALSE != WritePrivateProfileString(NXVNC_INI_SECTION, "passwd2", NULL, strIniFile));
 }
 
-bool IniFile::IsWritable()
-{
-    bool writable = WriteInt("Permissions", "isWritable",1);
-    if (writable)
-        WritePrivateProfileSection("Permissions", "", strIniFile);
-
-    return writable;
-}
-
-void
-IniFile::ReadHash(char* value, int valuesize)
-{
-	GetPrivateProfileStruct(NXVNC_INI_SECTION, "hash", value, valuesize, strIniFile);
-}
-
-bool
-IniFile::WriteHash(char* value, int valuesize)
-{
-	return (FALSE != WritePrivateProfileStruct(NXVNC_INI_SECTION, "hash", value, valuesize, strIniFile));
-}

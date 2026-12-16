@@ -12,32 +12,14 @@
 #include "stdhdrs.h"
 #include "vncEncodeUltra.h"
 
-#define IN_LEN		(128*1024)
-#define OUT_LEN		(IN_LEN + IN_LEN / 64 + 16 + 3)
 #define HEAP_ALLOC(var,size) \
 	lzo_align_t __LZO_MMODEL var [ ((size) + (sizeof(lzo_align_t) - 1)) / sizeof(lzo_align_t) ]
 static HEAP_ALLOC(wrkmem,LZO1X_1_MEM_COMPRESS);
 
 vncEncodeUltra::vncEncodeUltra()
 {
-	must_be_zipped = false;
 	m_buffer = NULL;
-	m_Queuebuffer = NULL;
-	m_QueueCompressedbuffer = NULL;
 	m_bufflen = 0;
-	m_Queuelen = 0;
-	MaxQueuebufflen=128*1024;
-
-	m_Queuebuffer = new BYTE [MaxQueuebufflen+1];
-		if (m_Queuebuffer == NULL)
-		{
-			vnclog.Print(LL_INTINFO, VNCLOG("Memory error"));
-		}
-	m_QueueCompressedbuffer = new BYTE [MaxQueuebufflen+(MaxQueuebufflen/100)+8];
-		if (m_QueueCompressedbuffer == NULL)
-		{
-			vnclog.Print(LL_INTINFO, VNCLOG("Memory error"));
-		}
 	lzo=false;
 }
 
@@ -47,18 +29,6 @@ vncEncodeUltra::~vncEncodeUltra()
 	{
 		delete [] m_buffer;
 		m_buffer = NULL;
-	}
-
-	if (m_Queuebuffer != NULL)
-	{
-		delete [] m_Queuebuffer;
-		m_Queuebuffer = NULL;
-	}
-
-	if (m_QueueCompressedbuffer != NULL)
-	{
-		delete [] m_QueueCompressedbuffer;
-		m_QueueCompressedbuffer = NULL;
 	}
 
 	vnclog.Print(LL_INTINFO, VNCLOG("Ultra  encoder stats: rawdata=%d  protocol=%d compressed=%d transmitted=%d\n"),dataSize, rectangleOverhead, encodedSize,transmittedSize);
@@ -71,14 +41,11 @@ vncEncodeUltra::~vncEncodeUltra()
 void
 vncEncodeUltra::Init()
 {
-	totalraw=0;
 	encodedSize=0;
 	rectangleOverhead=0;
 	transmittedSize=0;
 	dataSize=0;
 	vncEncoder::Init();
-	m_nNbRects=0;
-	m_queueEnable = true; // sf@2003
 }
 
 UINT
@@ -98,9 +65,6 @@ UINT
 vncEncodeUltra::NumCodedRects(const rfb::Rect &rect)
 {
 	return 0;
-	const int rectW = rect.br.x - rect.tl.x;
-	const int rectH = rect.br.y - rect.tl.y;
-	return (( rectH - 1 ) / ( Ultra_MAX_SIZE( rectW ) / rectW ) + 1 );
 }
 
 /*****************************************************************************
@@ -113,8 +77,6 @@ vncEncodeUltra::NumCodedRects(const rfb::Rect &rect)
 inline UINT
 vncEncodeUltra::EncodeRect(BYTE *source, VSocket *outConn, BYTE *dest, const rfb::Rect &rect)
 {
-	
-	int  totalSize = 0;
 	int  partialSize = 0;
 	int  maxLines;
 	int  linesRemaining;
@@ -150,7 +112,6 @@ vncEncodeUltra::EncodeRect(BYTE *source, VSocket *outConn, BYTE *dest, const rfb
 		// vnclog.Print(LL_INTINFO, VNCLOG("partialRect.right=%d partialRect.left=%d partialRect.top=%d partialRect.bottom=%d\n"), partialRect.right, partialRect.left, partialRect.top, partialRect.bottom);
 
 		partialSize = EncodeOneRect( source,dest, partialRect,outConn );
-		totalSize += partialSize;
 
 		linesRemaining -= linesToComp;
 		partialRect.top += linesToComp;
@@ -179,7 +140,6 @@ vncEncodeUltra::EncodeOneRect(BYTE *source, BYTE *dest, const RECT &rect,VSocket
 	const int rectH = rect.bottom - rect.top;
 	const int rawDataSize = (rectW*rectH*m_remoteformat.bitsPerPixel / 8);
 
-	m_queueEnable = false;
 	// Create the rectangle header
 	rfbFramebufferUpdateRectHeader *surh=(rfbFramebufferUpdateRectHeader *)dest;
 	// Modif rdv@2002 - v1.1.x - Application Resize
@@ -212,27 +172,8 @@ vncEncodeUltra::EncodeOneRect(BYTE *source, BYTE *dest, const RECT &rect,VSocket
 	// Translate the data into our new buffer
 	Translate(source, m_buffer, rect);
 
-	// Perhaps we can queue the small updates and compress them combined
 	if (rawDataSize < VNC_ENCODE_ULTRA_MIN_COMP_SIZE)
-	{
-		if (m_queueEnable)
-			{
-				surh->encoding = Swap32IfLE(rfbEncodingRaw);
-				memcpy(dest+sz_rfbFramebufferUpdateRectHeader,m_buffer,rawDataSize);
-				AddToQueu(dest,sz_rfbFramebufferUpdateRectHeader +rawDataSize,outConn,0);
-				return 0;
-			}
-		else return vncEncoder::EncodeRect(source, dest, rect);
-	}
-
-	
-	if (rawDataSize<1000 && m_queueEnable)
-		{
-			surh->encoding = Swap32IfLE(rfbEncodingRaw);
-			memcpy(dest+sz_rfbFramebufferUpdateRectHeader,m_buffer,rawDataSize);
-			AddToQueu(dest,sz_rfbFramebufferUpdateRectHeader +rawDataSize,outConn,1);
-			return 0;
-		}
+		return vncEncoder::EncodeRect(source, dest, rect);
 
 	surh->encoding = Swap32IfLE(rfbEncodingUltra);
 				
@@ -261,120 +202,3 @@ vncEncodeUltra::EncodeOneRect(BYTE *source, BYTE *dest, const RECT &rect,VSocket
 
 }
 
-
-
-void
-vncEncodeUltra::AddToQueu(BYTE *source,int sizerect,VSocket *outConn,int updatetype)
-{
-	if (m_Queuelen+sizerect>(MaxQueuebufflen)) SendUltrarects(outConn);
-	memcpy(m_Queuebuffer+m_Queuelen,source,sizerect);
-	m_Queuelen+=sizerect;
-	m_nNbRects++;
-	if (updatetype==1) must_be_zipped=true;
-	if (m_nNbRects>0) SendUltrarects(outConn);
-}
-
-void
-vncEncodeUltra::AddToQueu2(BYTE *source,int sizerect,VSocket *outConn,int updatetype)
-{
-	BYTE *databegin=m_QueueCompressedbuffer+sz_rfbFramebufferUpdateRectHeader+sz_rfbZlibHeader;
-	rfbFramebufferUpdateRectHeader *CacheRectsHeader=(rfbFramebufferUpdateRectHeader*)m_QueueCompressedbuffer;
-	rfbZlibHeader *CacheZipHeader=(rfbZlibHeader*)m_QueueCompressedbuffer+sz_rfbFramebufferUpdateRectHeader;
-	const lzo_uint rawDataSize = (sizerect);
-	lzo1x_1_compress(source,rawDataSize,databegin,&out_len,wrkmem);
-
-	if (out_len>rawDataSize)
-				{
-					outConn->SendExactQueue( (char *)source, sizerect); // 1 Small update
-					encodedSize += sizerect-sz_rfbFramebufferUpdateRectHeader;
-					rectangleOverhead += sz_rfbFramebufferUpdateRectHeader;
-					return;
-				}
-
-	int rawDataSize1=rawDataSize/65535;
-	int rawDataSize2=rawDataSize%65535;
-
-	CacheRectsHeader->r.x = (CARD16)(1);
-	CacheRectsHeader->r.y = (CARD16)(rawDataSize2);
-	CacheRectsHeader->r.w = (CARD16)(rawDataSize1);
-	CacheRectsHeader->r.x = Swap16IfLE(CacheRectsHeader->r.x);
-	CacheRectsHeader->r.y = Swap16IfLE(CacheRectsHeader->r.y);
-	CacheRectsHeader->r.w = Swap16IfLE(CacheRectsHeader->r.w);
- 	CacheRectsHeader->r.h = 0;
-	CacheRectsHeader->encoding = Swap32IfLE(rfbEncodingUltraZip);
-
-	// Format the UltraHeader
-	CacheZipHeader->nBytes = Swap32IfLE(out_len);
-
-	vnclog.Print(LL_INTINFO, VNCLOG("********QUEUEQUEUE********** %d %d %d\r\n"),out_len,rawDataSize,1);
-	outConn->SendExactQueue((char *)m_QueueCompressedbuffer, out_len+sz_rfbFramebufferUpdateRectHeader+sz_rfbZlibHeader);
-	// Update statistics
-	encodedSize += sz_rfbZlibHeader + out_len;
-	rectangleOverhead += sz_rfbFramebufferUpdateRectHeader;
-	transmittedSize += out_len+sz_rfbFramebufferUpdateRectHeader+sz_rfbZlibHeader;
-}
-
-void
-vncEncodeUltra::SendUltrarects(VSocket *outConn)
-{
-	int NRects=m_nNbRects;
-	const lzo_uint rawDataSize = (m_Queuelen);
-
-	if (NRects==0) return; // NO update
-	if (m_nNbRects<3 && !must_be_zipped) 
-	{
-		encodedSize += m_Queuelen-sz_rfbFramebufferUpdateRectHeader;
-		rectangleOverhead += sz_rfbFramebufferUpdateRectHeader;
-		outConn->SendExactQueue( (char *)m_Queuebuffer, m_Queuelen); // 1 Small update
-		m_nNbRects=0;
-		m_Queuelen=0;
-		return;
-	}
-	encodedSize += m_Queuelen-sz_rfbFramebufferUpdateRectHeader;
-	rectangleOverhead += sz_rfbFramebufferUpdateRectHeader;
-	m_nNbRects=0;
-	m_Queuelen=0;
-	must_be_zipped=false;
-
-	lzo1x_1_compress(m_Queuebuffer,rawDataSize,m_QueueCompressedbuffer,&out_len,wrkmem);
-
-	if (out_len>rawDataSize)
-				{
-					outConn->SendExactQueue( (char *)m_Queuebuffer, m_Queuelen); // 1 Small update
-					m_nNbRects=0;
-					m_Queuelen=0;
-					return;
-				}
-
-	int rawDataSize1=rawDataSize/65535;
-	int rawDataSize2=rawDataSize%65535;
-
-	rfbFramebufferUpdateRectHeader CacheRectsHeader;
-	CacheRectsHeader.r.x = (CARD16)(NRects);
-	CacheRectsHeader.r.y = (CARD16)(rawDataSize2);
-	CacheRectsHeader.r.w = (CARD16)(rawDataSize1);
-	CacheRectsHeader.r.x = Swap16IfLE(CacheRectsHeader.r.x);
-	CacheRectsHeader.r.y = Swap16IfLE(CacheRectsHeader.r.y);
-	CacheRectsHeader.r.w = Swap16IfLE(CacheRectsHeader.r.w);
- 	CacheRectsHeader.r.h = 0;
-	CacheRectsHeader.encoding = Swap32IfLE(rfbEncodingUltraZip);
-
-	// Format the UltraHeader
-	rfbZlibHeader CacheZipHeader;
-	CacheZipHeader.nBytes = Swap32IfLE(out_len);
-
-	vnclog.Print(LL_INTINFO, VNCLOG("********QUEUEQUEUE********** %d %d %d\r\n"),out_len,rawDataSize,NRects);
-	outConn->SendExactQueue((char *)&CacheRectsHeader, sizeof(CacheRectsHeader));
-	outConn->SendExactQueue((char *)&CacheZipHeader, sizeof(CacheZipHeader));
-	outConn->SendExactQueue((char *)m_QueueCompressedbuffer, out_len);
-	// Update statistics
-	encodedSize += sz_rfbZlibHeader + out_len;
-	rectangleOverhead += sz_rfbFramebufferUpdateRectHeader;
-	transmittedSize += out_len+sz_rfbFramebufferUpdateRectHeader+sz_rfbZlibHeader;
-}
-
-void
-vncEncodeUltra::LastRect(VSocket *outConn)
-{
-	SendUltrarects(outConn);
-}

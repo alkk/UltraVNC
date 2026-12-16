@@ -14,23 +14,13 @@
 // xzOutStream streams to a compressed data stream (underlying), compressing
 // with zlib on the fly.
 //
-#ifdef _XZ
 #ifndef __RDR_xzOutStream_H__
 #define __RDR_xzOutStream_H__
 
 #include "OutStream.h"
 
-#define LZMA_API_STATIC
-#ifndef _VS2008
 #include <stdint.h>
-#endif
-#ifdef _XZ
-#ifdef _VCPKG
 #include  <lzma.h>
-#else
-#include "../xz/src/liblzma/api/lzma.h"
-#endif
-#endif
 
 namespace rdr {
 
@@ -57,14 +47,11 @@ namespace rdr {
     OutStream* underlying;
     int bufSize;
     int offset;
-#ifdef _XZ
 	lzma_stream* ls;
 	lzma_options_lzma ls_options;
-#endif
     U8* start;
   };
 
 } // end of namespace rdr
 
-#endif
 #endif

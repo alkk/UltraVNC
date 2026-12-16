@@ -22,49 +22,12 @@
 
 namespace helper {
 
-void SafeSetMsgResult(HWND hwnd, LPARAM result)
-{
-#ifndef _X64
-	SetWindowLong(hwnd, DWL_MSGRESULT, result);
-#else
-	SetWindowLongPtr(hwnd, DWLP_MSGRESULT, result);
-#endif
-}
-
 void SafeSetWindowUserData(HWND hwnd, LPARAM lParam)
 {
 #ifndef _X64
 	SetWindowLong(hwnd, GWL_USERDATA, lParam);
 #else
 	SetWindowLongPtr(hwnd, GWLP_USERDATA, lParam);
-#endif
-}
-
-HINSTANCE SafeGetWindowInstance(HWND hWnd)
-{
-#ifndef _X64
-    HINSTANCE hInstance = (HINSTANCE)GetWindowLong(hWnd,GWL_HINSTANCE);
-#else
-    HINSTANCE hInstance = (HINSTANCE)GetWindowLongPtr(hWnd,GWLP_HINSTANCE);
-#endif
-    return hInstance;
-}
-
-LONG_PTR SafeGetWindowProc(HWND hWnd)
-{
-#ifndef _X64
-    return GetWindowLong(hWnd, GWL_WNDPROC);
-#else
-    return GetWindowLongPtr(hWnd, GWLP_WNDPROC);
-#endif
-}
-
-void SafeSetWindowProc(HWND hWnd, LONG_PTR pWndProc)
-{
-#ifndef _X64
-    SetWindowLong(hWnd, GWL_WNDPROC, pWndProc);
-#else
-    SetWindowLongPtr(hWnd, GWLP_WNDPROC, pWndProc);
 #endif
 }
 
@@ -283,73 +246,6 @@ bool IsDirectChildPathW(LPCWSTR parentDir, LPCWSTR path)
     if (wcschr(fullChild + parentLen + 1, L'\\') != NULL)
         return false;
     return true;
-}
-
-bool IsExpectedDirZipReply(const char* szReceived, const char* szRequested, bool fUnicodeWireNames, bool fOldProtocol)
-{
-    if (szReceived == NULL || szRequested == NULL)
-        return false;
-
-    // The requested path must end in a directory marker: "[ name ]" for the
-    // current protocol, "(name)" for the <= RC18 protocol (the request is
-    // rewritten for old servers). _mbsrchr handles DBCS names like strrchr
-    // is meant to in the file-transfer code.
-    const char* reqBase = (const char*)_mbsrchr((const unsigned char*)szRequested, '\\');
-    reqBase = reqBase ? reqBase + 1 : szRequested;
-    size_t reqLen = strlen(reqBase);
-    bool bBracketMarker = (reqLen >= 5 &&
-        reqBase[0] == rfbDirPrefix[0] && reqBase[1] == rfbDirPrefix[1] &&
-        reqBase[reqLen - 2] == rfbDirSuffix[0] && reqBase[reqLen - 1] == rfbDirSuffix[1]);
-    bool bParenMarker = (fOldProtocol && reqLen >= 3 &&
-        reqBase[0] == '(' && reqBase[reqLen - 1] == ')');
-    if (!bBracketMarker && !bParenMarker)
-        return false;
-
-    // The reply basename must be !UVNCDIR-<name>.zip
-    const char* rcvBase = (const char*)_mbsrchr((const unsigned char*)szReceived, '\\');
-    rcvBase = rcvBase ? rcvBase + 1 : szReceived;
-    if (strncmp(rcvBase, rfbZipDirectoryPrefix, strlen(rfbZipDirectoryPrefix)) != 0)
-        return false;
-    const char* mid = rcvBase + strlen(rfbZipDirectoryPrefix);
-    size_t midLen = strlen(mid);
-    if (midLen <= 4 || _stricmp(mid + midLen - 4, ".zip") != 0)
-        return false;
-    midLen -= 4;
-    if (midLen == 0 || midLen >= MAX_PATH * 3)
-        return false;
-
-    if (fUnicodeWireNames)
-    {
-        // Hex-encoded UTF-8 dirname; must decode to a prefix of the requested
-        // directory name (senders truncate the hex at 200 characters).
-        // Unicode-capable servers always use the "[ name ]" request marker.
-        if (!bBracketMarker)
-            return false;
-        if ((midLen % 2) != 0 || midLen > 200)
-            return false;
-        const char* reqName = reqBase + 2;
-        size_t reqNameLen = reqLen - 4;
-        if (midLen / 2 > reqNameLen)
-            return false;
-        for (size_t i = 0; i < midLen / 2; i++)
-        {
-            if (!isxdigit((unsigned char)mid[i * 2]) || !isxdigit((unsigned char)mid[i * 2 + 1]))
-                return false;
-            char hexByte[3] = { mid[i * 2], mid[i * 2 + 1], '\0' };
-            if ((unsigned char)strtol(hexByte, NULL, 16) != (unsigned char)reqName[i])
-                return false;
-        }
-        return true;
-    }
-
-    // Old servers reply with a plain (8.3) directory name. It becomes the
-    // local folder name, so only accept a safe, traversal-free name.
-    char szMid[MAX_PATH * 3];
-    memcpy(szMid, mid, midLen);
-    szMid[midLen] = '\0';
-    WCHAR szMidW[MAX_PATH * 4];
-    MultiByteToWideChar(CP_ACP, 0, szMid, -1, szMidW, MAX_PATH * 4);
-    return IsSafeFileNameW(szMidW);
 }
 
 DynamicFnBase::DynamicFnBase(const TCHAR* dllName, const char* fnName) : fnPtr(0), dllHandle(0) {

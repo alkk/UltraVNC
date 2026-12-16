@@ -81,8 +81,6 @@ public:
 	virtual BOOL Authenticated(vncClientId client);
 	virtual void KillClient(vncClientId client);
 	virtual void KillClient(LPSTR szClientName); // sf@2002
-	virtual void TextChatClient(LPSTR szClientName); // sf@2002
-	bool IsUltraVNCViewer();
 	bool AreThereMultipleViewers();
 
 	virtual UINT AuthClientCount();
@@ -179,7 +177,6 @@ public:
 	virtual BOOL SetLoopbackOnly(BOOL loopbackOnly);
 	//virtual BOOL LoopbackOnly();
 
-	void SetSendExtraMouse(BOOL i_fSendExtraMouse);
 	BOOL SendExtraMouse();
 
 	// Tray icon disposition

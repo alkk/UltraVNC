@@ -8,8 +8,6 @@
 // SPDX-FileCopyrightText: Copyright (C) 1999-2002 Vdacc-VNC & eSVNC Projects. All Rights Reserved.
 
 
-#pragma warning(push)
-#pragma warning(disable: 4996)
 #include "cadthread.h"
 #include "common/branding.h"
 #include "Localization.h"
@@ -18,25 +16,6 @@
 
 vncCad::vncCad()
 {
-}
-
-bool vncCad::ISUACENabled()
-{
-	OSVERSIONINFO OSversion;
-	OSversion.dwOSVersionInfoSize = sizeof(OSVERSIONINFO);
-	GetVersionEx(&OSversion);
-	if (OSversion.dwMajorVersion < 6) return false;
-	HKEY hKey;
-	if (::RegOpenKeyW(HKEY_LOCAL_MACHINE, L"Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System", &hKey) == ERROR_SUCCESS) {
-		DWORD value = 0;
-		DWORD tt = 4;
-		if (::RegQueryValueExW(hKey, L"EnableLUA", NULL, NULL, (LPBYTE)&value, &tt) == ERROR_SUCCESS) {
-			RegCloseKey(hKey);
-			return (value != 0);
-		}
-		RegCloseKey(hKey);
-	}
-	return false;
 }
 
 bool vncCad::Enable_softwareCAD()

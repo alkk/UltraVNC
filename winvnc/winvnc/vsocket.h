@@ -172,11 +172,7 @@ public:
 
 
   VBool SetTimeout4(VCard32 msecs);// IPv6
-  VBool SetSendTimeout4(VCard32 msecs);// IPv6
-  VBool SetRecvTimeout4(VCard32 msecs);// IPv6
   VBool SetTimeout6(VCard32 msecs);// IPv6
-  VBool SetSendTimeout6(VCard32 msecs);// IPv6
-  VBool SetRecvTimeout6(VCard32 msecs);// IPv6
 
   // adzm 2010-08
 
@@ -188,9 +184,6 @@ public:
   // adzm 2010-08
   static void SetSocketKeepAliveTimeoutDefault(int timeout) { m_defaultSocketKeepAliveTimeout = timeout; }
 
-  bool GetPeerAddress4(char *address, int size);// IPv6
-  bool GetPeerAddress6(char *address, int size);// IPv6
-  bool GetPeerAddress(char *address, int size);// IPv64
 
 
 

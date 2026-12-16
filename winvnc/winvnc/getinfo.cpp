@@ -9,24 +9,16 @@
 //
 
 
-#define _WINSOCK_DEPRECATED_NO_WARNINGS 1
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h> 
-#if defined(_WIN32) || defined(_WIN64)
 #include <tchar.h>
-#endif
 #include <memory.h>
 //#include <math.h>
 #include <stdio.h>    
 #include <string.h>
 #include "Dtwinver.h"
 
-#if !defined(_WIN32) && !defined(_WIN64)
-  #define _stprintf sprintf
-  #define _tcscat strcat
-  #define LPTSTR LPSTR
-#endif
 
 #include "SettingsManager.h"
 
@@ -329,7 +321,6 @@ int getinfo(char mytext[1024])
 		}
 		}
 
-#ifndef UNDER_CE
 		switch (osvi.UnderlyingProcessorType)
 		{
 		case COSVersion::X86_PROCESSOR:
@@ -389,7 +380,6 @@ int getinfo(char mytext[1024])
 			break;
 		}
 		}
-#endif
 		_stprintf_s(sBuf, _T(" v%d."), (int)(osvi.dwUnderlyingMajorVersion));
 		_tcscat_s(sText, sBuf);
 		if (osvi.dwUnderlyingMinorVersion % 10)

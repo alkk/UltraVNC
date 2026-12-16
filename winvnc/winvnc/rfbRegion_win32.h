@@ -67,7 +67,6 @@ namespace rfb {
     bool get_rects(std::vector<Rect>& rects, bool left2right=true,
                    bool topdown=true) const;
     Rect get_bounding_rect() const;
-	int Numrects();
 
     void debug_print(const char *prefix) const;
 

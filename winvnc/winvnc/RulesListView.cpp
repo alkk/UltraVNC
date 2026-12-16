@@ -119,26 +119,18 @@ void RulesListView::addItem(char* caption)
 
 void RulesListView::updateItem(int index, char* caption)
 {
-	LVITEM lvItem;
-	lvItem.mask = LVIF_TEXT;          // Specifies that we're adding text
-	lvItem.iItem = index;             // Item index (position)
-	lvItem.iSubItem = 0;
 	switch (caption[0])
 	{
 	case '-':
-		lvItem.pszText = "Refuse";  // Item text
 		ListView_SetItemText(hListView, index, 0, "Refuse");
 		break;
 	case '+':
-		lvItem.pszText = "Allow";  // Item text
 		ListView_SetItemText(hListView, index, 0, "Allow");
 		break;
 	case '?':
-		lvItem.pszText = "Query";  // Item text
 		ListView_SetItemText(hListView, index, 0, "Query");
 		break;
 	default:
-		lvItem.pszText = "Refuse";  // Item text							
 		ListView_SetItemText(hListView, index, 0, "Refuse");
 	}
 	char restOfString[1024];
@@ -404,7 +396,6 @@ bool RulesListView::isValidIPAddress(const char* ip) {
 
 	char* context = NULL;
 	char* token = strtok_s(ipCopy, ".", &context);
-	int count = 0;
 
 	while (token != nullptr) {
 		// Check if the token (part between dots) is a valid number
@@ -413,7 +404,6 @@ bool RulesListView::isValidIPAddress(const char* ip) {
 		}
 
 		token = strtok_s(nullptr, ".", &context);
-		count++;
 	}
 
 	return true;

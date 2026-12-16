@@ -31,7 +31,6 @@
 #include "HostRules.h"
 #include "Localization.h" // ACT : Add localization on messages
 
-#pragma comment(lib, "iphlpapi.lib")
 
 extern bool g_Desktop_running;
 extern bool g_DesktopThread_running;
@@ -477,47 +476,6 @@ void vncServer::KillClient(LPSTR szClientName)
 		}
 	}
 	vnclog.Print(LL_INTINFO, VNCLOG("KillClient() from name done\n"));
-}
-
-//
-// sf@2002 - Open a Text Chat window with the named client
-//
-void vncServer::TextChatClient(LPSTR szClientName)
-{
-	vncClientList::iterator i;
-	omni_mutex_lock l(m_clientsLock, 18);
-	vncClient* pClient = NULL;
-
-	for (i = m_authClients.begin(); i != m_authClients.end(); i++) {
-		pClient = GetClient(*i);
-		if (!_stricmp(pClient->GetClientNameName(), szClientName)) { //TOCHECK
-			if (!pClient->IsUltraViewer()) {
-				vnclog.Print(LL_INTINFO, VNCLOG("Client %s is not Ultra. Doesn't know Text Chat\n"), szClientName);
-				vncTimedMsgBox::Do(
-					sz_ID_ULTRAVNC_TEXTCHAT,
-					sz_ID_ULTRAVNC_WARNING,
-					MB_ICONINFORMATION | MB_OK
-				);
-				break;
-			}
-			vnclog.Print(LL_INTINFO, VNCLOG("Text Chat with client named: %s\n"), szClientName);
-			pClient->GetTextChatPointer()->OrderTextChat();
-			break;
-		}
-	}
-	vnclog.Print(LL_INTINFO, VNCLOG("KillClient() from name done\n"));
-}
-
-bool vncServer::IsUltraVNCViewer()
-{
-	vncClientList::iterator i;
-	omni_mutex_lock l(m_clientsLock, 19);
-
-	for (i = m_authClients.begin(); i != m_authClients.end(); i++) {
-		if (GetClient(*i)->IsUltraViewer())
-			return true;
-	}
-	return false;
 }
 
 bool vncServer::AreThereMultipleViewers()
@@ -1170,11 +1128,6 @@ vncServer::SetLoopbackOnly(BOOL loopbackOnly)
 		EnableConnections(socketConn);
 	}
 	return TRUE;
-}
-
-void vncServer::SetSendExtraMouse(BOOL i_fSendExtraMouse)
-{
-	m_fSendExtraMouse = i_fSendExtraMouse;
 }
 
 BOOL vncServer::SendExtraMouse()

@@ -141,11 +141,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #ifndef XZYW_ONCE
 #define XZYW_ONCE
 
-#ifdef WIN32
 #define InlineX __inline
-#else
-#define InlineX inline
-#endif
 
 #ifdef XZYW_ENCODE
 // Tables for Coefficients filtering.

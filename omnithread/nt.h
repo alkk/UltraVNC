@@ -39,13 +39,8 @@
 
 #include <windows.h>
 
-#ifndef __BCPLUSPLUS__
 #define OMNI_THREAD_WRAPPER \
     unsigned __stdcall omni_thread_wrapper(LPVOID ptr)
-#else
-#define OMNI_THREAD_WRAPPER \
-    void _USERENTRY omni_thread_wrapper(void *ptr)
-#endif
 
 extern "C" OMNI_THREAD_WRAPPER;
 

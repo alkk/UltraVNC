@@ -32,20 +32,6 @@ IDB_LOGO64              BITMAP                  "res/vnc-1.bmp"
 // Dialog
 //
 
-IDD_TEXTCHAT_DLG DIALOGEX 0, 0, 308, 177
-STYLE DS_SETFONT | DS_3DLOOK | DS_FIXEDSYS | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME
-CAPTION "NetXMS VNC Server - Chat"
-FONT 11, "MS Shell Dlg", 400, 0, 0x0
-BEGIN
-    EDITTEXT        IDC_INPUTAREA_EDIT,4,135,255,39,ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | NOT WS_BORDER | WS_VSCROLL,WS_EX_STATICEDGE
-    PUSHBUTTON      "SEND",IDC_SEND_B,264,135,39,16,BS_MULTILINE
-    PUSHBUTTON      "MINIMIZE",IDC_HIDE_B,264,152,39,11
-    PUSHBUTTON      "CLOSE",IDCANCEL,264,164,39,11
-    CONTROL         "",IDC_CHATAREA_EDIT,"RICHEDIT",TCS_HOTTRACK | TCS_RAGGEDRIGHT | TCS_FOCUSONBUTTONDOWN | TCS_MULTISELECT | WS_VSCROLL | WS_TABSTOP,4,4,300,122,WS_EX_STATICEDGE
-    PUSHBUTTON      "",IDOK,303,0,6,6,NOT WS_VISIBLE
-    LTEXT           "",IDC_STATIC_SPLIT,5,127,298,8,SS_NOTIFY
-END
-
 IDD_OUTGOING_CONN DIALOGEX 0, 0, 223, 88
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | DS_CENTER | WS_POPUP | WS_VISIBLE | WS_CAPTION | WS_SYSMENU
 CAPTION "NetXMS VNC Server - Initiate Connection"
@@ -84,14 +70,6 @@ END
 #ifdef APSTUDIO_INVOKED
 GUIDELINES DESIGNINFO
 BEGIN
-    IDD_TEXTCHAT_DLG, DIALOG
-    BEGIN
-        LEFTMARGIN, 5
-        RIGHTMARGIN, 303
-        TOPMARGIN, 5
-        BOTTOMMARGIN, 172
-    END
-
     IDD_OUTGOING_CONN, DIALOG
     BEGIN
         LEFTMARGIN, 7
@@ -162,11 +140,6 @@ BEGIN
 END
 
 IDD_ACCEPT_CONN AFX_DIALOG_LAYOUT
-BEGIN
-    0
-END
-
-IDD_TEXTCHAT_DLG AFX_DIALOG_LAYOUT
 BEGIN
     0
 END
@@ -264,13 +237,11 @@ BEGIN
     ID_CADPERMISSION        "Permission denied on cad.exe, NetXMS VNC Server must be installed in ""program files"" else special cad permission is refused."
     ID_CANNOT_EDIT_DEFAULT_PREFS 
                             "You do not have sufficient privileges to edit the default local NetXMS VNC Server settings."
-    ID_CHAT_WITH_S_ULTRAVNC "NetXMS VNC Server - Chat with <%s>"
 END
 
 STRINGTABLE
 BEGIN
     ID_SERV_SUCCESS_UNREG   "The NetXMS VNC Server service has been unregistered"
-    ID_ULTRAVNC_TEXTCHAT    "The selected client is not an UltraVNC Viewer!\nIt presumably does not support Text Chat\n"
     ID_ULTRAVNC_WARNING     "NetXMS VNC Server - Warning"
     ID_UNABLE_INST          "Unable to install NetXMS VNC Server service"
 END
@@ -305,8 +276,6 @@ BEGIN
                             "WARNING: This machine has been preconfigured to allow unauthenticated\nconnections to be accepted and to prevent users from enabling authentication."
     ID_NO_PASSWORD_WARN     "WARNING: Running NetXMS VNC Server without setting a password is a dangerous security risk!\nUntil you set a password, NetXMS VNC Server will not accept incoming connections."
     ID_OUTGOING_CONNECTION  "Outgoing Connection"
-    ID_RICHED32_DLL_LD      "Rich Edit Dll Loading"
-    ID_RICHED32_UNLOAD      "Unable to load the Rich Edit (RICHED32.DLL) control!"
 END
 
 STRINGTABLE

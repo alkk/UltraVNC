@@ -10,7 +10,6 @@
 //
 
 
-#ifdef _XZ
 #include "stdhdrs.h"
 #include "vncEncodeXZ.h"
 #include "rfb.h"
@@ -167,16 +166,13 @@ UINT vncEncodeXZ::EncodeBulkRects(const rfb::RectVector &allRects, BYTE *source,
 	surh.r.w = Swap16IfLE(nDataLengthHigh);
 	surh.r.h = Swap16IfLE(nDataLengthLow);
 
-	UINT nTotalLength = 0;
 	if (!outConn->SendExact((const char*)&surh, sz_rfbFramebufferUpdateRectHeader)) {
 		return FALSE;
 	}
-	nTotalLength += sz_rfbFramebufferUpdateRectHeader;
 
 	if (!outConn->SendExact((const char*)pDataBytes, nDataLength)) {
 		return FALSE;
 	}
-	nTotalLength += nDataLength;
 
 	return nDataLength > 0 ? TRUE : FALSE;
 }
@@ -298,4 +294,3 @@ void vncEncodeXZ::EncodeRect_Internal(BYTE *source, int x, int y, int w, int h)
 }
 
 
-#endif

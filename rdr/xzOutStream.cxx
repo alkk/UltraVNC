@@ -10,7 +10,6 @@
 //
 
 
-#ifdef _XZ
 
 #include "xzOutStream.h"
 #include "Exception.h"
@@ -220,4 +219,3 @@ int xzOutStream::overrun(int itemSize, int nItems)
 
 	return nItems;
 }
-#endif

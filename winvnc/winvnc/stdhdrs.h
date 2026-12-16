@@ -11,9 +11,6 @@
 //
 
 
-//need to be added for VS 2005
-#define _Gii
-#ifdef _Gii
 #ifndef WINVER                  // Specifies that the minimum required platform is Windows 7.
 #define WINVER 0x0602           // Change this to the appropriate value to target other versions of Windows.
 #endif
@@ -22,30 +19,13 @@
 #define _WIN32_WINNT 0x0602     // Change this to the appropriate value to target other versions of Windows.
 #endif     
 
-//#ifndef _WIN32_WINDOWS          // Specifies that the minimum required platform is Windows 98.
-//#define _WIN32_WINDOWS 0x0410 // Change this to the appropriate value to target Windows Me or later.
-//#endif
-
 #ifndef _WIN32_IE                       // Specifies that the minimum required platform is Internet Explorer 7.0.
 #define _WIN32_IE 0x0600        // Change this to the appropriate value to target other versions of IE.
-#endif
 #endif
 
 #ifndef _HAS_STD_BYTE
 #define _HAS_STD_BYTE 0
 #endif
-
-/*#ifdef _USE_DESKTOPDUPLICATION
-#define _WIN32_WINNT 0x0602
-#ifndef WINVER
-#define WINVER 0x0602
-#endif
-#else
-#define _WIN32_WINDOWS 0x0510
-#ifndef WINVER
-#define WINVER 0x0500
-#endif
-#endif*/
 
 #define WIN32_LEAN_AND_MEAN
 #ifndef STRICT
@@ -99,20 +79,7 @@ extern VNCLog vnclog;
 #define LL_ALL		10
 
 // Macros for sticking in the current file name
-#ifdef _MSC_VER
-#define VNCLOG(s)	(__FUNCTION__ " : " s)
-#else
 #define VNCLOG(s)	"%s : " s, __FUNCTION__
-#endif
-//#if MSC_VER > 12
-#ifndef _X64
-#pragma comment(linker,"/manifestdependency:\"type='Win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='X86' publicKeyToken='6595b64144ccf1df' language='*'\"")
-#else
-#pragma comment(linker,"/manifestdependency:\"type='Win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='amd64' publicKeyToken='6595b64144ccf1df' language='*'\"")
-#endif
-//#endif
-//#define memcpy memcpy_amd
-//remove comment to compiler for >=athlon  or >=PIII
 
 extern void WriteLog(char* sender, char *format, ...);
 #ifdef _DEBUG
@@ -121,9 +88,4 @@ extern void WriteLog(char* sender, char *format, ...);
 #define OutputDevMessage(...)
 #endif
 
-#ifdef HIGH_PRECISION
-#define GetTimeFunction timeGetTime
-#pragma comment(lib, "winmm.lib")
-#else
 #define GetTimeFunction GetTickCount
-#endif

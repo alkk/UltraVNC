@@ -23,7 +23,6 @@
 // These macros are pdefined only when standard equivalents cannot
 // be found.
 
-#ifdef WIN32
 
 // WIN32-ONLY PROFILING CODE
 //
@@ -100,6 +99,5 @@ namespace rfb {
 	};
 }
 
-#endif
 
 #endif // __RFB_MISC_INCLUDED__

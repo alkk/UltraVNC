@@ -31,12 +31,8 @@ template<typename T> inline T *SafeGetWindowUserData(HWND hwnd)
 void SafeSetWindowUserData(HWND hwnd, LPARAM lParam);
 
 // DWL_MSGRESULT
-void SafeSetMsgResult(HWND hwnd, LPARAM result);
 // GWL_HINSTANCE
-HINSTANCE SafeGetWindowInstance(HWND hWnd);
 // GWL_WNDPROC
-LONG_PTR SafeGetWindowProc(HWND hWnd);
-void SafeSetWindowProc(HWND hWnd, LONG_PTR pWndProc);
 
 bool yesnoUVNCMessageBox(HINSTANCE hInst, HWND m_hWnd, char* szHeader, char* body, char* okStr, char* cancelStr, char* checkbox, BOOL& bCheckboxChecked);
 bool yesUVNCMessageBox(HINSTANCE hInst, HWND m_hWnd, char* body, char* szHeader, int icon);
@@ -78,7 +74,6 @@ bool IsDirectChildPathW(LPCWSTR parentDir, LPCWSTR path);
 // senders truncate the hex at 200 chars) that name. For old servers a
 // plain (8.3) name is accepted when it is a safe folder name. fOldProtocol
 // also accepts the "(name)" request marker used with <= RC18 servers.
-bool IsExpectedDirZipReply(const char* szReceived, const char* szRequested, bool fUnicodeWireNames, bool fOldProtocol);
 
     class DynamicFnBase {
     public:

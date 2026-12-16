@@ -10,8 +10,6 @@
 // SPDX-FileCopyrightText: Copyright (C) 1999 AT&T Laboratories Cambridge. All Rights Reserved.
 
 
-#define _WINSOCK_DEPRECATED_NO_WARNINGS 1
-#pragma warning(disable: 4995)
 // vncMenu
 
 
@@ -34,14 +32,8 @@
 #include "dwmapi.h"
 #include "Localization.h"
 
-#ifndef __GNUC__
-// [v1.0.2-jp1 fix]
-#pragma comment(lib, "imm32.lib")
-#endif
 #include <WtsApi32.h>
-#pragma comment(lib, "Dwmapi.lib")
 
-BOOL g_restore_ActiveDesktop = FALSE;
 // [v1.0.2-jp1 fix] Load resouce from dll
 extern HINSTANCE	hInstResDLL;
 
@@ -421,10 +413,10 @@ LRESULT CALLBACK vncMenu::WndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lP
 					struct in6_addr address;
 					memset(&address, 0, sizeof(address));
 					nport = _this->m_server->AutoReconnectPort();
-					VCard32 ipaddress = VSocket::Resolve6(_this->m_server->AutoReconnectAdr(), &address);
+					VSocket::Resolve6(_this->m_server->AutoReconnectAdr(), &address);
 					char straddr[INET6_ADDRSTRLEN];
 					memset(straddr, 0, INET6_ADDRSTRLEN);
-					PCSTR test = inet_ntop(AF_INET6, &address, straddr, sizeof(straddr));
+					inet_ntop(AF_INET6, &address, straddr, sizeof(straddr));
 					if (strlen(straddr) == 0) return 0;
 					nameDup = _strdup(straddr);
 					if (nameDup == 0)
@@ -441,7 +433,7 @@ LRESULT CALLBACK vncMenu::WndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lP
 					char straddr[INET6_ADDRSTRLEN];
 					memset(straddr, 0, INET6_ADDRSTRLEN);
 					memcpy(&address, &postHelper::G_LPARAM_IN6, sizeof(in6_addr));
-					PCSTR test = inet_ntop(AF_INET6, &address, straddr, sizeof(straddr));
+					inet_ntop(AF_INET6, &address, straddr, sizeof(straddr));
 					if (strlen(straddr) == 0) return 0;
 					nameDup = _strdup(straddr);
 					if (nameDup == 0) return 0;

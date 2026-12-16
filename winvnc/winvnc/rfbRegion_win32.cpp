@@ -252,20 +252,3 @@ rfb::Rect Region::get_bounding_rect() const {
   return Rect(rc.left, rc.top, rc.right, rc.bottom);
 }
 
-int Region::Numrects()
-{
-	char *pRgnData;
-	DWORD dwCount(0);
-	int nRects(0);
-
-	dwCount = GetRegionData(rgn, 0, 0);
-	pRgnData = new char[dwCount];
-	if (pRgnData == 0) return 0;
-
-	if (GetRegionData(rgn, dwCount, reinterpret_cast<LPRGNDATA>(pRgnData)) == dwCount)
-		nRects = reinterpret_cast<LPRGNDATA>(pRgnData)->rdh.nCount;
-
-	delete [] pRgnData;
-	return nRects;
-}
-

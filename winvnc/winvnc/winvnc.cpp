@@ -45,7 +45,6 @@
 #include "ConfigPaths.h"
 #include "PasswordTool.h"
 
-#pragma comment (lib, "comctl32")
 
 // Application instance and name
 HINSTANCE	hAppInstance;
@@ -61,7 +60,6 @@ char* g_szRepeaterHost = NULL;
 // sf@2007 - New shutdown order handling stuff (with uvnc_service)
 bool			fShutdownOrdered = false;
 static HANDLE		hShutdownEvent = NULL;
-HANDLE		hShutdownEventcad = NULL;
 MMRESULT			mmRes;
 
 void WRITETOLOG(char *szText, int size, DWORD *byteswritten, void *);
@@ -495,7 +493,6 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine2
 			}
 			if (strncmp(&szCmdLine[i], winvncUnInstallService, strlen(winvncUnInstallService)) == 0)
 			{
-				char command[MAX_PATH + 32]; // 29 January 2008 jdp
 				// rest of command line service name, if provided.
 				char* pServiceName = &szCmdLine[i];
 				// skip over command switch, find next whitepace
@@ -1049,9 +1046,6 @@ int WinVNCAppMain()
 	vnclog.SetFile();
 
 	vnclog.Print(-1, VNCLOG("WinVNCAPPMain-----Application started\n"));
-#ifdef CRASH_ENABLED
-	LPVOID lpvState = Install(NULL,  "rudi.de.vos@skynet.be", "UltraVNC");
-#endif
 
 	// Set this process to be the last application to be shut down.
 	// Check for previous instances of UltraVNC Server!

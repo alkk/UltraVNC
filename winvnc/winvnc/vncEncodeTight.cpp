@@ -1179,7 +1179,6 @@ vncEncodeTight::SendJpegRect(BYTE *source, BYTE *dst, int x, int y, int w,
 		return SendFullColorRect(dst, w, h);
 
 	cinfo.err = jpeg_std_error(&jerr);
-	sizeof(cinfo);
 	jpeg_create_compress(&cinfo);
 
 	cinfo.image_width = w;

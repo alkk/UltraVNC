@@ -60,26 +60,11 @@ public:
 	virtual UINT EncodeRect(BYTE *source,VSocket *outConn, BYTE *dest, const rfb::Rect &rect);
 	virtual UINT EncodeOneRect(BYTE *source ,BYTE *dest, const RECT &rect,VSocket *outConn);
 
-	virtual void LastRect(VSocket *outConn);
-	virtual void AddToQueu(BYTE *source,int size,VSocket *outConn,int must_be_zipped);
-	virtual void AddToQueu2(BYTE *source,int size,VSocket *outConn,int must_be_zipped);
-	virtual void SendUltrarects(VSocket *outConn);
-
 
 // Implementation
 protected:
 	BYTE		      *m_buffer;
-	BYTE			  *m_Queuebuffer;
-	BYTE			  *m_QueueCompressedbuffer;
 	int			       m_bufflen;
-	int totalraw;
-
-	int				   m_Queuebufflen;
-	int				   MaxQueuebufflen;
-	int				   m_Queuelen;
-	int				   m_nNbRects;
-	int				   must_be_zipped;
-	BOOL				m_queueEnable;
 
 	bool				lzo;
 	lzo_uint out_len;

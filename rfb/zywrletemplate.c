@@ -141,11 +141,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #ifndef ZYWRLE_ONCE
 #define ZYWRLE_ONCE
 
-#ifdef WIN32
 #define InlineX __inline
-#else
-#define InlineX inline
-#endif
 
 #ifdef ZYWRLE_ENCODE
 // Tables for Coefficients filtering.

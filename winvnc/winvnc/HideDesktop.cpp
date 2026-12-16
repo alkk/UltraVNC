@@ -10,154 +10,10 @@
 
 
 #include "stdhdrs.h"
-#define WIN32_LEAN_AND_MEAN
-//#include <shlwapi.h>
 #include <tchar.h>
 #include <windows.h>
-#include <wininet.h> // Shell object uses INTERNET_MAX_URL_LENGTH (go figure)
-#if !__GNUC__ && _MSC_VER < 1400
-#define _WIN32_IE 0x0400
-#endif
-#ifndef _WIN32_WINNT
-	#define _WIN32_WINNT 0x0A00
-#endif
-#define _ATL_APARTMENT_THREADED
-#define _USING_V110_SDK71_
-#define _ATL_XP_TARGETING
-#if !defined(__MINGW32__)
-#include <atlbase.h> // ATL smart pointers
-#endif
-#include <shlguid.h> // shell GUIDs
-#include <shlobj.h>  // IActiveDesktop
-#include <shlwapi.h> // DLLVERSIONINFO
-#include "stdhdrs.h"
 
-struct __declspec(uuid("F490EB00-1240-11D1-9888-006097DEACF9")) IActiveDesktop;
-
-#define PACKVERSION(major,minor) MAKELONG(minor,major)
-
-DWORD GetDllVersion(LPCTSTR lpszDllName)
-{
-    HINSTANCE hinstDll;
-    DWORD dwVersion = 0;
-
-    hinstDll = LoadLibrary(lpszDllName);
-	
-    if(hinstDll)
-    {
-        DLLGETVERSIONPROC pDllGetVersion;
-
-        pDllGetVersion = (DLLGETVERSIONPROC) GetProcAddress(hinstDll, "DllGetVersion");
-
-		// Because some DLLs might not implement this function,
-		// test for it explicitly. Depending on the particular 
-		// DLL, the lack of a DllGetVersion function can be an
-		// indicator of the version.
-		
-        if (pDllGetVersion)
-        {
-            DLLVERSIONINFO	dvi;
-            HRESULT			hr;
-
-            ZeroMemory(&dvi, sizeof(dvi));
-            dvi.cbSize = sizeof(dvi);
-
-            hr = (*pDllGetVersion)(&dvi);
-
-            if(SUCCEEDED(hr))
-            {
-                dwVersion = PACKVERSION(dvi.dwMajorVersion, dvi.dwMinorVersion);
-            }
-        }
-        
-        FreeLibrary(hinstDll);
-    }
-    return dwVersion;
-}
-
-typedef void (CALLBACK * P_SHGetSettings)(LPSHELLFLAGSTATE lpsfs, DWORD dwMask);
-
-BOOL SHDesktopHTML()
-{
-   // Determine if Active Desktop is enabled. SHGetSettings is apparently
-   // more reliable than IActiveDesktop::GetDesktopItemOptions, which can
-   // report incorrectly during the middle of ApplyChanges!
-   // Dynamically link to SHGetVersion so this can load on Windows with pre 4.71 shell
-
-	HINSTANCE	hinstDll;
-    BOOL		enabled = FALSE;
-
-    hinstDll = LoadLibraryEx(_T("shell32.dll"), NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
-	
-    if (hinstDll)
-    {
-	  P_SHGetSettings	pSHGetSettings;
-
-	  if ((pSHGetSettings = (P_SHGetSettings)GetProcAddress(hinstDll, "SHGetSettings")))
-	  {
-		SHELLFLAGSTATE	shfs;
-
-		(*pSHGetSettings)(&shfs, SSF_DESKTOPHTML);
-		enabled = shfs.fDesktopHTML;
-	  }
-
-	  FreeLibrary(hinstDll);
-	}
-
-	return enabled;
-}
-
-static 
-HRESULT EnableActiveDesktop(bool enable)
-{
-#if !defined(__MINGW32__)
-	CoInitialize(NULL);
-	CComQIPtr<IActiveDesktop, &IID_IActiveDesktop>	pIActiveDesktop;
-	
-	HRESULT		hr;
-
-	hr = pIActiveDesktop.CoCreateInstance(CLSID_ActiveDesktop, NULL, CLSCTX_INPROC_SERVER);
-	if (!SUCCEEDED(hr))
-		return hr;
-
-	COMPONENTSOPT	opt;
-
-	opt.dwSize = sizeof(opt);
-	opt.fActiveDesktop = opt.fEnableComponents = enable;
-    hr = pIActiveDesktop->SetDesktopItemOptions(&opt, 0);
-    if (!SUCCEEDED(hr))
-	{
-		CoUninitialize();
-		return hr;
-	}
-
-	hr = pIActiveDesktop->ApplyChanges(AD_APPLY_REFRESH);
-	CoUninitialize();
-	return hr;
-#else
-	return E_NOTIMPL;
-#endif //__MINGW32__
-}
-
-bool HideActiveDesktop()
-{
-	// returns true if the Active Desktop was enabled and has been hidden
-
-	if (GetDllVersion(TEXT("shell32.dll")) >= PACKVERSION(4,71))
-		if (SHDesktopHTML())
-			return SUCCEEDED(EnableActiveDesktop(false));
-
-	return false;
-}
-
-void ShowActiveDesktop()
-{
-	if (GetDllVersion(TEXT("shell32.dll")) >= PACKVERSION(4,71))
-		EnableActiveDesktop(true);
-}
-		
 // OK, so this doesn't work in multiple threads or nest...
-static BOOL		ADWasEnabled = false;
 static BOOL		ISWallPaperHided = false;
 static TCHAR SCREENNAME[1024];
 
@@ -209,9 +65,7 @@ void HideDesktop()
 		SaveWallpaperStyle(); // Added Jef Fix
 		SystemParametersInfo(SPI_GETDESKWALLPAPER,1024,SCREENNAME,NULL );
 		SystemParametersInfo(SPI_SETDESKWALLPAPER, 0, (PVOID)"", SPIF_SENDCHANGE);
-		ADWasEnabled = HideActiveDesktop();
 		ISWallPaperHided=true;
-		vnclog.Print(LL_INTWARN, VNCLOG("Killwallpaper %i %i\n"),ISWallPaperHided,ADWasEnabled);
 	}
 	
 }
@@ -221,10 +75,6 @@ void RestoreDesktop()
 	vnclog.Print(LL_INTWARN, VNCLOG("Restorewallpaper %i\n"),ISWallPaperHided);
 	if (ISWallPaperHided)
 	{
-		vnclog.Print(LL_INTWARN, VNCLOG("Restorewallpaper %i %i\n"),ISWallPaperHided,ADWasEnabled);
-		if (ADWasEnabled)
-			ShowActiveDesktop();
-
 		SystemParametersInfo(SPI_SETDESKWALLPAPER, 0, SCREENNAME, SPIF_SENDCHANGE);
 		RestoreWallpaperStyle(); // Added Jef Fix
 	}

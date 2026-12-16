@@ -22,13 +22,7 @@ class vncPasswd;
 #define _WINVNC_VNCPASSWD
 
 #include "stdhdrs.h"
-#ifdef _MSC_VER
-extern "C" {
 #include "vncauth.h"
-}
-#else
-#include "vncauth.h"
-#endif
 
 // Helper to test whether an encrypted password buffer is empty/unset.
 // Do not use strlen() on the 8-byte encrypted value: DES can produce a NUL

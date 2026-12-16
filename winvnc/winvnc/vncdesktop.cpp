@@ -10,7 +10,6 @@
 // SPDX-FileCopyrightText: Copyright (C) 2002 RealVNC Ltd. All Rights Reserved.
 // SPDX-FileCopyrightText: Copyright (C) 1999 AT&T Laboratories Cambridge. All Rights Reserved.
 //
-#pragma warning(disable: 4996)
 
 
 // vncDesktop implementation
@@ -35,7 +34,6 @@
 #include "vncOSVersion.h"
 
 #include "mmsystem.h" // sf@2002
-#include "TextChat.h" // sf@2002
 #include "vncdesktopthread.h"
 #include "common/win32_helpers.h"
 #include <algorithm>
@@ -363,8 +361,6 @@ vncDesktop::vncDesktop()
 	m_nGridCycle = 0;
 
 	// sf@2002 - Text Chat - No more used for now
-	// m_fTextChatRunning = false;
-	// m_pCurrentTextChat = NULL;
 
 	m_ScreenOffsetx = 0;
 	m_ScreenOffsety = 0;
@@ -1755,18 +1751,6 @@ vncDesktop::MouseRect()
 	return m_cursorpos;
 }
 
-void
-vncDesktop::SetCursor(HCURSOR cursor)
-{
-	if (cursor == NULL)
-		m_hcursor = m_hdefcursor;
-	else
-	{
-		m_hOldcursor = m_hcursor; // sf@2002
-		m_hcursor = cursor;
-	}
-}
-
 // Manipulation of the clipboard
 void vncDesktop::SetClipText(LPSTR rfbStr)
 {
@@ -1855,11 +1839,6 @@ vncDesktop::CopyToBuffer(const rfb::Rect &rect, BYTE *destbuff, UINT destbuffsiz
 			(rect.br.y - rect.tl.y), destbuffpos,
 			&m_bminfo.bmi, DIB_RGB_COLORS) == 0)
 		{
-#ifdef _MSC_VER
-			_RPT1(_CRT_WARN, "vncDesktop : [1] GetDIBits failed! %d\n", GetLastError());
-			_RPT3(_CRT_WARN, "vncDesktop : thread = %d, DC = %d, bitmap = %d\n", omni_thread::self(), m_hmemdc, m_membitmap);
-			_RPT2(_CRT_WARN, "vncDesktop : y = %d, height = %d\n", y_inv, (rect.br.y - rect.tl.y));
-#endif
 		}
 	}
 	else {

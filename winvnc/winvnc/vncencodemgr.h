@@ -32,9 +32,7 @@ class vncEncodeMgr;
 #include "vncencodecorre.h"
 #include "vncencodehext.h"
 #include "vncencodezrle.h"
-#ifdef _XZ
 #include "vncEncodeXZ.h"
-#endif
 #include "vncEncodeZlib.h"
 #include "vncEncodeZlibHex.h"
 #include "vncEncodeTight.h"
@@ -121,9 +119,7 @@ public:
 	// CLIENT OPTIONS
 	inline void AvailableQueueEnabled(BOOL enable) { m_use_queue = enable; };
 	inline void AvailableZRLE(BOOL enable) { m_use_zrle = enable; };
-#ifdef _XZ
 	inline void AvailableXZ(BOOL enable) { m_use_xz = enable; };
-#endif
 	inline void AvailableTight(BOOL enable) { m_use_tight = enable; };
 	inline BOOL IsMouseWheelTight();
 	// CACHE HANDLING
@@ -138,14 +134,10 @@ public:
 
 	inline bool IsSlowEncoding() {
 		return (m_encoding == rfbEncodingZYWRLE || m_encoding == rfbEncodingZRLE || m_encoding == rfbEncodingTight || m_encoding == rfbEncodingZlib
-#ifdef _XZ
 			|| m_encoding == rfbEncodingXZYW || m_encoding == rfbEncodingXZ
-#endif
 			);
 	};
-#ifdef _XZ
 	inline bool IsBulkRectEncoding() { return (m_encoding == rfbEncodingXZ || m_encoding == rfbEncodingXZYW); };
-#endif
 	inline bool IsUltraEncoding() { return (m_encoding == rfbEncodingUltra || m_encoding == rfbEncodingUltra2); };
 	inline bool IsUltra2Encoding() { return (m_encoding == rfbEncodingUltra2); };
 	inline bool IsEncoderSet() { return ((m_encoder != NULL) && (m_encoding != rfbEncodingRaw)); };
@@ -598,7 +590,6 @@ vncEncodeMgr::SetEncoding(CARD32 encoding, BOOL reinitialize)
 		((vncEncodeZRLE*)zrleEncoder)->m_use_zywrle = TRUE;
 		((vncEncodeZRLE*)zrleEncoder)->set_use_zstd(false);
 		break;
-#ifdef _XZ
 	case rfbEncodingXZ:
 		vnclog.Print(LL_INTINFO, VNCLOG("XZ encoder requested\n"));
 		if (m_hold_xz_encoder == NULL)
@@ -618,7 +609,6 @@ vncEncodeMgr::SetEncoding(CARD32 encoding, BOOL reinitialize)
 		((vncEncodeXZ*)m_encoder)->m_use_xzyw = TRUE;
 		xz_encoder_in_use = true;
 		break;
-#endif
 
 	case rfbEncodingZlib:
 		vnclog.Print(LL_INTINFO, VNCLOG("Zlib encoder requested\n"));

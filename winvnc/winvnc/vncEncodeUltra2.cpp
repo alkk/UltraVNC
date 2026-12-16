@@ -23,8 +23,6 @@ static void JpegSetDstManager(j_compress_ptr cinfo, JOCTET *buf, size_t buflen);
 static bool jpegError;
 static int jpegDstDataLen;
 
-#define IN_LEN		(128*1024)
-#define OUT_LEN		(IN_LEN + IN_LEN / 64 + 16 + 3)
 #define HEAP_ALLOC(var,size) \
 	lzo_align_t __LZO_MMODEL var [ ((size) + (sizeof(lzo_align_t) - 1)) / sizeof(lzo_align_t) ]
 static HEAP_ALLOC(wrkmem,LZO1X_1_MEM_COMPRESS);

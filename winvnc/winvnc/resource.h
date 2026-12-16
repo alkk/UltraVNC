@@ -29,7 +29,6 @@
 #define IDD_OUTGOING_CONN               132
 #define IDD_PASSWORD                    133
 #define IDD_PATHS                       134
-#define IDD_TEXTCHAT_DLG                137
 #define IDD_USER_NAME                   138
 #define IDD_FORM_AUTHENTICATION         139
 #define IDD_EDIT_IP_ACESS_CONTROL       140
@@ -55,7 +54,6 @@
 #define IDC_STARTLOG                    1019
 #define IDC_CHECKIP                     1020
 #define IDC_CAPTION_STATIC              1021
-#define IDC_CHATAREA_EDIT               1022
 #define IDC_CHECKBRIDGE                 1023
 #define IDC_PRIM                        1024
 #define IDC_ALLOWUSERSSETTINGS          1025
@@ -108,7 +106,6 @@
 #define IDC_FRAME                       1089
 #define IDC_FTUSERIMPERSONATION_CHECK   1090
 #define IDC_GAMMAGRAY                   1091
-#define IDC_HIDE_B                      1097
 #define IDC_HOSTNAME_EDIT               1099
 #define IDC_HOSTNAME_STATIC             1100
 #define IDC_HOSTS                       1101
@@ -118,7 +115,6 @@
 #define IDC_HOST_REMOVE                 1105
 #define IDC_HOST_UP                     1106
 #define IDC_IDCODE                      1107
-#define IDC_INPUTAREA_EDIT              1108
 #define IDC_IPV6                        1109
 #define IDC_JAP_INPUTS                  1110
 #define IDC_KILL_B                      1111
@@ -150,7 +146,6 @@
 #define IDC_PASSWORD_LABEL2             1146
 #define IDC_PATH                        1147
 #define IDC_PENDING_LISTBOX             1148
-#define IDC_PERSISTENT_CHECK            1149
 #define IDC_PORTNO                      1158
 #define IDC_PORTNO_AUTO                 1159
 #define IDC_PORTNO_LABEL                1160
@@ -173,7 +168,6 @@
 #define IDC_REVERSEAUTH                 1178
 #define IDC_SAVEPASSWORDSECURE          1179
 #define IDC_SCALE                       1180
-#define IDC_SEND_B                      1182
 #define IDC_SERVICE_COMMANDLINE         1183
 #define IDC_SETMASTER                   1184
 #define IDC_SHOWOPTIONS                 1185
@@ -185,11 +179,9 @@
 #define IDC_STATICFPS                   1193
 #define IDC_STATICFPS5                  1194
 #define IDC_STATICFPS60                 1195
-#define IDC_STATIC_SPLIT                1197
 #define IDC_STATIC_TEXT                 1198
 #define IDC_STATIC_TEXT1                1199
 #define IDC_STATUS                      1200
-#define IDC_TEXTCHAT_B                  1202
 #define IDC_TEXTRICHTTOP                1204
 #define IDC_TEXTRIGHTMIDDLE             1206
 #define IDC_TRADEMARK                   1209
@@ -268,7 +260,6 @@
 #define ID_CADERRORFILE                 32779
 #define ID_CADPERMISSION                32780
 #define ID_CANNOT_EDIT_DEFAULT_PREFS    32781
-#define ID_CHAT_WITH_S_ULTRAVNC         32782
 #define ID_CLOSE                        32783
 #define ID_CLOSE_SERVICE                32784
 #define ID_CURRENT_USER_PROP            32785
@@ -297,8 +288,6 @@
 #define ID_PROPERTIES                   32811
 #define ID_REBOOTSAFEMODE               32812
 #define ID_REBOOT_FORCE                 32813
-#define ID_RICHED32_DLL_LD              32814
-#define ID_RICHED32_UNLOAD              32815
 #define ID_RUNASSERVICE                 32816
 #define ID_SCM_NOT_HERE                 32817
 #define ID_SERVHELP_NREM                32818
@@ -323,7 +312,6 @@
 #define ID_TRAY_FORCEREBOOT             32837
 #define ID_TRAY_REBOOTINSAFEMODE        32838
 #define ID_TRAY_VISITUSONLINE           32839
-#define ID_ULTRAVNC_TEXTCHAT            32840
 #define ID_ULTRAVNC_WARNING             32841
 #define ID_UNABLE_INST                  32842
 #define ID_UNINSTALL_SERVICE            32844

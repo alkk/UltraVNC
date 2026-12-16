@@ -7,7 +7,6 @@
 // SPDX-FileCopyrightText: Copyright (C) 2002-2025 UltraVNC Team Members. All Rights Reserved.
 // SPDX-FileCopyrightText: Copyright (C) 1999-2002 Vdacc-VNC & eSVNC Projects. All Rights Reserved.
 //
-#pragma warning(disable: 4996)
 
 
 #include "stdhdrs.h"
@@ -325,10 +324,6 @@ int UltraVNCService::uninstall_service(void) {
 		}
 		if (myerror==ERROR_SERVICE_DOES_NOT_EXIST)
 		{
-#if 0
-			MessageBoxSecure(NULL, "Failed: Service is not installed",
-            app_name, MB_ICONERROR);
-#endif
 			CloseServiceHandle(scm);
 			return 1;
 		}
@@ -422,7 +417,6 @@ void UltraVNCService::Set_Safemode()
 					strcat_s(stringvalue," /safeboot:network");
 					SetFileAttributes(systemdrive,FILE_ATTRIBUTE_NORMAL);
 					WritePrivateProfileString("operating systems",drivepath,stringvalue,systemdrive);
-					DWORD err=GetLastError();
 
 
 			}
@@ -1114,7 +1108,6 @@ BOOL UltraVNCService::CreateRemoteSessionProcess(
 	DWORD           dwNameLen;
 	HINSTANCE       hInstWinSta;
 	HANDLE          hNamedPipe;
-	LPVOID          pData = NULL;
 	BOOL            bRet = FALSE;
 	DWORD           cbReadBytes, cbWriteBytes;
 	DWORD           dwEnvLen = 0;
@@ -1243,7 +1236,6 @@ BOOL UltraVNCService::get_winlogon_handle(OUT LPHANDLE  lphUserToken, DWORD myse
 {
 	BOOL   bResult = FALSE;
 	HANDLE hProcess;
-	HANDLE hAccessToken = NULL;
 	HANDLE hTokenThis = NULL;
 	DWORD ID_session = 0;
 	ID_session = mysessionID;

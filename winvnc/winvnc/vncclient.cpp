@@ -13,8 +13,6 @@
 //
 
 
-#define _WINSOCK_DEPRECATED_NO_WARNINGS 1
-#define DEBUG_FT 1
 // vncClient.cpp
 
 // The per-client object. This object takes care of all per-client stuff,
@@ -57,13 +55,8 @@
 #include "vncauth.h"
 
 
-#ifdef _VCPKG
 #include <zlib.h>
 #include <zstd.h>
-#else
-#include "../zlib/zlib.h"
-#include "../zstd/lib/zstd.h"
-#endif
 
 #include "mmsystem.h" // sf@2002
 #include "sys/types.h"
@@ -82,15 +75,12 @@
 #include "winvnc.h"
 using namespace std;
 
-#pragma comment(lib, "mpr.lib") //for getting full mapped drive
 
 #define DWEXTRA_VNC_REMOTE  0x564e4300
 
 bool isDirectoryTransfer(const char* szFileName);
 
 int getinfo(char mytext[1024]);
-int calc_updates = 0;
-int old_calc_updates = 0;
 extern bool PreConnect;
 int PreConnectID = 0;
 
@@ -364,7 +354,6 @@ static bool FtTimestampOk(const char* s)
 // Cryptographically random 16-hex-digit name for the folder-extraction temp dir
 // (GetTickCount() was predictable: another local user could pre-create the dir).
 extern "C" BOOLEAN WINAPI SystemFunction036(PVOID RandomBuffer, ULONG RandomBufferLength);
-#pragma comment(lib, "advapi32.lib")
 static bool FtRandomName(char* out, size_t outSize)
 {
 	if (outSize < 17)
@@ -437,39 +426,6 @@ bool isDirectory(const char* name)
 bool isDirectoryTransfer(const char* szFileName)
 {
 	return FtFileNameStartsWith(szFileName, rfbZipDirectoryPrefix);
-}
-
-void GetZippedFolderPathName(const char* szZipFile, char* path)
-{
-	// input lookes like: "c:\temp\!UVNCDIR-folder.zip"
-	// output should look like "c:\temp\folder"
-
-	const char* zip_ext = ".zip";
-	std::string folder_path(szZipFile);
-	std::string::size_type pos;
-
-	// remove "!UVNCDIR-"
-	pos = folder_path.find(rfbZipDirectoryPrefix);
-	if (pos != std::string::npos)
-		folder_path.replace(pos, strlen(rfbZipDirectoryPrefix), "");
-
-	// remove ".zip"
-	pos = folder_path.rfind(zip_ext);
-	if (pos != std::string::npos)
-		folder_path.replace(pos, strlen(zip_ext), "");
-
-	// remove "[ "
-	pos = folder_path.find(rfbDirPrefix);
-	if (pos != std::string::npos)
-		folder_path.replace(pos, strlen(rfbDirPrefix), "");
-
-	// remove " ]"
-	pos = folder_path.rfind(rfbDirSuffix);
-	if (pos != std::string::npos)
-		folder_path.replace(pos, strlen(rfbDirSuffix), "");
-
-	std::copy(folder_path.begin(), folder_path.end(), path);
-	path[folder_path.size()] = 0; // terminate the string
 }
 
 void SplitTransferredFileNameAndDate(char* szFileAndDate, char* filetime)
@@ -932,12 +888,7 @@ vncClientThread::~vncClientThread()
 {
 	if (m_client != NULL && !m_deleted)
 		delete m_client;
-#ifdef _Gii
-#ifdef _USE_DLL
-	if (win8dllHandle) FreeLibrary(win8dllHandle);
-#endif
 	if (point_status) delete[] point_status;
-#endif
 }
 
 BOOL
@@ -957,10 +908,8 @@ vncClientThread::Init(vncClient* client, vncServer* server, VSocket* socket, BOO
 	m_AutoReconnectPort = m_server->AutoReconnectPort();
 	strcpy_s(m_szAutoReconnectAdr, m_server->AutoReconnectAdr());
 	strcpy_s(m_szAutoReconnectId, m_server->AutoReconnectId());
-#ifdef _Gii
 	point_status = NULL;
 	nr_points = 0;
-#endif
 	// Start the thread
 	start();
 
@@ -1048,12 +997,9 @@ vncClientThread::InitVersion()
 	if (m_major != rfbProtocolMajorVersion)
 		return FALSE;
 
-	m_client->SetUltraViewer(false);
-
 	return TRUE;
 }
 
-#ifdef _Gii
 BOOL
 vncClientThread::InitGiiVersion()
 {
@@ -1089,7 +1035,6 @@ vncClientThread::InitGiiVersion()
 	}
 	return bReady;
 }
-#endif
 
 // RDV 2010-4-10
 // Ask user Permission Accept/Reject
@@ -1456,7 +1401,6 @@ BOOL vncClientThread::AuthenticateClient(std::vector<CARD8>& current_auth)
 	switch (auth_accepted)
 	{
 	case rfbUltraVNC:
-		m_client->SetUltraViewer(true);
 		vnclog.Print(LL_LOGSCREEN, "UltraVNC Viewer");
 		auth_success = true;
 		break;
@@ -1924,18 +1868,6 @@ bool vncClientThread::TryReconnect()
 void
 vncClientThread::run(void* arg)
 {
-#ifdef _Gii
-#ifdef _USE_DLL
-	DLL_InitializeTouchInjection = NULL;
-	DLL_PInjectTouch = NULL;
-	win8dllHandle = NULL;
-	if (VNC_OSVersion::getInstance()->OS_WIN8 || VNC_OSVersion::getInstance()->OS_WIN10)
-	{
-		win8dllHandle = LoadLibraryEx("InjectTouch.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
-		DLL_InitializeTouchInjection = (PInitializeTouchInjection)GetProcAddress(win8dllHandle, "DLL_InitializeTouchInjection");
-		DLL_PInjectTouch = (PInjectTouch)GetProcAddress(win8dllHandle, "DLL_PInjectTouch");;
-	}
-#endif
 	InjectTouchInputUVNC = NULL;
 	InitializeTouchInjectionUVNC = NULL;
 	HINSTANCE user32 = LoadLibraryExA("user32.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
@@ -1944,7 +1876,6 @@ vncClientThread::run(void* arg)
 		InitializeTouchInjectionUVNC = (PtrInitializeTouchInjection)(GetProcAddress(user32, "InitializeTouchInjection"));
 	}
 
-#endif
 	// All this thread does is go into a socket-receive loop,
 	// waiting for stuff on the given socket
 
@@ -2311,9 +2242,7 @@ vncClientThread::run(void* arg)
 			// RDV XOR and client detection
 			m_client->m_encodemgr.AvailableQueueEnabled(FALSE);
 			m_client->m_encodemgr.AvailableZRLE(FALSE);
-#ifdef _XZ
 			m_client->m_encodemgr.AvailableXZ(FALSE);
-#endif
 			m_client->m_encodemgr.AvailableTight(FALSE);
 
 			// sf@2002 - Tight
@@ -2340,9 +2269,7 @@ vncClientThread::run(void* arg)
 				BOOL encoding_set = FALSE;
 				bool highResolutionWheelRequested = false;
 				bool serverStateRequested = false;
-#ifdef _Gii
 				BOOL gii_set = FALSE;
-#endif
 				// By default, don't use copyrect!
 				m_client->m_update_tracker.enable_copyrect(false);
 
@@ -2390,18 +2317,10 @@ vncClientThread::run(void* arg)
 						continue;
 					}
 
-					if (Swap32IfLE(encoding) == rfbEncodingUnicodeTextChat) {
-						m_client->m_supportsUnicodeTextChat = true;
-						// Send ack to viewer so it knows server supports Unicode chat
-						m_client->SendServerStateUpdate(rfbUnicodeTextChatState, rfbServerState_Enabled);
-						vnclog.Print(LL_INTINFO, VNCLOG("Unicode Text Chat protocol extension enabled\n"));
+					// Unsupported chat extensions: skip them so SetEncoding below does not drop the current encoder.
+					if (Swap32IfLE(encoding) == rfbEncodingUnicodeTextChat ||
+						Swap32IfLE(encoding) == rfbEncodingChatFileTransfer)
 						continue;
-					}
-
-					if (Swap32IfLE(encoding) == rfbEncodingChatFileTransfer) {
-						m_client->m_supportsChatFileTransfer = true;
-						continue;
-					}
 
 					// Is this a CompressLevel encoding?
 					if ((Swap32IfLE(encoding) >= rfbEncodingCompressLevel0) &&
@@ -2528,25 +2447,21 @@ vncClientThread::run(void* arg)
 						continue;
 					}
 
-#ifdef _Gii
 					if (Swap32IfLE(encoding) == rfbEncodingGII) {
 						vnclog.Print(LL_INTINFO, VNCLOG("Gii Encoding found\n"));
 						gii_set = TRUE;
 						continue;
 					}
-#endif
 
 					// RDV - We try to detect which type of viewer tries to connect
 					if (Swap32IfLE(encoding) == rfbEncodingZRLE) {
 						m_client->m_encodemgr.AvailableZRLE(TRUE);
 						vnclog.Print(LL_INTINFO, VNCLOG("ZRLE found \n"));
 					}
-#ifdef _XZ
 					if (Swap32IfLE(encoding) == rfbEncodingXZ) {
 						m_client->m_encodemgr.AvailableXZ(TRUE);
 						vnclog.Print(LL_INTINFO, VNCLOG("XZ found \n"));
 					}
-#endif
 
 					if (Swap32IfLE(encoding) == rfbEncodingTight) {
 						m_client->m_encodemgr.AvailableTight(TRUE);
@@ -2596,13 +2511,11 @@ vncClientThread::run(void* arg)
 				// (But the cache buffer (if exists) is kept intact (for XORZlib usage))
 				if (m_server->AuthClientCount() > 1)
 					m_server->DisableCacheForAllClients();
-#ifdef _Gii
 				// Gii encoding requested (MC Multitouch Extensions)
 				if (gii_set && InjectTouchInputUVNC != NULL && InitializeTouchInjectionUVNC != NULL && m_client->m_GiiEnabled)
 				{
 					InitGiiVersion();
 				}
-#endif
 			}
 
 			// Re-enable updates
@@ -2610,7 +2523,6 @@ vncClientThread::run(void* arg)
 			m_client->EnableProtocol();
 			break;
 
-#ifdef _Gii
 		case rfbGIIMessage:
 		{
 			// Read the subtype and length of the message:
@@ -2674,9 +2586,6 @@ vncClientThread::run(void* arg)
 					m_client->cl_connected = FALSE;
 					break;
 				}
-#ifdef _USE_DLL
-				if (DLL_PInjectTouch)
-#endif
 				{
 					MyTouchINfo* TI = NULL;
 					TI = new MyTouchINfo[rfbGIIValutorEvent.first];
@@ -2795,14 +2704,6 @@ vncClientThread::run(void* arg)
 
 						TI[j].time = 0;
 					}
-#ifdef _USE_DLL
-					bRet = DLL_PInjectTouch(rfbGIIValutorEvent.first, TI);
-#ifdef _DEBUG
-					if (bRet == 0) sprintf_s(szText, "FAIL index %d %i\n", GetLastError(), rfbGIIValutorEvent.first);
-					else sprintf_s(szText, "OK %i\n", rfbGIIValutorEvent.first);
-					OutputDebugString(szText);
-#endif
-#else
 					//////////////////////////////////////////////////
 					// Copy src from dll
 					//////////////////////////////////////////////////
@@ -2844,7 +2745,6 @@ vncClientThread::run(void* arg)
 					delete[]contact;
 				mydllend:
 					//////////////////////////////////////////////////
-#endif
 					if (TI) delete[]TI;
 				}
 				/////////////////////////////////////////////////////////////////////////////////////////
@@ -2977,11 +2877,7 @@ vncClientThread::run(void* arg)
 								m_client->cl_connected = FALSE;
 								break;
 							}
-#ifdef _USE_DLL
-							if (DLL_InitializeTouchInjection) DLL_InitializeTouchInjection(rfbGIIClientDeviceCreation.numButtons);
-#else
 							InitializeTouchInjectionUVNC(rfbGIIClientDeviceCreation.numButtons, TOUCH_FEEDBACK_DEFAULT);
-#endif
 							if (point_status) { delete[] point_status; point_status = NULL; }
 							nr_points = rfbGIIClientDeviceCreation.numButtons;
 							point_status = new bool[nr_points]();  // value-initialized to false
@@ -3009,7 +2905,6 @@ vncClientThread::run(void* arg)
 			}
 		}
 		break;
-#endif
 
 		case rfbFramebufferUpdateRequest:
 			if (!m_socket->ReadExact(((char*)&msg) + nTO, sz_rfbFramebufferUpdateRequestMsg - nTO))
@@ -3551,10 +3446,32 @@ vncClientThread::run(void* arg)
 				(Swap16IfLE(msg.sw.y) + m_client->monitor_Offsety + m_client->m_ScreenOffsety) * m_client->m_nScale);
 			break;
 
-			// Modif sf@2002 - Text Chat
 		case rfbTextChat:
-			m_client->m_pTextChat->ProcessTextChatMsg(nTO);
+		{
+			// Text chat is not supported; drop the message to keep the stream in sync.
+			rfbTextChatMsg tcm;
+			if (!m_socket->ReadExact(((char*)&tcm) + nTO, sz_rfbTextChatMsg - nTO)) {
+				m_client->cl_connected = FALSE;
+				break;
+			}
+			int len = (int)Swap32IfLE(tcm.length);
+			if (len == (int)rfbTextChatOpen || len == (int)rfbTextChatClose || len == (int)rfbTextChatFinished)
+				break;
+			char text[4096];
+			if (len < 0 || len > 16384) {
+				m_client->cl_connected = FALSE;
+				break;
+			}
+			while (len > 0) {
+				int n = std::min(len, (int)sizeof(text));
+				if (!m_socket->ReadExact(text, n)) {
+					m_client->cl_connected = FALSE;
+					break;
+				}
+				len -= n;
+			}
 			break;
+		}
 
 			// Modif sf@2002 - File Transfer
 			// File Transfer Message
@@ -3651,10 +3568,8 @@ vncClientThread::run(void* arg)
 
 					DWORD dwDstSize = fPathOk ? (DWORD)0 : 0xFFFFFFFF; // Dummy size, actually a return value
 
-#if DEBUG_FT
 					{WCHAR _dbg[MAX_PATH*4]; MultiByteToWideChar(CP_UTF8,0,m_client->m_szFullDestName,-1,_dbg,MAX_PATH*4);
 					 OutputDebugStringW(L"=== SRV FTOffer: m_szFullDestName="); OutputDebugStringW(_dbg); OutputDebugStringW(L"\n");}
-#endif
 
 					// Also check the free space on destination drive
 					ULARGE_INTEGER lpFreeBytesAvailable = {};
@@ -3666,50 +3581,38 @@ vncClientThread::run(void* arg)
 						MultiByteToWideChar(CP_UTF8, 0, m_client->m_szFullDestName, -1, szDestPathW, MAX_PATH * 4);
 						WCHAR* pSlash = wcsrchr(szDestPathW, L'\\');
 						if (pSlash) *pSlash = L'\0'; // strip filename, keep directory
-#if DEBUG_FT
 						OutputDebugStringW(L"=== SRV FTOffer: DiskFreeCheck dir="); OutputDebugStringW(szDestPathW); OutputDebugStringW(L"\n");
-#endif
 						BOOL bFree = GetDiskFreeSpaceExW(szDestPathW,
 							&lpFreeBytesAvailable,
 							&lpTotalBytes,
 							&lpTotalFreeBytes);
 						if (!bFree) {
 							DWORD err = GetLastError();
-#if DEBUG_FT
 							WCHAR _e[64]; _snwprintf_s(_e,64,_TRUNCATE,L"=== SRV FTOffer: GetDiskFreeSpaceExW FAILED err=%lu\n",err);
 							OutputDebugStringW(_e);
-#endif
 							dwDstSize = 0xFFFFFFFF;
 						} else {
-#if DEBUG_FT
 							OutputDebugStringW(L"=== SRV FTOffer: GetDiskFreeSpaceExW OK\n");
-#endif
 						}
 					}
 					dwFreeKBytes = (unsigned long)(Int64ShraMod32(lpFreeBytesAvailable.QuadPart, 10));
 					__int64 nnFileSize = (((__int64)sizeH) << 32) + sizeL;
 					if ((__int64)dwFreeKBytes < (__int64)(nnFileSize / 1000)) {
-#if DEBUG_FT
 						OutputDebugStringW(L"=== SRV FTOffer: FAIL - insufficient disk space\n");
-#endif
 						dwDstSize = 0xFFFFFFFF;
 					}
 
 					// Allocate buffer for file packets
 					m_client->m_pBuff = new char[sz_rfbBlockSize + 1024];
 					if (m_client->m_pBuff == NULL) {
-#if DEBUG_FT
 						OutputDebugStringW(L"=== SRV FTOffer: FAIL - pBuff alloc failed\n");
-#endif
 						dwDstSize = 0xFFFFFFFF;
 					}
 
 					// Allocate buffer for DeCompression
 					m_client->m_pCompBuff = new char[sz_rfbBlockSize];
 					if (m_client->m_pCompBuff == NULL) {
-#if DEBUG_FT
 						OutputDebugStringW(L"=== SRV FTOffer: FAIL - pCompBuff alloc failed\n");
-#endif
 						dwDstSize = 0xFFFFFFFF;
 					}
 
@@ -3746,9 +3649,7 @@ vncClientThread::run(void* arg)
 							else
 								wcscpy_s(szFullDestNameW, szTmp);
 						}
-#if DEBUG_FT
 						OutputDebugStringW(L"=== SRV FTOffer: CreateFileW="); OutputDebugStringW(szFullDestNameW); OutputDebugStringW(L"\n");
-#endif
 						m_client->m_hDestFile = CreateFileW(szFullDestNameW,
 							GENERIC_WRITE | GENERIC_READ,
 							FILE_SHARE_READ | FILE_SHARE_WRITE,
@@ -3759,17 +3660,13 @@ vncClientThread::run(void* arg)
 						fAlreadyExists = (GetLastError() == ERROR_ALREADY_EXISTS);
 						if (m_client->m_hDestFile == INVALID_HANDLE_VALUE)
 						{
-#if DEBUG_FT
 							DWORD err = GetLastError();
 							WCHAR _e2[64]; _snwprintf_s(_e2,64,_TRUNCATE,L"=== SRV FTOffer: CreateFileW FAILED err=%lu\n",err);
 							OutputDebugStringW(_e2);
-#endif
 							dwDstSize = 0xFFFFFFFF;
 						}
 						else {
-#if DEBUG_FT
 							OutputDebugStringW(L"=== SRV FTOffer: CreateFileW OK\n");
-#endif
 							dwDstSize = 0x00;
 						}
 					}
@@ -4748,9 +4645,6 @@ vncClient::vncClient() : m_clipboard(ClipboardSettings::defaultServerCaps), Send
 	m_fFTUserImpersonatedOk = false;
 	m_lLastFTUserImpersonationTime = 0L;
 
-	// Modif sf@2002 - Text Chat
-	m_pTextChat = new TextChat(this);
-	m_fUltraViewer = true;
 	m_IsLoopback = false;
 	m_NewSWUpdateWaiting = false;
 	client_settings_passed = false;
@@ -4760,9 +4654,7 @@ vncClient::vncClient() : m_clipboard(ClipboardSettings::defaultServerCaps), Send
 	m_wants_KeepAlive = false;
 	m_session_supported = false;
 	m_fFileSessionOpen = false;
-	m_supportsUnicodeTextChat = false;
 	m_supportsHighResolutionWheel = false;
-	m_supportsChatFileTransfer = false;
 	m_pBuff = 0;
 	m_pCompBuff = 0;
 	m_NewSWDesktop = 0;
@@ -4793,14 +4685,6 @@ vncClient::~vncClient()
 		WaitForSingleObject(ThreadHandleCompressFolder, INFINITE);
 		CloseHandle(ThreadHandleCompressFolder);
 		ThreadHandleCompressFolder = NULL;
-	}
-
-	// Modif sf@2002 - Text Chat
-	if (m_pTextChat)
-	{
-		m_pTextChat->KillDialog();
-		delete(m_pTextChat);
-		m_pTextChat = NULL;
 	}
 
 	// Directory File Transfer utils
@@ -4932,8 +4816,6 @@ vncClient::Kill(bool deleted)
 {
 	// Close the socket
 	vnclog.Print(LL_INTERR, VNCLOG("client Kill() called"));
-	if (m_pTextChat)
-		m_pTextChat->KillDialog();
 	if (m_socket != NULL)
 		m_socket->Close();
 	if (deleted)
@@ -5225,25 +5107,6 @@ vncClient::EnableProtocol_no_mutex()
 }
 
 // Internal methods
-BOOL
-vncClient::SendRFBMsg(CARD8 type, BYTE* buffer, int buflen)
-{
-	// Set the message type
-	((rfbServerToClientMsg*)buffer)->type = type;
-
-	// Send the message
-	if (!m_socket->SendExact((char*)buffer, buflen))
-	{
-		vnclog.Print(LL_CONNERR, VNCLOG("failed to send RFB message to client\n"));
-
-		// Not Kill(): callers may hold the update lock, which the chat dialog's
-		// close handler also takes. ~vncClient closes the dialog.
-		m_socket->Close();
-		return FALSE;
-	}
-	return TRUE;
-}
-
 //adzm 2010-09 - minimize packets. SendExact flushes the queue.
 BOOL
 vncClient::SendRFBMsgQueue(CARD8 type, BYTE* buffer, int buflen)
@@ -5256,8 +5119,6 @@ vncClient::SendRFBMsgQueue(CARD8 type, BYTE* buffer, int buflen)
 	{
 		vnclog.Print(LL_CONNERR, VNCLOG("failed to send RFB message to client\n"));
 
-		// Not Kill(): callers may hold the update lock, which the chat dialog's
-		// close handler also takes. ~vncClient closes the dialog.
 		m_socket->Close();
 		return FALSE;
 	}
@@ -5443,11 +5304,9 @@ vncClient::SendRectangles(const rfb::RectVector& rects)
 	//int Blocksize=1920;
 	//int BlocksizeX=1200;
 
-#ifdef _XZ
 	if (m_encodemgr.IsBulkRectEncoding()) {
 		return m_encodemgr.EncodeBulkRects(rects, m_nScale, m_socket);
 	}
-#endif
 
 	// Work through the list of rectangles, sending each one
 	for (i = rects.begin(); i != rects.end(); i++) {
@@ -6631,18 +6490,9 @@ bool vncClient::UnzipPossibleDirectory(LPSTR szFileName)
 		MultiByteToWideChar(cp, 0, szFileName, -1, szFileNameW, MAX_PATH * 4);
 		
 		bool bUnzipOk = false;
-#ifdef _MSC_VER
-		__try
-#endif
 		{
 			bUnzipOk = m_pZipUnZip->UnZipDirectory(szPathW, szFileNameW);
 		}
-#ifdef _MSC_VER
-		__except(EXCEPTION_EXECUTE_HANDLER)
-		{
-			bUnzipOk = false;
-		}
-#endif
 		{ WCHAR _dp[MAX_PATH * 4]; MakeLongPath(szFileName, _dp, MAX_PATH * 4); DeleteFileW(_dp); }
 
 

@@ -456,10 +456,8 @@ typedef struct {
 #define rfbEncodingZRLE 16
 // nyama/2006/08/02:new YUV-Wavlet lossy codec based on ZRLE
 #define rfbEncodingZYWRLE 17
-#ifdef _XZ
 #define rfbEncodingXZ 18
 #define rfbEncodingXZYW 19
-#endif
 #define rfbEncodingZstd    25
 #define rfbEncodingTightZstd   26
 #define rfbEncodingZstdHex 27
@@ -731,7 +729,6 @@ typedef struct {
 #define rfbZRLETileWidth 64
 #define rfbZRLETileHeight 64
 
-#ifdef _XZ
 /*- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
  * XZ - encoding combining XZ compression, tiling, palettisation and
  * run-length encoding.
@@ -746,7 +743,6 @@ typedef struct {
 #define rfbXZTileWidth 64
 #define rfbXZTileHeight 64
 
-#endif
 
 /*- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
  * Tight Encoding.

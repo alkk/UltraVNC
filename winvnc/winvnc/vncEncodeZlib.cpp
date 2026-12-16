@@ -98,7 +98,6 @@ UINT vncEncodeZlib::NumCodedRects(const rfb::Rect &rect)
 inline UINT vncEncodeZlib::EncodeRect(BYTE *source, VSocket *outConn, BYTE *dest, const rfb::Rect &rect, bool allow_queue)
 {
 	m_allow_queue = allow_queue;
-	int  totalSize = 0;
 	int  partialSize = 0;
 	int  maxLines;
 	int  linesRemaining;
@@ -119,7 +118,6 @@ inline UINT vncEncodeZlib::EncodeRect(BYTE *source, VSocket *outConn, BYTE *dest
 			linesToComp = linesRemaining;
 		partialRect.bottom = partialRect.top + linesToComp;
 		partialSize = EncodeOneRect( source, dest, partialRect,outConn);
-		totalSize += partialSize;
 		linesRemaining -= linesToComp;
 		partialRect.top += linesToComp;
 		if (( linesRemaining > 0 ) && ( partialSize > 0 )) {

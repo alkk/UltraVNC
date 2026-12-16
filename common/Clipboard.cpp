@@ -26,16 +26,9 @@
 #include <string>
 #include <vector>
 
-#include <rdr/MemInStream.h>
 #include <rdr/ZlibOutStream.h>
-#include <rdr/ZlibInStream.h>
-#ifdef _VCPKG
 #include  <zlib.h>
 #include  <zstd.h>
-#else
-#include "../zlib/zlib.h"
-#include "../zstd/lib/zstd.h"
-#endif
 
 
 
@@ -77,11 +70,6 @@ bool ExtendedClipboardDataMessage::HasFlag(CARD32 flag)
 	return (m_pExtendedData->flags & Swap32IfLE(flag)) ? true : false;
 }
 
-int ExtendedClipboardDataMessage::GetMessageLength()
-{
-	return GetDataLength() - sz_rfbExtendedClipboardData;
-}
-
 int ExtendedClipboardDataMessage::GetDataLength()
 {
 	return m_pData ? (int)(m_pCurrentPos - m_pData) : 0;
@@ -95,11 +83,6 @@ const BYTE* ExtendedClipboardDataMessage::GetData()
 BYTE* ExtendedClipboardDataMessage::GetBuffer()
 {
 	return m_pData;
-}
-
-int ExtendedClipboardDataMessage::GetBufferLength()
-{
-	return m_nInternalLength;
 }
 
 const BYTE* ExtendedClipboardDataMessage::GetCurrentPos()
@@ -123,12 +106,6 @@ void ExtendedClipboardDataMessage::AppendBytes(BYTE* pData, int length)
 
 	memcpy(m_pCurrentPos, pData, length);
 	m_pCurrentPos += length;
-}
-
-void ExtendedClipboardDataMessage::Advance(int len)
-{
-	EnsureBufferLength(GetDataLength() + len, false);
-	m_pCurrentPos += len;
 }
 
 CARD32 ExtendedClipboardDataMessage::ReadInt()
@@ -220,7 +197,6 @@ const int ClipboardSettings::defaultLimitRTF =		((int)0x00200000); // Limit thes
 const int ClipboardSettings::defaultLimitHTML =		((int)0x00200000); // besides, every 2mb rtf/html data I have seen will DEFLATE very well.
 const int ClipboardSettings::defaultLimitDIB =		((int)0x00000000); // no DIB by default
 
-const int ClipboardSettings::defaultLimit =			((int)0x00200000);
 
 ClipboardSettings::ClipboardSettings(CARD32 caps)
 	: m_bSupportsEx(false)

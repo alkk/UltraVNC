@@ -23,7 +23,6 @@ public:
 	static DWORD WINAPI Cadthread(LPVOID lpParam);
 	static void Enable_softwareCAD_elevated();
 	static bool IsSoftwareCadEnabled();
-	static bool ISUACENabled();
 	static bool Enable_softwareCAD();
 	static void delete_softwareCAD();
 	static void delete_softwareCAD_elevated();
