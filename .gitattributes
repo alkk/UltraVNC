@@ -1,0 +1,7 @@
+* text=auto eol=lf
+
+*.bmp binary
+*.cur binary
+*.ico binary
+*.wav binary
+*.png binary
