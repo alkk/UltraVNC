@@ -38,6 +38,13 @@ private:
 	bool closeWhenApplied = false;
 	// Apply restarted the service and nothing was edited since: OK does not restart it again.
 	bool restarted = false;
+	bool blankTextEdited = false;
+	COLORREF blankBackground = 0, blankTextColor = 0;
+	HBRUSH backgroundBrush = NULL, textColorBrush = NULL;
+	void initBlankPage(HWND hwnd);
+	void collectBlankPage(HWND hwnd);
+	void browseLogo(HWND hwnd);
+	void chooseColor(HWND hwnd, int button);
 	void collectTab(HWND hwnd);
 	void collect();
 	bool commit(char* error, size_t errorSize);
@@ -56,5 +63,6 @@ public:
 	INT_PTR onNotify(HWND page, NMHDR* header);
 	bool onCommand(int command, HWND hwnd, int subcommand);
 	void markChanged(HWND page);
+	HBRUSH swatchBrush(int id);
 	void onApplyDone(bool applied, char* reason);
 };

@@ -20,6 +20,8 @@
 #include "DlgChangePassword.h"
 #include "HostRules.h"
 #include <commctrl.h>
+#include <commdlg.h>
+#include <algorithm>
 #include <string>
 
 extern HINSTANCE	hInstResDLL;
@@ -32,7 +34,7 @@ extern char configFile[MAX_PATH];
 static const int ApplyButton = 0x3021;
 
 static const WORD PageTemplates[] = { IDD_FORM_AUTHENTICATION, IDD_FORM_Incoming, IDD_FORM_input_FT,
-	IDD_FORM_Misc, IDD_FORM_Notifications, IDD_FORM_Network, IDD_FORM_Rules, IDD_FORM_Log };
+	IDD_FORM_Misc, IDD_FORM_Blank, IDD_FORM_Notifications, IDD_FORM_Network, IDD_FORM_Rules, IDD_FORM_Log };
 static const int PageCount = _countof(PageTemplates);
 static const int RestartCheckbox = 100;
 
@@ -51,9 +53,12 @@ static bool IsEdit(int id, int code)
 	case IDC_CHANGEPASSWORDVO:
 	case IDC_CLEARPASSWORD:
 	case IDC_CLEARPASSWORDVO:
+	case IDC_BLANK_LOGO_BROWSE:
+	case IDC_BLANK_BACKGROUND_CHANGE:
+	case IDC_BLANK_TEXTCOLOR_CHANGE:
 		return false;
 	}
-	return code == BN_CLICKED || code == EN_CHANGE || code == CBN_SELCHANGE;
+	return code == BN_CLICKED || code == EN_CHANGE || code == CBN_SELCHANGE || code == CBN_EDITCHANGE;
 }
 
 // The checkbox sits in the button row, from the left edge of the tabs to OK.
@@ -117,6 +122,10 @@ static INT_PTR CALLBACK PageProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lPa
 		if (GetWindowLongPtr(hwnd, DWLP_USER) && IsEdit(LOWORD(wParam), HIWORD(wParam)))
 			_this->markChanged(hwnd);
 		return TRUE;
+	case WM_CTLCOLORSTATIC:
+		if (HBRUSH brush = _this->swatchBrush(GetDlgCtrlID((HWND)lParam)))
+			return (INT_PTR)brush;
+		return FALSE;
 	case WM_DESTROY:
 		// Free language combobox item data (combo lives in the Misc tab)
 		if (GetDlgItem(hwnd, IDC_LANGUAGE_COMBO)) {
@@ -214,6 +223,9 @@ void PropertiesDialog::DlgInitDialog(HWND hwnd)
 
 	if (GetDlgItem(hwnd, IDC_BLANK2)) //PGM
 		SendMessage(GetDlgItem(hwnd, IDC_BLANK2), BM_SETCHECK, settings->getBlankInputsOnly(), 0); //PGM
+
+	if (GetDlgItem(hwnd, IDC_BLANKONCONNECT))
+		initBlankPage(hwnd);
 
 	if (GetDlgItem(hwnd, IDC_ALLOWLOOPBACK)) {
 		BOOL fLoopback = settings->getAllowLoopback();
@@ -553,7 +565,143 @@ PropertiesDialog::PropertiesDialog()
 PropertiesDialog::~PropertiesDialog()
 {
 	delete rulesListView;
+	if (backgroundBrush)
+		DeleteObject(backgroundBrush);
+	if (textColorBrush)
+		DeleteObject(textColorBrush);
 };
+
+static int CALLBACK AddFontName(const LOGFONTA* font, const TEXTMETRICA*, DWORD, LPARAM combo)
+{
+	if (font->lfFaceName[0] != '@' && SendMessage((HWND)combo, CB_FINDSTRINGEXACT, -1, (LPARAM)font->lfFaceName) == CB_ERR)
+		SendMessage((HWND)combo, CB_ADDSTRING, 0, (LPARAM)font->lfFaceName);
+	return 1;
+}
+
+void PropertiesDialog::initBlankPage(HWND hwnd)
+{
+	CheckDlgButton(hwnd, IDC_BLANKONCONNECT, settings->getBlankOnConnect() ? BST_CHECKED : BST_UNCHECKED);
+	BOOL blank = settings->getEnableBlankMonitor();
+	EnableWindow(GetDlgItem(hwnd, IDC_BLANK2), blank);
+	EnableWindow(GetDlgItem(hwnd, IDC_BLANKONCONNECT), blank);
+
+	SendDlgItemMessage(hwnd, IDC_BLANK_LOGO, EM_SETLIMITTEXT, MAX_PATH * 4 - 1, 0);
+	SetDlgItemText(hwnd, IDC_BLANK_LOGO, settings->getBlankLogoSetting());
+
+	// An edit control from an ANSI dialog keeps ANSI text, which loses other scripts.
+	HWND placeholder = GetDlgItem(hwnd, IDC_BLANK_TEXT);
+	RECT rect;
+	GetWindowRect(placeholder, &rect);
+	MapWindowPoints(NULL, hwnd, (POINT*)&rect, 2);
+	HWND text = CreateWindowExW(GetWindowLong(placeholder, GWL_EXSTYLE), L"EDIT", L"", GetWindowLong(placeholder, GWL_STYLE),
+		rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top,
+		hwnd, (HMENU)(INT_PTR)IDC_BLANK_TEXT, hInstResDLL, NULL);
+	SendMessage(text, WM_SETFONT, SendMessage(hwnd, WM_GETFONT, 0, 0), FALSE);
+	SetWindowPos(text, placeholder, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+	DestroyWindow(placeholder);
+	SendMessageW(text, EM_SETLIMITTEXT, kBlankTextFileMaxBytes, 0);
+	std::wstring lines;
+	for (const wchar_t* c = settings->getBlankText(); *c != L'\0'; c++) {
+		if (*c == L'\n')
+			lines += L'\r';
+		lines += *c;
+	}
+	SetWindowTextW(text, lines.c_str());
+
+	blankBackground = settings->getBlankBackground();
+	blankTextColor = settings->getBlankTextColor();
+	backgroundBrush = CreateSolidBrush(blankBackground);
+	textColorBrush = CreateSolidBrush(blankTextColor);
+
+	HWND fonts = GetDlgItem(hwnd, IDC_BLANK_FONT);
+	LOGFONTA font = {};
+	font.lfCharSet = DEFAULT_CHARSET;
+	HDC dc = GetDC(hwnd);
+	EnumFontFamiliesExA(dc, &font, AddFontName, (LPARAM)fonts, 0);
+	ReleaseDC(hwnd, dc);
+	SendMessage(fonts, CB_LIMITTEXT, LF_FACESIZE - 1, 0);
+	SetWindowText(fonts, settings->getBlankFont());
+	SetDlgItemInt(hwnd, IDC_BLANK_FONTSIZE, settings->getBlankFontSize(), FALSE);
+}
+
+void PropertiesDialog::collectBlankPage(HWND hwnd)
+{
+	settings->setBlankOnConnect(IsDlgButtonChecked(hwnd, IDC_BLANKONCONNECT) == BST_CHECKED);
+	char logo[MAX_PATH * 4];
+	GetDlgItemText(hwnd, IDC_BLANK_LOGO, logo, sizeof(logo));
+	settings->setBlankLogoSetting(logo);
+	settings->setBlankBackground(blankBackground);
+	settings->setBlankTextColor(blankTextColor);
+	char font[LF_FACESIZE];
+	GetDlgItemText(hwnd, IDC_BLANK_FONT, font, sizeof(font));
+	settings->setBlankFont(font);
+	settings->setBlankFontSize(GetDlgItemInt(hwnd, IDC_BLANK_FONTSIZE, NULL, FALSE));
+
+	// Compared the way the server reads the file: no CR, no final line break.
+	HWND text = GetDlgItem(hwnd, IDC_BLANK_TEXT);
+	std::wstring value(GetWindowTextLengthW(text) + 1, L'\0');
+	value.resize(GetWindowTextW(text, &value[0], (int)value.size()));
+	value.erase(std::remove(value.begin(), value.end(), L'\r'), value.end());
+	if (!value.empty() && value.back() == L'\n')
+		value.pop_back();
+	if (value != settings->getBlankText()) {
+		settings->setBlankText(value.c_str());
+		blankTextEdited = true;
+	}
+}
+
+HBRUSH PropertiesDialog::swatchBrush(int id)
+{
+	if (id == IDC_BLANK_BACKGROUND)
+		return backgroundBrush;
+	if (id == IDC_BLANK_TEXTCOLOR)
+		return textColorBrush;
+	return NULL;
+}
+
+void PropertiesDialog::browseLogo(HWND hwnd)
+{
+	char folder[MAX_PATH];
+	strcpy_s(folder, configFile);
+	if (char* slash = strrchr(folder, '\\'))
+		slash[1] = '\0';
+	char path[MAX_PATH * 4] = "";
+	OPENFILENAMEA dialog = {};
+	dialog.lStructSize = sizeof(dialog);
+	dialog.hwndOwner = sheet;
+	dialog.lpstrFilter = "Images\0*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff;*.ico\0All files\0*.*\0";
+	dialog.lpstrFile = path;
+	dialog.nMaxFile = sizeof(path);
+	dialog.lpstrInitialDir = folder;
+	dialog.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR;
+	if (!GetOpenFileNameA(&dialog))
+		return;
+	// A file in the INI folder is stored by name, so the folder can move.
+	size_t folderLength = strlen(folder);
+	bool inFolder = _strnicmp(path, folder, folderLength) == 0 && !strchr(path + folderLength, '\\');
+	SetDlgItemText(hwnd, IDC_BLANK_LOGO, inFolder ? path + folderLength : path);
+}
+
+void PropertiesDialog::chooseColor(HWND hwnd, int button)
+{
+	static COLORREF customColors[16];
+	bool background = button == IDC_BLANK_BACKGROUND_CHANGE;
+	COLORREF& color = background ? blankBackground : blankTextColor;
+	CHOOSECOLORA dialog = {};
+	dialog.lStructSize = sizeof(dialog);
+	dialog.hwndOwner = sheet;
+	dialog.rgbResult = color;
+	dialog.lpCustColors = customColors;
+	dialog.Flags = CC_RGBINIT | CC_FULLOPEN;
+	if (!ChooseColorA(&dialog) || dialog.rgbResult == color)
+		return;
+	color = dialog.rgbResult;
+	HBRUSH& brush = background ? backgroundBrush : textColorBrush;
+	DeleteObject(brush);
+	brush = CreateSolidBrush(color);
+	InvalidateRect(GetDlgItem(hwnd, background ? IDC_BLANK_BACKGROUND : IDC_BLANK_TEXTCOLOR), NULL, TRUE);
+	markChanged(hwnd);
+}
 
 int PropertiesDialog::ShowDialog()
 {
@@ -636,6 +784,7 @@ bool PropertiesDialog::commit(char* error, size_t errorSize)
 	bool diskSecure = disk.ReadInt("admin", "Secure", FALSE) != 0;
 	changes.password = PreparePassword(stagedPasswd.changed ? stagedPasswd.plain : nullptr, false, disk, diskSecure);
 	changes.viewOnlyPassword = PreparePassword(stagedViewOnly.changed ? stagedViewOnly.plain : nullptr, true, disk, diskSecure);
+	changes.blankText = blankTextEdited;
 
 	DWORD result = settings->save(changes);
 	if (result != ERROR_SUCCESS) {
@@ -645,6 +794,7 @@ bool PropertiesDialog::commit(char* error, size_t errorSize)
 	SecureZeroMemory(&stagedPasswd, sizeof(stagedPasswd));
 	SecureZeroMemory(&stagedViewOnly, sizeof(stagedViewOnly));
 	rulesEdited = false;
+	blankTextEdited = false;
 	return true;
 }
 
@@ -862,12 +1012,18 @@ bool PropertiesDialog::onCommand( int command, HWND hwnd, int subcommand)
 		break;
 	case IDC_BLANK:
 	{
-		// only enable alpha blanking if blanking is enabled
-		HWND hBlank = ::GetDlgItem(hwnd, IDC_BLANK);
-		HWND hBlank2 = ::GetDlgItem(hwnd, IDC_BLANK2); //PGM
-		::EnableWindow(hBlank2, ::SendMessage(hBlank, BM_GETCHECK, 0, 0) == BST_CHECKED); //PGM
+		bool blank = IsDlgButtonChecked(hwnd, IDC_BLANK) == BST_CHECKED;
+		EnableWindow(GetDlgItem(hwnd, IDC_BLANK2), blank);
+		EnableWindow(GetDlgItem(hwnd, IDC_BLANKONCONNECT), blank);
 	}
 	break;
+	case IDC_BLANK_LOGO_BROWSE:
+		browseLogo(hwnd);
+		break;
+	case IDC_BLANK_BACKGROUND_CHANGE:
+	case IDC_BLANK_TEXTCOLOR_CHANGE:
+		chooseColor(hwnd, command);
+		break;
 
 	case IDC_CONNECT_SOCK:
 		// TightVNC 1.2.7 method
@@ -1276,6 +1432,9 @@ void PropertiesDialog::collectTab(HWND hwnd)
 		HWND hQuery = GetDlgItem(hwnd, IDQUERY);
 		settings->setQuerySetting((SendMessage(hQuery, BM_GETCHECK, 0, 0) == BST_CHECKED) ? 4 : 2);
 	}
+
+	if (GetDlgItem(hwnd, IDC_BLANKONCONNECT))
+		collectBlankPage(hwnd);
 
 	if (GetDlgItem(hwnd, IDC_AUTHREQUIRED))
 		settings->setAuthRequired(SendMessage(GetDlgItem(hwnd, IDC_AUTHREQUIRED), BM_GETCHECK, 0, 0) == BST_CHECKED);

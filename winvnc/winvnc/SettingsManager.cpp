@@ -12,6 +12,7 @@
 #include "SettingsManager.h"
 #include <common/rfb.h>
 #include "vncpasswd.h"
+#include <string>
 
 SettingsManager* SettingsManager::s_instance = NULL;
 SettingsManager* settings = nullptr;
@@ -158,6 +159,58 @@ namespace {
 			destination--;
 		*destination = L'\0';
 	}
+
+	void FormatBlankColor(COLORREF color, char* value, size_t valueSize)
+	{
+		sprintf_s(value, valueSize, "%02X%02X%02X", GetRValue(color), GetGValue(color), GetBValue(color));
+	}
+
+	// Lines end in CRLF so the file reads well in Notepad; ReadBlankTextFile drops the CR.
+	DWORD WriteBlankTextFile(const char* path, const wchar_t* text)
+	{
+		std::wstring lines;
+		for (const wchar_t* c = text; *c != L'\0'; c++) {
+			if (*c == L'\n')
+				lines += L'\r';
+			lines += *c;
+		}
+		std::string utf8;
+		if (!lines.empty()) {
+			int size = WideCharToMultiByte(CP_UTF8, 0, lines.data(), (int)lines.size(), NULL, 0, NULL, NULL);
+			if (size == 0)
+				return GetLastError();
+			utf8.resize(size);
+			WideCharToMultiByte(CP_UTF8, 0, lines.data(), (int)lines.size(), &utf8[0], size, NULL, NULL);
+		}
+		if (utf8.size() > kBlankTextFileMaxBytes)
+			return ERROR_FILE_TOO_LARGE;
+
+		char directory[MAX_PATH * 4];
+		char* name = nullptr;
+		DWORD length = GetFullPathNameA(path, sizeof(directory), directory, &name);
+		if (!length)
+			return GetLastError();
+		if (length >= sizeof(directory) || !name)
+			return ERROR_INVALID_NAME;
+		*name = '\0';
+		char temporary[MAX_PATH];
+		if (!GetTempFileNameA(directory, "nxv", 0, temporary))
+			return GetLastError();
+		HANDLE file = CreateFileA(temporary, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+		DWORD written = 0;
+		bool ok = file != INVALID_HANDLE_VALUE &&
+			WriteFile(file, utf8.data(), (DWORD)utf8.size(), &written, NULL) && written == utf8.size();
+		DWORD error = ok ? ERROR_SUCCESS : GetLastError();
+		if (file != INVALID_HANDLE_VALUE)
+			CloseHandle(file);
+		if (ok && !MoveFileExA(temporary, path, MOVEFILE_REPLACE_EXISTING)) {
+			ok = false;
+			error = GetLastError();
+		}
+		if (!ok)
+			DeleteFileA(temporary);
+		return ok ? ERROR_SUCCESS : (error ? error : ERROR_WRITE_FAULT);
+	}
 }
 
 bool SettingsManager::isPasswdSet() const
@@ -244,6 +297,8 @@ void SettingsManager::setDefaults()
 	m_pref_BlankInputsOnly = FALSE;
 	m_pref_BlankOnConnect = TRUE;
 	m_pref_BlankLogo[0] = '\0';
+	m_pref_BlankLogoSetting[0] = '\0';
+	m_pref_BlankTextFileSetting[0] = '\0';
 	m_pref_BlankText[0] = L'\0';
 	m_pref_BlankTextFileSet = false;
 	m_pref_BlankBackground = kDefaultBlankBackground;
@@ -346,6 +401,8 @@ void SettingsManager::load()
 	}
 
 	strcpy_s(m_pref_BlankLogo, resolvedBlankLogo);
+	strcpy_s(m_pref_BlankLogoSetting, blankLogo);
+	strcpy_s(m_pref_BlankTextFileSetting, blankTextFile);
 	wcscpy_s(m_pref_BlankText, blankText);
 	m_pref_BlankTextFileSet = blankTextFileSet;
 
@@ -432,6 +489,18 @@ DWORD SettingsManager::save(Changes changes)
 		return ERROR_ACCESS_DENIED;
 	}
 
+	if (changes.blankText) {
+		if (m_pref_BlankTextFileSetting[0] == '\0')
+			strcpy_s(m_pref_BlankTextFileSetting, "blank.txt");
+		char textPath[MAX_PATH * 4];
+		ResolveBlankPath(iniFile.strIniFile, m_pref_BlankTextFileSetting, textPath, sizeof(textPath));
+		if (textPath[0] == '\0')
+			return ERROR_INVALID_NAME;
+		DWORD error = WriteBlankTextFile(textPath, m_pref_BlankText);
+		if (error != ERROR_SUCCESS)
+			return error;
+	}
+
 	// Start with a snapshot of the current file so unknown and INI-only
 	// settings survive. GetTempFileName creates an empty file for first use.
 	char directory[MAX_PATH];
@@ -468,9 +537,20 @@ bool SettingsManager::writeSettings(IniFile& target, Changes changes)
 	if (changes.authHosts && !target.WriteString("admin", "AuthHosts", m_pref_authhosts))
 		return false;
 
+	char blankBackground[8], blankTextColor[8];
+	FormatBlankColor(m_pref_BlankBackground, blankBackground, sizeof(blankBackground));
+	FormatBlankColor(m_pref_BlankTextColor, blankTextColor, sizeof(blankTextColor));
+
 	// Short-circuit on the first write error. Values with no dialog control
-	// (including BlankOnConnect and FileTransferRoot) stay in the copy.
-	return target.WriteInt("admin", "FileTransferEnabled", m_pref_EnableFileTransfer) &&
+	// (such as FileTransferRoot and the legacy BlankText) stay in the copy.
+	return target.WriteInt("admin", "BlankOnConnect", m_pref_BlankOnConnect) &&
+		target.WriteString("admin", "BlankLogo", m_pref_BlankLogoSetting) &&
+		target.WriteString("admin", "BlankTextFile", m_pref_BlankTextFileSetting) &&
+		target.WriteString("admin", "BlankBackground", blankBackground) &&
+		target.WriteString("admin", "BlankTextColor", blankTextColor) &&
+		target.WriteString("admin", "BlankFont", m_pref_BlankFont) &&
+		target.WriteInt("admin", "BlankFontSize", m_pref_BlankFontSize) &&
+		target.WriteInt("admin", "FileTransferEnabled", m_pref_EnableFileTransfer) &&
 		target.WriteInt("admin", "FTUserImpersonation", m_pref_FTUserImpersonation) &&
 		target.WriteInt("admin", "BlankMonitorEnabled", m_pref_EnableBlankMonitor) &&
 		target.WriteInt("admin", "BlankInputsOnly", m_pref_BlankInputsOnly) &&

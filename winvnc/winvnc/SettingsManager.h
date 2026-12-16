@@ -35,6 +35,7 @@ public:
 		bool password = false;
 		bool viewOnlyPassword = false;
 		bool authHosts = false;
+		bool blankText = false;
 	};
 	DWORD save(Changes changes); // ERROR_SUCCESS or a Win32 error code
 	static constexpr size_t AuthHostsSize = 1280;
@@ -160,6 +161,16 @@ public:
 	void setEnableBlankMonitor(BOOL value) { m_pref_EnableBlankMonitor = value; };
 	void setBlankInputsOnly(BOOL value) { m_pref_BlankInputsOnly = value; };
 	void setBlankOnConnect(BOOL value) { m_pref_BlankOnConnect = value; };
+	// BlankLogo and BlankTextFile as written in the INI; getBlankLogo is resolved against its folder.
+	const char* getBlankLogoSetting() { return m_pref_BlankLogoSetting; };
+	void setBlankLogoSetting(const char* value) { strncpy_s(m_pref_BlankLogoSetting, value, _TRUNCATE); };
+	const char* getBlankTextFileSetting() { return m_pref_BlankTextFileSetting; };
+	// Written to BlankTextFile (blank.txt next to the INI when unset) by save with Changes.blankText.
+	void setBlankText(const wchar_t* value) { wcsncpy_s(m_pref_BlankText, value, _TRUNCATE); };
+	void setBlankBackground(COLORREF value) { m_pref_BlankBackground = value; };
+	void setBlankTextColor(COLORREF value) { m_pref_BlankTextColor = value; };
+	void setBlankFont(const char* value) { strncpy_s(m_pref_BlankFont, value, _TRUNCATE); };
+	void setBlankFontSize(int value) { m_pref_BlankFontSize = value; };
 
 	// An encrypted record is 8 binary bytes and may start with a zero byte.
 	void setPasswd(const char* record) { memcpy(m_pref_passwd, record, MAXPWLEN); }
@@ -254,6 +265,8 @@ private:
 	BOOL m_pref_BlankInputsOnly;
 	BOOL m_pref_BlankOnConnect;
 	char m_pref_BlankLogo[MAX_PATH * 4];
+	char m_pref_BlankLogoSetting[MAX_PATH * 4];
+	char m_pref_BlankTextFileSetting[MAX_PATH * 4];
 	wchar_t m_pref_BlankText[kBlankTextCapacity];
 	bool m_pref_BlankTextFileSet;
 	COLORREF m_pref_BlankBackground;

@@ -228,6 +228,17 @@
 #define IDD_FORM_administration         1272
 #define IDC_EDIT_PATH                   1273
 #define IDD_FORM_Log                    1274
+#define IDD_FORM_Blank                  211
+#define IDC_BLANKONCONNECT              1356
+#define IDC_BLANK_LOGO                  1357
+#define IDC_BLANK_LOGO_BROWSE           1358
+#define IDC_BLANK_TEXT                  1359
+#define IDC_BLANK_BACKGROUND            1360
+#define IDC_BLANK_BACKGROUND_CHANGE     1361
+#define IDC_BLANK_TEXTCOLOR             1362
+#define IDC_BLANK_TEXTCOLOR_CHANGE      1363
+#define IDC_BLANK_FONT                  1364
+#define IDC_BLANK_FONTSIZE              1365
 #define IDC_STATIC_ADMIN                1275
 #define IDC_CLEARPASSWORD               1277
 #define IDC_CHANGEPASSWORDVO            1278
@@ -354,9 +365,9 @@
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_3D_CONTROLS                     1
-#define _APS_NEXT_RESOURCE_VALUE        211
+#define _APS_NEXT_RESOURCE_VALUE        212
 #define _APS_NEXT_COMMAND_VALUE         32906
-#define _APS_NEXT_CONTROL_VALUE         1356
+#define _APS_NEXT_CONTROL_VALUE         1366
 #define _APS_NEXT_SYMED_VALUE           101
 #endif
 #endif
