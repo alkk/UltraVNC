@@ -35,7 +35,8 @@
 #define Minor
 #define Rev
 #define Build
-#define MyAppVersion GetVersionComponents(BinDir + "\nxvnc.exe", Major, Minor, Rev, Build)
+#define MyFileVersion GetVersionComponents(BinDir + "\nxvnc.exe", Major, Minor, Rev, Build)
+#define MyAppVersion Str(Major) + "." + Str(Minor) + "." + Str(Rev)
 #define ServiceName "nxvnc"
 #define FirewallRule MyAppName
 #define ConfigParent "{commonappdata}\NetXMS"
@@ -53,7 +54,7 @@ AppId=NetXMS-VNC-Server
 AppMutex=Global\nxvnc_settings
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
-VersionInfoVersion={#MyAppVersion}
+VersionInfoVersion={#MyFileVersion}
 AppPublisher=Raden Solutions
 DefaultDirName={autopf}\NetXMS\VNC Server
 DisableDirPage=yes
