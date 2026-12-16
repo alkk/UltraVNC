@@ -160,18 +160,11 @@ public:
 	void setEnableBlankMonitor(BOOL value) { m_pref_EnableBlankMonitor = value; };
 	void setBlankInputsOnly(BOOL value) { m_pref_BlankInputsOnly = value; };
 
-	void setPasswd(const char* passwd)
-	{
-		memset(m_pref_passwd, 0, sizeof(m_pref_passwd));
-		if (passwd && passwd[0] != '\0')
-			memcpy(m_pref_passwd, passwd, MAXPWLEN);
-	}
-	void setPasswdViewOnly(const char* passwd)
-	{
-		memset(m_pref_passwdViewOnly, 0, sizeof(m_pref_passwdViewOnly));
-		if (passwd && passwd[0] != '\0')
-			memcpy(m_pref_passwdViewOnly, passwd, MAXPWLEN);
-	}
+	// An encrypted record is 8 binary bytes and may start with a zero byte.
+	void setPasswd(const char* record) { memcpy(m_pref_passwd, record, MAXPWLEN); }
+	void setPasswdViewOnly(const char* record) { memcpy(m_pref_passwdViewOnly, record, MAXPWLEN); }
+	void clearPasswd() { memset(m_pref_passwd, 0, sizeof(m_pref_passwd)); }
+	void clearPasswdViewOnly() { memset(m_pref_passwdViewOnly, 0, sizeof(m_pref_passwdViewOnly)); }
 
 	void setDefaultScale(int value) { m_pref_DefaultScale = value; };
 

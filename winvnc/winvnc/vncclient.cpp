@@ -30,6 +30,7 @@
 
 // Includes
 #include "stdhdrs.h"
+#include "common/branding.h"
 
 #ifndef MOUSEEVENTF_HWHEEL
 #define MOUSEEVENTF_HWHEEL 0x01000
@@ -2069,7 +2070,7 @@ vncClientThread::run(void* arg)
 	}
 	else
 	{
-		strcpy_s(desktopname, "WinVNC");
+		strcpy_s(desktopname, NXVNC_PRODUCT_NAME);
 	}
 
 	// We add the IP address(es) to the computer name, if possible and necessary
@@ -3036,9 +3037,9 @@ vncClientThread::run(void* arg)
 						if (index > -1 && index < 100)
 						{
 							PreConnectID = m_client->m_encodemgr.m_buffer->m_desktop->sesmsg[index].ID;
-							hprconnectevent = OpenEvent(EVENT_MODIFY_STATE, FALSE, "Global\\SessionEventUltraPreConnect");
+							hprconnectevent = OpenEvent(EVENT_MODIFY_STATE, FALSE, NXVNC_EVENT_PRECONNECT);
 							HANDLE m_hFileMa = NULL;
-							m_hFileMa = OpenFileMapping(FILE_MAP_READ | FILE_MAP_WRITE, FALSE, "Global\\SessionUltraPreConnect");
+							m_hFileMa = OpenFileMapping(FILE_MAP_READ | FILE_MAP_WRITE, FALSE, NXVNC_MAPPING_PRECONNECT);
 							PVOID data = NULL;
 							if (m_hFileMa) data = MapViewOfFile(m_hFileMa, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, 0);
 							int* mydata = (int*)data;
@@ -6628,7 +6629,7 @@ bool vncClient::UnzipPossibleDirectory(LPSTR szFileName)
 			m_fFileDownloadError = true;
 			return true;
 		}
-		sprintf_s(szExtractName, "UVNCTMP%s", rnd);
+		sprintf_s(szExtractName, "NXVNCTMP%s", rnd);
 		strcat_s(szPath, MAX_PATH * 3, szExtractName);
 
 		// Create the Directory - wrap in SEH for safety

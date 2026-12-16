@@ -18,6 +18,7 @@
 ////////////////////////////
 // System headers
 #include "stdhdrs.h"
+#include "common/branding.h"
 #include <tchar.h>
 #include "mmsystem.h"
 ////////////////////////////
@@ -42,21 +43,19 @@
 #include <direct.h>
 #include <errno.h>
 #include "credentials.h"
+#include "ConfigPaths.h"
+#include "PasswordTool.h"
 
 #pragma comment (lib, "comctl32")
 
 // Application instance and name
 HINSTANCE	hAppInstance;
-const char	*szAppName = "WinVNC";
+const char	*szAppName = NXVNC_PRODUCT_NAME;
 DWORD		mainthreadId;
 char configFile[MAX_PATH] = { 0 };
 int configfileskip = 0;
 bool showSettings = false;
 char winvncFolder[MAX_PATH];
-
-// Constants for portable mode and configuration
-const char* PORTABLE_MARKER_FILE = "ultravnc.portable";
-const char* CONFIG_SUBFOLDER = "\\UltraVNC";
 
 //adzm 2009-06-20
 char* g_szRepeaterHost = NULL;
@@ -93,31 +92,6 @@ char dnsname[255];
 extern bool PreConnect;
 // UltraVNC Server winvnc.exe will also be used for helper exe
 // This allow us to minimize the number of seperate exe
-#define u16 unsigned short
-#define u32 unsigned int
-u16 getVolumeHash()
-{
-	DWORD serialNum = 0;
-
-	// Determine if this volume uses an NTFS file system.
-	GetVolumeInformation("c:\\", NULL, 0, &serialNum, NULL, NULL, NULL, 0);
-	u16 hash = (unsigned short)((serialNum + (serialNum >> 16)) & 0xFFFF);
-
-	return hash;
-}
-
-u16 getCpuHash()
-{
-	int cpuinfo[4] = { 0, 0, 0, 0 };
-	__cpuid(cpuinfo, 0);
-	u16 hash = 0;
-	u16* ptr = (u16*)(&cpuinfo[0]);
-	for (u32 i = 0; i < 8; i++)
-		hash += ptr[i];
-
-	return hash;
-}
-
 bool
 Myinit(HINSTANCE hInstance)
 {
@@ -149,16 +123,7 @@ Myinit(HINSTANCE hInstance)
 		MessageBoxSecure(NULL, sz_ID_FAILED_INIT, szAppName, MB_OK);
 		return 0;
 	}
-	unsigned char key[8] = { 23,82,107,6,35,78,88,7 };
-	SYSTEM_INFO siSysInfo;
-	GetSystemInfo(&siSysInfo);
-	key[0] = LOBYTE((siSysInfo.dwOemId + siSysInfo.dwNumberOfProcessors + siSysInfo.dwProcessorType));
-	key[1] = LOBYTE(getVolumeHash());
-	key[2] = LOBYTE(getCpuHash());
-	key[3] = HIBYTE((siSysInfo.dwOemId + siSysInfo.dwNumberOfProcessors + siSysInfo.dwProcessorType));
-	key[4] = HIBYTE(getVolumeHash());
-	key[5] = HIBYTE(getCpuHash());
-	vncSetDynKey(key);
+	vncSetMachineKey();
 	return 1;
 }
 
@@ -169,81 +134,7 @@ bool return2(bool value)
 	return value;
 }
 
-// Check if running in portable mode
-// Portable mode is detected by the presence of "ultravnc.portable" file in the application folder
-bool IsPortableMode(const char* appFolder) {
-	char portableMarker[MAX_PATH]{};
-	strcpy_s(portableMarker, appFolder);
-	strcat_s(portableMarker, "\\");
-	strcat_s(portableMarker, PORTABLE_MARKER_FILE);
-	
-	// Check if marker file exists
-	std::ifstream markerFile(portableMarker);
-	bool isPortable = markerFile.good();
-	markerFile.close();
-	
-	if (isPortable) {
-		vnclog.Print(LL_LOGSCREEN, "Portable mode detected (marker file: %s)", portableMarker);
-	}
-	
-	return isPortable;
-}
-
-// Migrate INI file from install folder to ProgramData
-// Returns true if migration was performed or file already exists in target
-bool MigrateIniToProgramData(const char* installFolderPath, const char* programDataPath) {
-	char sourceIni[MAX_PATH]{};
-	char targetIni[MAX_PATH]{};
-	char targetFolder[MAX_PATH]{};
-
-	// Build paths
-	strcpy_s(sourceIni, installFolderPath);
-	strcat_s(sourceIni, "\\");
-	strcat_s(sourceIni, INIFILE_NAME);
-
-	strcpy_s(targetIni, programDataPath);
-	strcat_s(targetIni, CONFIG_SUBFOLDER);
-	strcpy_s(targetFolder, targetIni);
-	strcat_s(targetIni, "\\");
-	strcat_s(targetIni, INIFILE_NAME);
-
-	// Check if target already exists
-	std::ifstream targetFile(targetIni);
-	if (targetFile.good()) {
-		targetFile.close();
-		vnclog.Print(LL_LOGSCREEN, "Config already exists in ProgramData: %s", targetIni);
-		return true;
-	}
-	targetFile.close();
-
-	// Check if source exists
-	std::ifstream sourceFile(sourceIni);
-	if (!sourceFile.good()) {
-		sourceFile.close();
-		vnclog.Print(LL_LOGSCREEN, "No config to migrate from install folder: %s", sourceIni);
-		return false;
-	}
-	sourceFile.close();
-
-	// Create target directory if it doesn't exist
-	if (_mkdir(targetFolder) != 0 && errno != EEXIST) {
-		vnclog.Print(LL_LOGSCREEN, "Failed to create target directory: %s (errno: %d)", targetFolder, errno);
-		return false;
-	}
-
-	// Copy the file
-	if (CopyFileA(sourceIni, targetIni, FALSE)) {
-		vnclog.Print(LL_LOGSCREEN, "Migrated config from %s to %s", sourceIni, targetIni);
-		return true;
-	}
-	else {
-		DWORD error = GetLastError();
-		vnclog.Print(LL_LOGSCREEN, "Failed to migrate config (error %d): %s -> %s", error, sourceIni, targetIni);
-		return false;
-	}
-}
-
-void extractConfig(char* szCmdLine)
+bool extractConfig(char* szCmdLine)
 {
 	// Check if running as service - check for -service in command line
 	bool isServiceMode = strstr(szCmdLine, winvncRunService) != NULL;
@@ -298,15 +189,7 @@ void extractConfig(char* szCmdLine)
 		i++;
 	}
 	if (strlen(configFile) == 0) {
-		char programdataPath[MAX_PATH]{};
-		char programdataFolder[MAX_PATH]{};
-		char programdataIni[MAX_PATH]{};
-		char appdataPath[MAX_PATH]{};
-		char appdataFolder[MAX_PATH]{};
-		char appdataIni[MAX_PATH]{};
-		// Check if running in portable mode
 		if (IsPortableMode(winvncFolder)) {
-			// Portable mode: Use install folder for config
 			strcpy_s(configFile, winvncFolder);
 			strcat_s(configFile, "\\");
 			strcat_s(configFile, INIFILE_NAME);
@@ -314,89 +197,39 @@ void extractConfig(char* szCmdLine)
 			vnclog.Print(LL_LOGSCREEN, "Portable mode: Using config file: %s", configFile);
 		}
 		else {
-			// Admin mode: Always use ProgramData (system-wide shared config)
-			// Non-admin: Hybrid mode - LocalAppData (user-specific) → ProgramData (shared fallback)
-			
-			// Get ProgramData path (system-wide) - always needed
-			SHGetFolderPathA(NULL, CSIDL_COMMON_APPDATA, NULL, 0, programdataPath);
-			strcpy_s(programdataFolder, programdataPath);
-			strcat_s(programdataFolder, CONFIG_SUBFOLDER);
-			strcpy_s(programdataIni, programdataFolder);
-			strcat_s(programdataIni, "\\");
-			strcat_s(programdataIni, INIFILE_NAME);
-
-			// Check if running as administrator or service
+			// Admin or service: the shared ProgramData config.
+			// Non-admin: the per-user LocalAppData config, else the shared one read-only.
+			ConfigLocation shared = GetConfigLocation(CSIDL_COMMON_APPDATA);
+			if (shared.ini[0] == '\0') {
+				vnclog.Print(LL_LOGSCREEN, "Cannot resolve the shared config path");
+				return false;
+			}
 			bool isAdmin = Credentials::RunningAsAdministrator(false);
-			
+
 			if (isAdmin || isServiceMode) {
-				// Admin or service always uses ProgramData, skip LocalAppData entirely
-				if (isServiceMode)
-					vnclog.Print(LL_LOGSCREEN, "Running as service: Using ProgramData config");
-				else
-					vnclog.Print(LL_LOGSCREEN, "Running as admin: Using ProgramData config");
-				
-				// Attempt to migrate from install folder to ProgramData (one-time)
-				MigrateIniToProgramData(winvncFolder, programdataPath);
-				
-				// Check if ProgramData config exists
-				std::ifstream file(programdataIni);
-				if (file.good()) {
-					strcpy_s(configFile, programdataIni);
-					vnclog.Print(LL_LOGSCREEN, "Using shared config: %s", configFile);
+				if (!IsReadableFile(shared.ini)) {
+					vnclog.Print(LL_LOGSCREEN, "No config found, creating shared config: %s", shared.ini);
+					if (!CreateSharedConfigFolder())
+						vnclog.Print(LL_LOGSCREEN, "Warning: Failed to create config folder: %s (error %lu)", shared.folder, GetLastError());
 				}
-				else {
-					// No config found, create in ProgramData
-					vnclog.Print(LL_LOGSCREEN, "No config found, creating shared config: %s", programdataIni);
-					if (_mkdir(programdataFolder) != 0 && errno != EEXIST) {
-						vnclog.Print(LL_LOGSCREEN, "Warning: Failed to create ProgramData folder: %s (errno: %d)", programdataFolder, errno);
-					}
-					strcpy_s(configFile, programdataIni);
-				}
-				showSettings = true;  // Admin can always edit
+				strcpy_s(configFile, shared.ini);
+				vnclog.Print(LL_LOGSCREEN, "Using shared config: %s", configFile);
+				showSettings = true;
 			}
 			else {
-				// Non-admin: Hybrid mode - LocalAppData (user-specific) → ProgramData (shared fallback)
-				
-				// Get LocalAppData path (user-specific)
-				SHGetFolderPathA(NULL, CSIDL_LOCAL_APPDATA, NULL, 0, appdataPath);
-				strcpy_s(appdataFolder, appdataPath);
-				strcat_s(appdataFolder, CONFIG_SUBFOLDER);
-				strcpy_s(appdataIni, appdataFolder);
-				strcat_s(appdataIni, "\\");
-				strcat_s(appdataIni, INIFILE_NAME);
-
-				// Attempt to migrate from install folder to ProgramData (one-time)
-				MigrateIniToProgramData(winvncFolder, programdataPath);
-
-				// Priority: LocalAppData → ProgramData
-				// Check for user-specific config first
-				{
-					std::ifstream file(appdataIni);
-					if (file.good()) {
-						// User has personal config in LocalAppData
-						strcpy_s(configFile, appdataIni);
-						showSettings = true;  // Users can always edit their own AppData
-						vnclog.Print(LL_LOGSCREEN, "Using user config: %s", configFile);
-					}
+				ConfigLocation user = GetConfigLocation(CSIDL_LOCAL_APPDATA);
+				if (IsReadableFile(user.ini)) {
+					strcpy_s(configFile, user.ini);
+					showSettings = true;
+					vnclog.Print(LL_LOGSCREEN, "Using user config: %s", configFile);
 				}
-				
-				// If no user config, check for shared ProgramData config
-				if (strlen(configFile) == 0) {
-					std::ifstream file(programdataIni);
-					if (file.good()) {
-						// Fallback to ProgramData (shared config)
-						strcpy_s(configFile, programdataIni);
-						// Admins can edit ProgramData, non-admins cannot
-						showSettings = isAdmin;
-						vnclog.Print(LL_LOGSCREEN, "Using shared config: %s (%s)", configFile, isAdmin ? "editable" : "read-only");
-					}
-					else {
-						// No config found - non-admin cannot create in ProgramData
-						// This shouldn't happen as admin should have created it
-						vnclog.Print(LL_LOGSCREEN, "No config found in ProgramData - admin must run winvnc first");
-						strcpy_s(configFile, programdataIni);
-						showSettings = isAdmin;
-					}
+				else {
+					if (IsReadableFile(shared.ini))
+						vnclog.Print(LL_LOGSCREEN, "Using shared config: %s (read-only)", shared.ini);
+					else
+						vnclog.Print(LL_LOGSCREEN, "No config found in ProgramData - an administrator must run nxvnc first");
+					strcpy_s(configFile, shared.ini);
+					showSettings = false;
 				}
 			}
 		}
@@ -406,6 +239,7 @@ void extractConfig(char* szCmdLine)
 		showSettings = true;
 	}
 	settings->setShowSettings(showSettings);
+	return true;
 }
 	
 
@@ -415,7 +249,6 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine2
 {
 	SetDllDirectory(TEXT(""));
 	SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
-	settings = SettingsManager::getInstance();
 
 	typedef BOOL (WINAPI *pSetProcessMitigationPolicy_t)(PROCESS_MITIGATION_POLICY, PVOID, SIZE_T);
 	HMODULE hKernel32 = GetModuleHandleA("kernel32.dll");
@@ -427,12 +260,26 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine2
 			pSetProcessMitigationPolicy(ProcessImageLoadPolicy, &policy, sizeof(policy));
 		}
 	}
-	if (GetModuleFileName(NULL, winvncFolder, MAX_PATH))
+	DWORD modulePathLen = GetModuleFileName(NULL, winvncFolder, MAX_PATH);
+	bool modulePathOk = modulePathLen != 0 && modulePathLen < MAX_PATH;
+	if (modulePathOk)
 	{
 		char* p = strrchr(winvncFolder, '\\');
 		if (p) *p = '\0';
 	}
-	extractConfig(szCmdLine2);
+
+	// Installer helpers: exact tokens, case kept, an exit code and no settings singleton.
+	if (__argc >= 2 && strcmp(__argv[1], winvncSetPasswd) == 0) {
+		if (!modulePathOk || __argc > 3)
+			return 1;
+		return RunSetPasswd(winvncFolder, __argc == 3 ? __argv[2] : NULL);
+	}
+	if (__argc >= 2 && strcmp(__argv[1], winvncSoftwarecad) == 0)
+		return __argc == 2 && vncCad::Enable_softwareCAD() ? 0 : 1;
+
+	settings = SettingsManager::getInstance();
+	if (!extractConfig(szCmdLine2))
+		return return2(1);
 
 	// Load language DLL early - before any localization strings are used
 	{
@@ -447,25 +294,17 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine2
 		
 		if (_stricmp(savedLanguage, "en") != 0) {
 			// Try to load language DLL from languages subfolder first
-			sprintf_s(szCurrentDir_vnclangdll, "%s\\languages\\winvnclang_%s.dll", winvncFolder, savedLanguage);
+			sprintf_s(szCurrentDir_vnclangdll, "%s\\languages\\" NXVNC_LANG_DLL_PREFIX "%s.dll", winvncFolder, savedLanguage);
 			HMODULE hLangDLL = LoadLibrary(szCurrentDir_vnclangdll);
 			
 			if (hLangDLL) {
 				hInstResDLL = hLangDLL;
 			} else {
 				// Fallback: try root folder
-				sprintf_s(szCurrentDir_vnclangdll, "%s\\winvnclang_%s.dll", winvncFolder, savedLanguage);
+				sprintf_s(szCurrentDir_vnclangdll, "%s\\" NXVNC_LANG_DLL_PREFIX "%s.dll", winvncFolder, savedLanguage);
 				hLangDLL = LoadLibrary(szCurrentDir_vnclangdll);
-				if (hLangDLL) {
+				if (hLangDLL)
 					hInstResDLL = hLangDLL;
-				} else {
-					// Fallback: try old single language DLL (vnclang_server.dll)
-					sprintf_s(szCurrentDir_vnclangdll, "%s\\vnclang_server.dll", winvncFolder);
-					hLangDLL = LoadLibrary(szCurrentDir_vnclangdll);
-					if (hLangDLL) {
-						hInstResDLL = hLangDLL;
-					}
-				}
 			}
 		}
 		
@@ -568,7 +407,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine2
 			if (strncmp(&szCmdLine[i], winvncKill, strlen(winvncKill)) == 0)
 			{
 				static HANDLE		hShutdownEventTmp;
-				hShutdownEventTmp = OpenEvent(EVENT_ALL_ACCESS, FALSE, "Global\\SessionEventUltra");
+				hShutdownEventTmp = OpenEvent(EVENT_ALL_ACCESS, FALSE, NXVNC_EVENT_SESSION);
 				SetEvent(hShutdownEventTmp);
 				CloseHandle(hShutdownEventTmp);
 
@@ -581,60 +420,6 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine2
 					PostMessage(hservwnd, WM_COMMAND, ID_CLOSE_SILENT, 0);
 					PostMessage(hservwnd, WM_CLOSE, 0, 0);
 				}
-				return return2(0);
-			}
-
-			if (strncmp(&szCmdLine[i], winvncopenhomepage, strlen(winvncopenhomepage)) == 0)
-			{
-				Open_homepage();
-				return return2(0);
-			}
-
-			if (strncmp(&szCmdLine[i], winvncopenforum, strlen(winvncopenforum)) == 0)
-			{
-				Open_forum();
-				return return2(0);
-			}
-
-			if (strncmp(&szCmdLine[i], winvncopengithub, strlen(winvncopengithub)) == 0)
-			{
-				Open_github();
-				return return2(0);
-			}
-
-			if (strncmp(&szCmdLine[i], winvncopenmastodon, strlen(winvncopenmastodon)) == 0)
-			{
-				Open_mastodon();
-				return return2(0);
-			}
-
-			if (strncmp(&szCmdLine[i], winvncopenbluesky, strlen(winvncopenbluesky)) == 0)
-			{
-				Open_bluesky();
-				return return2(0);
-			}
-
-			if (strncmp(&szCmdLine[i], winvncopenfacebook, strlen(winvncopenfacebook)) == 0)
-			{
-				Open_facebook();
-				return return2(0);
-			}
-
-			if (strncmp(&szCmdLine[i], winvncopenxtwitter, strlen(winvncopenxtwitter)) == 0)
-			{
-				Open_xtwitter();
-				return return2(0);
-			}
-
-			if (strncmp(&szCmdLine[i], winvncopenreddit, strlen(winvncopenreddit)) == 0)
-			{
-				Open_reddit();
-				return return2(0);
-			}
-
-			if (strncmp(&szCmdLine[i], winvncopenopenhub, strlen(winvncopenopenhub)) == 0)
-			{
-				Open_openhub();
 				return return2(0);
 			}
 
@@ -683,12 +468,6 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine2
 				UltraVNCService::Reboot_with_force_reboot_elevated();
 				return return2(0);
 			}
-			if (strncmp(&szCmdLine[i], winvncSoftwarecad, strlen(winvncSoftwarecad)) == 0)
-			{
-				vncCad::Enable_softwareCAD();
-				return return2(0);
-			}
-
 			if (strncmp(&szCmdLine[i], winvncdelSoftwarecad, strlen(winvncdelSoftwarecad)) == 0)
 			{
 				vncCad::delete_softwareCAD();
@@ -1368,7 +1147,7 @@ int WinVNCAppMain()
 
 	// sf@2007 - New impersonation thread stuff for Tray icon & menu
 	// Subscribe to shutdown event
-	hShutdownEvent = OpenEvent(EVENT_ALL_ACCESS, FALSE, "Global\\SessionEventUltra");
+	hShutdownEvent = OpenEvent(EVENT_ALL_ACCESS, FALSE, NXVNC_EVENT_SESSION);
 	if (hShutdownEvent) ResetEvent(hShutdownEvent);
 	//vnclog.Print(LL_STATE, VNCLOG("***************** SDEvent created \n"));
 	// Create the timer that looks periodicaly for shutdown event

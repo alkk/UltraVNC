@@ -20,7 +20,6 @@
 #include "../common/Hyperlinks.h"
 #include "winvnc.h"
 #include "vncabout.h"
-extern char configFile[256];
 
 //	[v1.0.2-jp1 fix] Load resouce from dll
 extern HINSTANCE	hInstResDLL;
@@ -248,7 +247,7 @@ vncAbout::DialogProc(HWND hwnd,
 			_this->m_dlgvisible = TRUE;
             char version[50]{};
 			char title[256]{};
-			strcpy_s(title, "UltraVNC Server -");
+			strcpy_s(title, "NetXMS VNC Server ");
 			strcat_s(title, GetVersionFromResource(version));
 #ifndef _X64
             strcat_s(title, " - x86");
@@ -257,10 +256,8 @@ vncAbout::DialogProc(HWND hwnd,
 #endif
 			SetDlgItemText(hwnd, IDC_VERSION, title);
 
-            const long lszConfigFileSize = 256;
-            char szConfigFile[lszConfigFileSize];
-
-            _snprintf_s(szConfigFile, lszConfigFileSize - 1, "Config file: %ls", configFile);
+            char szConfigFile[MAX_PATH + 16];
+            _snprintf_s(szConfigFile, sizeof(szConfigFile), _TRUNCATE, "Config file: %s", configFile);
             SetDlgItemText(hwnd, IDC_CONFIG_FILE, szConfigFile);
 			return TRUE;
 		}
@@ -280,7 +277,7 @@ vncAbout::DialogProc(HWND hwnd,
 		}
         case IDC_WWW:
         {
-            ShellExecute(GetDesktopWindow(), "open", "https://uvnc.com/", "", 0, SW_SHOWNORMAL);
+            ShellExecute(GetDesktopWindow(), "open", "https://github.com/netxms/vnc-server", "", 0, SW_SHOWNORMAL);
             return TRUE;
         }
 

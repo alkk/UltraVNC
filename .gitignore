@@ -26,7 +26,8 @@ compile_commands.json
 *.msix
 *.msm
 *.msp
-installer/raden/
+/installer/bundle/*
+!/installer/bundle/README.md
 installer/setupfile/
 
 # Local dependencies

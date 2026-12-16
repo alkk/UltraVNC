@@ -58,33 +58,41 @@ IniFile::ReadString(const char*key1, const char*key2,char *value,int valuesize)
 	GetPrivateProfileString(key1,key2, "",value,valuesize,strIniFile);
 }
 
-void
+bool
 IniFile::ReadPassword(char *value,int valuesize)
 {
-	GetPrivateProfileStruct("UltraVNC","passwd",value,8,strIniFile);
-}
-
-void
-IniFile::ReadPasswordViewOnly(char *value,int valuesize) //PGM
-{ 
-	GetPrivateProfileStruct("UltraVNC","passwd2",value,8,strIniFile); //PGM
+	return FALSE != GetPrivateProfileStruct(NXVNC_INI_SECTION,"passwd",value,8,strIniFile);
 }
 
 bool
-IniFile::WritePassword(char *value)
+IniFile::ReadPasswordViewOnly(char *value,int valuesize) //PGM
+{ 
+	return FALSE != GetPrivateProfileStruct(NXVNC_INI_SECTION,"passwd2",value,8,strIniFile); //PGM
+}
+
+bool
+IniFile::WritePassword(const char *value)
 {
-	if (strlen(value) == 0)
-		return (FALSE != WritePrivateProfileStruct("UltraVNC", "passwd", NULL, 8, strIniFile));
-	return (FALSE != WritePrivateProfileStruct("UltraVNC","passwd", value,8,strIniFile));
+	return (FALSE != WritePrivateProfileStruct(NXVNC_INI_SECTION,"passwd", (LPVOID)value,8,strIniFile));
 }
 
 bool 
-IniFile::WritePasswordViewOnly(char*value)
+IniFile::WritePasswordViewOnly(const char*value)
 { 
-	if (strlen(value) == 0)
-		return (FALSE != WritePrivateProfileStruct("UltraVNC", "passwd2", NULL, 8, strIniFile));
-	return (FALSE != WritePrivateProfileStruct("UltraVNC","passwd2", value,8,strIniFile));
+	return (FALSE != WritePrivateProfileStruct(NXVNC_INI_SECTION,"passwd2", (LPVOID)value,8,strIniFile));
 } 
+
+bool
+IniFile::ClearPassword()
+{
+	return (FALSE != WritePrivateProfileString(NXVNC_INI_SECTION, "passwd", NULL, strIniFile));
+}
+
+bool
+IniFile::ClearPasswordViewOnly()
+{
+	return (FALSE != WritePrivateProfileString(NXVNC_INI_SECTION, "passwd2", NULL, strIniFile));
+}
 
 bool IniFile::IsWritable()
 {
@@ -98,11 +106,11 @@ bool IniFile::IsWritable()
 void
 IniFile::ReadHash(char* value, int valuesize)
 {
-	GetPrivateProfileStruct("UltraVNC", "hash", value, valuesize, strIniFile);
+	GetPrivateProfileStruct(NXVNC_INI_SECTION, "hash", value, valuesize, strIniFile);
 }
 
 bool
 IniFile::WriteHash(char* value, int valuesize)
 {
-	return (FALSE != WritePrivateProfileStruct("UltraVNC", "hash", value, valuesize, strIniFile));
+	return (FALSE != WritePrivateProfileStruct(NXVNC_INI_SECTION, "hash", value, valuesize, strIniFile));
 }

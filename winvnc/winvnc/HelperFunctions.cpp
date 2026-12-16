@@ -10,6 +10,7 @@
 
 
 #include <algorithm>
+#include "common/branding.h"
 #include "stdhdrs.h"
 #include "common/inifile.h"
 #include <cctype>
@@ -25,55 +26,10 @@
 //	Runas is standard OS, so no security risk
 
 HWND G_MENU_HWND = NULL;
-char* MENU_CLASS_NAME = "WinVNC Tray Icon";
+char* MENU_CLASS_NAME = NXVNC_TRAY_CLASS;
 bool ClientTimerReconnect = false;
 bool allowMultipleInstances = false;
 extern HINSTANCE	hInstResDLL;
-
-void Open_homepage()
-{
-	ShellExecute(0, "open", "https://uvnc.com/", 0, 0, 1);
-}
-
-void Open_forum()
-{
-	ShellExecute(0, "open", "https://forum.uvnc.com/", 0, 0, 1);
-}
-
-void Open_github()
-{
-	ShellExecute(0, "open", "https://github.com/ultravnc", 0, 0, 1);
-}
-
-void Open_mastodon()
-{
-	ShellExecute(0, "open", "https://mastodon.social/@ultravnc", 0, 0, 1);
-}
-
-void Open_bluesky()
-{
-	ShellExecute(0, "open", "https://bsky.app/profile/ultravnc.bsky.social", 0, 0, 1);
-}
-
-void Open_facebook()
-{
-	ShellExecute(0, "open", "https://www.facebook.com/ultravnc1", 0, 0, 1);
-}
-
-void Open_xtwitter()
-{
-	ShellExecute(0, "open", "https://x.com/ultravnc1", 0, 0, 1);
-}
-
-void Open_reddit()
-{
-	ShellExecute(0, "open", "https://www.reddit.com/r/ultravnc", 0, 0, 1);
-}
-
-void Open_openhub()
-{
-	ShellExecute(0, "open", "https://openhub.net/p/ultravnc", 0, 0, 1);
-}
 
 namespace serviceHelpers {
 	void Set_stop_service_as_admin() {
@@ -470,16 +426,16 @@ namespace desktopSelector {
 }
 
 namespace postHelper {
-	UINT MENU_ADD_CLIENT_MSG = RegisterWindowMessage("WinVNC.AddClient.Message");
-	UINT MENU_REPEATER_ID_MSG = RegisterWindowMessage("WinVNC.AddRepeaterID.Message");
-	UINT MENU_AUTO_RECONNECT_MSG = RegisterWindowMessage("WinVNC.AddAutoClient.Message");
-	UINT MENU_STOP_RECONNECT_MSG = RegisterWindowMessage("WinVNC.AddStopClient.Message");
-	UINT MENU_STOP_ALL_RECONNECT_MSG = RegisterWindowMessage("WinVNC.AddStopAllClient.Message");
-	UINT MENU_ADD_CLIENT_MSG_INIT = RegisterWindowMessage("WinVNC.AddClient.Message.Init");
-	UINT MENU_ADD_CLIENT6_MSG_INIT = RegisterWindowMessage("WinVNC.AddClient6.Message.Init");
-	UINT MENU_ADD_CLIENT6_MSG = RegisterWindowMessage("WinVNC.AddClient6.Message");
-	UINT MENU_TRAYICON_BALLOON_MSG = RegisterWindowMessage("WinVNC.TrayIconBalloon2.Message");
-	UINT FileTransferSendPacketMessage = RegisterWindowMessage("UltraVNC.Viewer.FileTransferSendPacketMessage");
+	UINT MENU_ADD_CLIENT_MSG = RegisterWindowMessage(NXVNC_WINDOW_MESSAGE("AddClient.Message"));
+	UINT MENU_REPEATER_ID_MSG = RegisterWindowMessage(NXVNC_WINDOW_MESSAGE("AddRepeaterID.Message"));
+	UINT MENU_AUTO_RECONNECT_MSG = RegisterWindowMessage(NXVNC_WINDOW_MESSAGE("AddAutoClient.Message"));
+	UINT MENU_STOP_RECONNECT_MSG = RegisterWindowMessage(NXVNC_WINDOW_MESSAGE("AddStopClient.Message"));
+	UINT MENU_STOP_ALL_RECONNECT_MSG = RegisterWindowMessage(NXVNC_WINDOW_MESSAGE("AddStopAllClient.Message"));
+	UINT MENU_ADD_CLIENT_MSG_INIT = RegisterWindowMessage(NXVNC_WINDOW_MESSAGE("AddClient.Message.Init"));
+	UINT MENU_ADD_CLIENT6_MSG_INIT = RegisterWindowMessage(NXVNC_WINDOW_MESSAGE("AddClient6.Message.Init"));
+	UINT MENU_ADD_CLIENT6_MSG = RegisterWindowMessage(NXVNC_WINDOW_MESSAGE("AddClient6.Message"));
+	UINT MENU_TRAYICON_BALLOON_MSG = RegisterWindowMessage(NXVNC_WINDOW_MESSAGE("TrayIconBalloon2.Message"));
+	UINT FileTransferSendPacketMessage = RegisterWindowMessage(NXVNC_WINDOW_MESSAGE("FileTransferSendPacket.Message"));
 
 	in6_addr G_LPARAM_IN6 = {};
 

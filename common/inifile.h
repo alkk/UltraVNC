@@ -14,7 +14,9 @@
 #if (!defined(_WINVNC_INIFILE))
 #define _WINVNC_INIFILE
 
-	#define INIFILE_NAME "ultravnc.ini"
+#include "branding.h"
+
+	#define INIFILE_NAME NXVNC_INI_NAME
 
 class IniFile
 {
@@ -30,13 +32,15 @@ public:
 	IniFile();
 	~IniFile();
 	bool WriteString(const char*key1, const char*key2,char *value);
-	bool WritePassword(char*value);
-	bool WritePasswordViewOnly(char*value); //PGM
+	bool WritePassword(const char*value);
+	bool WritePasswordViewOnly(const char*value); //PGM
+	bool ClearPassword();
+	bool ClearPasswordViewOnly();
 	bool WriteInt(const char*key1, const char*key2,int value);
 	int ReadInt(const char*key1, const char*key2,int Defaultvalue);
 	void ReadString(const char*key1, const char*key2,char *value,int valuesize);
-	void ReadPassword(char *value,int valuesize);
-	void ReadPasswordViewOnly(char *value,int valuesize); //PGM
+	bool ReadPassword(char *value,int valuesize);
+	bool ReadPasswordViewOnly(char *value,int valuesize); //PGM
 
 	void setIniFile(char* iniFile);
 

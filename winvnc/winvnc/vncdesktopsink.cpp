@@ -10,6 +10,7 @@
 
 
 #include "winvnc.h"
+#include "common/branding.h"
 #include "vncserver.h"
 #include "vncdesktop.h"
 #include <string.h>
@@ -418,7 +419,7 @@ vncDesktop::InitWindow()
 
 	// And create a window
 	m_hwnd = CreateWindow(szDesktopSink,
-				"WinVNC",
+				NXVNC_SERVICE_NAME,
 				WS_OVERLAPPEDWINDOW,
 				CW_USEDEFAULT,
 				CW_USEDEFAULT,

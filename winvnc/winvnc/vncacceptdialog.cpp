@@ -100,7 +100,6 @@ BOOL CALLBACK vncAcceptDialog::vncAcceptDlgProc(HWND hwnd,
 	// dealing with. But we can get a pseudo-this from the parameter to
 	// WM_INITDIALOG, which we therafter store with the window and retrieve
 	// as follows:
-	 static HBITMAP hbmBkGnd = NULL;
      vncAcceptDialog *_this = helper::SafeGetWindowUserData<vncAcceptDialog>(hwnd);
 	switch (uMsg) {
 		// Dialog has just been created
@@ -119,7 +118,7 @@ BOOL CALLBACK vncAcceptDialog::vncAcceptDlgProc(HWND hwnd,
 			strcpy_s(baseMsg, settings->getAccept_reject_mesg());
 
 			if (strlen(baseMsg) == 0) 
-				strcpy_s(baseMsg,"UltraVNC Server has received an incoming connection from");
+				strcpy_s(baseMsg,"NetXMS VNC Server has received an incoming connection from");
 
 			// Base accept/reject message is in the system/INI code page (CP_ACP).
 			// The infoMsg is either UTF-8 (new Unicode path) or CP_ACP (legacy viewer).
@@ -138,14 +137,6 @@ BOOL CALLBACK vncAcceptDialog::vncAcceptDlgProc(HWND hwnd,
 			wchar_t wIpAddress[256] = { 0 };
 			MultiByteToWideChar(CP_ACP, 0, _this->m_ipAddress, -1, wIpAddress, _countof(wIpAddress));
 			SetDlgItemTextW(hwnd, IDC_ACCEPT_IP, wIpAddress);
-
-			{
-			char mycommand[MAX_PATH];	
-			strcpy_s(mycommand, winvncFolder);
-			strcat_s(mycommand,"\\mylogo.bmp");
-			hbmBkGnd = (HBITMAP)LoadImage(NULL, mycommand, IMAGE_BITMAP, 0, 0,LR_LOADFROMFILE);
-			}
-			SendMessage(GetDlgItem(hwnd, IDC_ACCEPTLOGO),STM_SETIMAGE,IMAGE_BITMAP,(LPARAM)(HBITMAP)hbmBkGnd);
 
 			if (SetTimer(hwnd, 1, 1000, NULL) == 0)
 			{
@@ -228,7 +219,6 @@ BOOL CALLBACK vncAcceptDialog::vncAcceptDlgProc(HWND hwnd,
 
 		// Window is being destroyed!  (Should never happen)
 	case WM_DESTROY:
-		DeleteObject(hbmBkGnd);
 		EndDialog(hwnd, IDREJECT);
 		return TRUE;
 	}

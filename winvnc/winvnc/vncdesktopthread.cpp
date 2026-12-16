@@ -10,6 +10,7 @@
 
 
 #include "vncdesktopthread.h"
+#include "common/branding.h"
 #include "vncOSVersion.h"
 #include "SettingsManager.h"
 #include <algorithm>
@@ -679,7 +680,7 @@ vncDesktopThread::run_undetached(void *arg)
 	
 	// Switch back into our home desktop, under NT (no effect under 9x)
 	//TAG14
-	HWND mywin=FindWindow("blackscreen",NULL);
+	HWND mywin=FindWindow(NXVNC_BLACKSCREEN_CLASS,NULL);
 	if (mywin)
 		SendMessage(mywin,WM_CLOSE, 0, 0);
 	g_DesktopThread_running=false;

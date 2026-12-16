@@ -11,6 +11,7 @@
 #pragma warning(push)
 #pragma warning(disable: 4996)
 #include "cadthread.h"
+#include "common/branding.h"
 #include "Localization.h"
 #include "SettingsManager.h"
 #include "credentials.h"
@@ -38,24 +39,25 @@ bool vncCad::ISUACENabled()
 	return false;
 }
 
-void vncCad::Enable_softwareCAD()
+bool vncCad::Enable_softwareCAD()
 {
 	HKEY hkLocal, hkLocalKey;
 	DWORD dw;
 	if (RegCreateKeyEx(HKEY_LOCAL_MACHINE, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies",
 		0, REG_NONE, REG_OPTION_NON_VOLATILE, KEY_READ, NULL, &hkLocal, &dw) != ERROR_SUCCESS)
-		return;
+		return false;
 
 	if (RegOpenKeyEx(hkLocal, "System", 0, KEY_WRITE | KEY_READ,
 		&hkLocalKey) != ERROR_SUCCESS) {
 		RegCloseKey(hkLocal);
-		return;
+		return false;
 	}
 	LONG pref;
 	pref = 1;
-	RegSetValueEx(hkLocalKey, "SoftwareSASGeneration", 0, REG_DWORD, (LPBYTE)&pref, sizeof(pref));
+	LONG result = RegSetValueEx(hkLocalKey, "SoftwareSASGeneration", 0, REG_DWORD, (LPBYTE)&pref, sizeof(pref));
 	RegCloseKey(hkLocalKey);
 	RegCloseKey(hkLocal);
+	return result == ERROR_SUCCESS;
 }
 
 void vncCad::delete_softwareCAD()
@@ -169,7 +171,7 @@ DWORD WINAPI vncCad::Cadthread(LPVOID lpParam)
 {
 	//SET THREAD in CURRENT INPUTDESKTOP
 	HANDLE	hShutdownEventcad;
-	hShutdownEventcad = OpenEvent(EVENT_MODIFY_STATE, FALSE, "Global\\SessionEventUltraCad");
+	hShutdownEventcad = OpenEvent(EVENT_MODIFY_STATE, FALSE, NXVNC_EVENT_CAD);
 	//Switch to InputDesktop
 	HDESK desktop = NULL;
 	desktop = OpenInputDesktop(0, FALSE,
@@ -221,7 +223,7 @@ gotome:
 	//Tell service to call sendSas()
 	if (OSversion.dwMajorVersion >= 6) {
 		if (hShutdownEventcad == NULL)
-			hShutdownEventcad = OpenEvent(EVENT_MODIFY_STATE, FALSE, "Global\\SessionEventUltraCad");
+			hShutdownEventcad = OpenEvent(EVENT_MODIFY_STATE, FALSE, NXVNC_EVENT_CAD);
 		if (hShutdownEventcad != NULL)
 			SetEvent(hShutdownEventcad);
 	}

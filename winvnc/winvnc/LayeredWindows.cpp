@@ -10,6 +10,7 @@
 
 
 #include "stdhdrs.h"
+#include "common/branding.h"
 #if !defined(AFX_STDAFX_H__A9DB83DB_A9FD_11D0_BFD1_444553540000__INCLUDED_)
 #define AFX_STDAFX_H__A9DB83DB_A9FD_11D0_BFD1_444553540000__INCLUDED_
 #if _MSC_VER > 1000
@@ -477,10 +478,10 @@ HWND LayeredWindows::create_black_window(void)
     wndClass.hCursor = LoadCursor(NULL, IDC_ARROW);
     wndClass.hbrBackground = (HBRUSH)GetStockObject(GRAY_BRUSH);
     wndClass.lpszMenuName = NULL;
-    wndClass.lpszClassName = "blackscreen";
+    wndClass.lpszClassName = NXVNC_BLACKSCREEN_CLASS;
     RegisterClassEx(&wndClass);
 
-    HWND hwnd = CreateWindowEx(WS_EX_TOOLWINDOW, "blackscreen", "blackscreen",
+    HWND hwnd = CreateWindowEx(WS_EX_TOOLWINDOW, NXVNC_BLACKSCREEN_CLASS, NXVNC_BLACKSCREEN_CLASS,
         WS_POPUP | WS_CLIPSIBLINGS | WS_CLIPCHILDREN,
         GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN),
         GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_CYVIRTUALSCREEN),
@@ -650,10 +651,10 @@ bool LayeredWindows::create_border_window(RECT rect)
     wndClass.hCursor = LoadCursor(NULL, IDC_ARROW);
     wndClass.hbrBackground = CreateSolidBrush(RGB(255, 255, 255));
     wndClass.lpszMenuName = NULL;
-    wndClass.lpszClassName = "borderscreen";
+    wndClass.lpszClassName = NXVNC_BORDERSCREEN_CLASS;
 
     RegisterClassEx(&wndClass);
-    hwnd = CreateWindowEx(WS_EX_TOOLWINDOW, "borderscreen", "borderscreen",
+    hwnd = CreateWindowEx(WS_EX_TOOLWINDOW, NXVNC_BORDERSCREEN_CLASS, NXVNC_BORDERSCREEN_CLASS,
         WS_POPUP | WS_CLIPSIBLINGS | WS_CLIPCHILDREN,
         CW_USEDEFAULT, CW_USEDEFAULT, rect.right - rect.left, rect.bottom - rect.top, NULL, NULL, hInst, NULL);
     typedef DWORD(WINAPI* PSLWA)(HWND, DWORD, BYTE, DWORD);
@@ -711,7 +712,7 @@ bool LayeredWindows::SetBlankMonitor(bool enabled, bool blankMonitorEnabled, boo
                 Sleep(40);
                 mouse_event(MOUSEEVENTF_MOVE, 0, -1, 0, NULL);
                 //Just in case video driver state was changed
-                HWND Blackhnd = FindWindow(("blackscreen"), 0);
+                HWND Blackhnd = FindWindow((NXVNC_BLACKSCREEN_CLASS), 0);
                 if (Blackhnd)
                     PostMessage(Blackhnd, WM_CLOSE, 0, 0);
                 black_window_active = false;
@@ -732,7 +733,7 @@ bool LayeredWindows::SetBlankMonitor(bool enabled, bool blankMonitorEnabled, boo
                 black_window_active = true;
             }
             else {
-                HWND Blackhnd = FindWindow(("blackscreen"), 0);
+                HWND Blackhnd = FindWindow((NXVNC_BLACKSCREEN_CLASS), 0);
                 if (Blackhnd)
                     PostMessage(Blackhnd, WM_CLOSE, 0, 0);
                 black_window_active = false;
@@ -757,7 +758,7 @@ void LayeredWindows::SetBorderWindow(bool enabled, RECT rect, char* infoMsg, boo
             CloseHandle(ThreadHandle2);
     }
     else {
-        HWND Blackhnd = FindWindow(("borderscreen"), 0);
+        HWND Blackhnd = FindWindow((NXVNC_BORDERSCREEN_CLASS), 0);
         if (Blackhnd)
             PostMessage(Blackhnd, WM_CLOSE, 0, 0);
     }

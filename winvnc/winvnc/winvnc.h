@@ -36,6 +36,7 @@ extern HINSTANCE	hAppInstance;
 extern const char	*szAppName;
 extern DWORD		mainthreadId;
 extern char winvncFolder[MAX_PATH];
+extern char configFile[MAX_PATH];
 
 // Main UltraVNC Server routine
 
@@ -75,6 +76,7 @@ const char winvncInstallServiceHelper[]		= "-installhelper";
 const char winvncUnInstallServiceHelper[]	= "-uninstallhelper";
 
 const char winvncSoftwarecad[]				= "-softwarecad";
+const char winvncSetPasswd[]				= "-setpasswd";
 const char winvncSoftwarecadHelper[]		= "-softwarecadhelper";
 
 const char winvncRebootSafe[]				= "-rebootsafemode";
@@ -87,15 +89,7 @@ const char winvncdelSoftwarecad[]			= "-delsoftwarecad";
 const char winvncdelSoftwarecadHelper[]		= "-delsoftwarecadhelper";
 
 const char winvncKill[]						= "-kill";
-const char winvncopenhomepage[]				= "-openhomepage";
-const char winvncopenforum[]				= "-openforum";
-const char winvncopengithub[]				= "-opengithub";
-const char winvncopenmastodon[]				= "-openmastodon";
-const char winvncopenbluesky[]				= "-openbluesky";
-const char winvncopenfacebook[]				= "-openfacebook";
-const char winvncopenxtwitter[]				= "-openxtwitter";
-const char winvncopenreddit[]				= "-openreddit";
-const char winvncopenopenhub[]				= "-openopenhub";
 
 // Usage string
-const char winvncUsageText[]		= "winvnc [-sc_prompt] [-sc_exit] [-id:????] [-stopreconnect][-autoreconnect[ ID:????]] [-connect host[:display]] [-connect host[::port]] [-repeater host[:port]][-run]\n";
+const char winvncUsageText[]		= "nxvnc [-sc_prompt] [-sc_exit] [-id:????] [-stopreconnect][-autoreconnect[ ID:????]] [-connect host[:display]] [-connect host[::port]] [-repeater host[:port]][-run]\n"
+	"nxvnc -setpasswd [password|-random]\n";

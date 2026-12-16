@@ -518,7 +518,7 @@ bool CMiniZipNG::UnZipDirectory(LPCWSTR szExtractPath, LPCWSTR szZipPath)
         MZ_DEBUG(L"[MiniZipNG] Abort requested - cleaning up partial extraction\n");
         // Delete the partially extracted folder
         WCHAR szExtractDirW[MAX_PATH * 4];
-        // szExtractPath is like "C:\temp\UVNCTMP12345678", extract just the folder name
+        // szExtractPath is like "C:\temp\NXVNCTMP12345678", extract just the folder name
         const WCHAR* pLastSlash = wcsrchr(szExtractPath, L'\\');
         if (pLastSlash)
         {

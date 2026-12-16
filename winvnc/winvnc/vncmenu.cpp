@@ -17,6 +17,7 @@
 // Implementation of a system Tray icon & menu for UltraVNC Server
 
 #include "stdhdrs.h"
+#include "common/branding.h"
 #include "winvnc.h"
 #include "vncconndialog.h"
 #include <lmcons.h>
@@ -56,15 +57,6 @@ extern bool	fShutdownOrdered;
 static BOOL AeroWasEnabled = FALSE;
 
 static unsigned int WM_TASKBARCREATED = 0;
-void Open_homepage();
-void Open_forum();
-void Open_github();
-void Open_mastodon();
-void Open_bluesky();
-void Open_facebook();
-void Open_xtwitter();
-void Open_reddit();
-void Open_openhub();
 
 //HACK to use name in autoreconnect from service with dyn dns
 extern char dnsname[255];
@@ -245,18 +237,10 @@ vncMenu::vncMenu(vncServer* server)
 //	m_winvnc_icon = LoadIcon(hAppInstance, MAKEINTRESOURCE(IDI_WINVNC));
 //	m_flash_icon = LoadIcon(hAppInstance, MAKEINTRESOURCE(IDI_FLASH));
 	{
-		m_winvnc_icon = (HICON)LoadImage(NULL, "icon1.ico", IMAGE_ICON, GetSystemMetrics(SM_CXSMICON),
-			GetSystemMetrics(SM_CYSMICON), LR_LOADFROMFILE | LR_DEFAULTCOLOR);
-		m_flash_icon = (HICON)LoadImage(NULL, "icon2.ico", IMAGE_ICON, GetSystemMetrics(SM_CXSMICON),
-			GetSystemMetrics(SM_CYSMICON), LR_LOADFROMFILE | LR_DEFAULTCOLOR);
-		// [v1.0.2-jp1 fix]
-		//if (!m_winvnc_icon) m_winvnc_icon=(HICON)LoadImage(hAppInstance, MAKEINTRESOURCE(IDI_WINVNC), IMAGE_ICON,
-		if (!m_winvnc_icon) m_winvnc_icon = (HICON)LoadImage(hInstResDLL, MAKEINTRESOURCE(IDI_WINVNC), IMAGE_ICON,
+		m_winvnc_icon = (HICON)LoadImage(hInstResDLL, MAKEINTRESOURCE(IDI_WINVNC), IMAGE_ICON,
 			GetSystemMetrics(SM_CXSMICON),
 			GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR);
-		// [v1.0.2-jp1 fix]
-		//if (!m_flash_icon) m_flash_icon=(HICON)LoadImage(hAppInstance, MAKEINTRESOURCE(IDI_FLASH), IMAGE_ICON,
-		if (!m_flash_icon) m_flash_icon = (HICON)LoadImage(hInstResDLL, MAKEINTRESOURCE(IDI_FLASH), IMAGE_ICON,
+		m_flash_icon = (HICON)LoadImage(hInstResDLL, MAKEINTRESOURCE(IDI_FLASH), IMAGE_ICON,
 			GetSystemMetrics(SM_CXSMICON),
 			GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR);
 	}
@@ -384,9 +368,9 @@ void vncMenu::addMenus()
 		settings->getAllowShutdown() ? MF_ENABLED : MF_GRAYED);
 
 	if (settings->RunningFromExternalService())
-		ModifyMenu(m_hmenu, ID_CLOSE, MF_BYCOMMAND | MF_STRING, ID_CLOSE, "Restart UltraVNC Server");
+		ModifyMenu(m_hmenu, ID_CLOSE, MF_BYCOMMAND | MF_STRING, ID_CLOSE, "Restart NetXMS VNC Server");
 	else
-		ModifyMenu(m_hmenu, ID_CLOSE, MF_BYCOMMAND | MF_STRING, ID_CLOSE, "Shutdown UltraVNC Server");
+		ModifyMenu(m_hmenu, ID_CLOSE, MF_BYCOMMAND | MF_STRING, ID_CLOSE, "Shutdown NetXMS VNC Server");
 	EnableMenuItem(m_hmenu, ID_KILLCLIENTS,
 		settings->getAllowEditClients() ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(m_hmenu, ID_OUTGOING_CONN,
@@ -418,7 +402,7 @@ BOOL vncMenu::DeleteNotificationIcon()
 
 void vncMenu::setToolTip()
 {
-	LoadStringW(hInstResDLL, IDI_WINVNC, m_tooltip, sizeof(m_tooltip));
+	LoadStringW(hInstResDLL, IDI_WINVNC, m_tooltip, _countof(m_tooltip));
 	wcsncat_s(m_tooltip, L" - ", _TRUNCATE);
 	if (m_server->SockConnected()) {
 		char ipstring[100];
@@ -473,7 +457,7 @@ void vncMenu::setBalloonInfo()
 			: NIF_ICON | NIF_MESSAGE | NIF_STATE | NIF_TIP | NIF_INFO;
 		wcsncpy_s(m_nid.szInfo, m_BalloonInfo, 255);
 		m_nid.szInfo[255] = '\0';
-		wcscpy_s(m_nid.szInfoTitle, L"UltraVNC Connection...");
+		wcscpy_s(m_nid.szInfoTitle, L"NetXMS VNC Server Connection...");
 		m_nid.dwInfoFlags = NIIF_INFO;
 		balloonset = true;
 	}
@@ -646,96 +630,6 @@ void vncMenu::Shutdown(bool kill_client)
 	if (kill_client) m_server->KillAuthClients();
 	G_MENU_HWND = NULL;
 }
-bool vncMenu::OpenWebpageFromService( char * cmdline)
-{
-	char dir[MAX_PATH];
-	strcpy_s(dir, cmdline);
-	WTS_SESSION_INFO* pSessionInfo;
-	DWORD n_sessions = 0;
-	if (WTSEnumerateSessions(WTS_CURRENT_SERVER, 0, 1, &pSessionInfo, &n_sessions)) {
-		DWORD SessionId = 0;
-		for (DWORD i = 0; i < n_sessions; ++i) {
-			if (pSessionInfo[i].State == WTSActive) {
-				SessionId = pSessionInfo[i].SessionId;
-				break;
-			}
-		}
-		WTSFreeMemory(pSessionInfo);
-		if (SessionId != 0) {
-			HANDLE hToken;
-			if (WTSQueryUserToken(SessionId, &hToken)) {
-				void* environment = NULL;
-				if (CreateEnvironmentBlock(&environment, hToken, TRUE)) {
-					HANDLE hToken2;
-					DuplicateTokenEx(hToken, MAXIMUM_ALLOWED, NULL, SecurityIdentification, TokenPrimary, &hToken2);
-					DWORD dwUIAccess = 1;
-					SetTokenInformation(hToken2, TokenUIAccess, &dwUIAccess, sizeof(dwUIAccess));
-					STARTUPINFO si = { 0 };
-					PROCESS_INFORMATION pi = { 0 };
-					si.cb = sizeof(STARTUPINFO);
-					si.dwFlags = STARTF_USESHOWWINDOW;
-					si.wShowWindow = FALSE;
-					si.lpDesktop = "winsta0\\default";
-					DWORD dwCreationFlags = NORMAL_PRIORITY_CLASS | CREATE_UNICODE_ENVIRONMENT;
-					if (CreateProcessAsUser(hToken2, NULL, dir, NULL, NULL, FALSE,
-						dwCreationFlags, environment, NULL, &si, &pi)) {
-						CloseHandle(pi.hThread);
-						CloseHandle(pi.hProcess);
-					}
-					DestroyEnvironmentBlock(environment);
-					CloseHandle(hToken);
-					CloseHandle(hToken2);
-					return true;
-				}
-				else
-					CloseHandle(hToken);
-			}
-		}
-	}
-	return false;
-}
-
-bool vncMenu::OpenWebpageFromApp(int iMsg)
-{
-	HANDLE hPToken = DesktopUsersToken::getInstance()->getDesktopUsersToken();
-	if (!hPToken)
-		return false;
-
-	char dir[MAX_PATH * 2];
-	const char* suffix = "";
-	if (iMsg == ID_VISITUSONLINE_HOMEPAGE) suffix = "-openhomepage";
-	else if (iMsg == ID_VISITUSONLINE_FORUM) suffix = "-openforum";
-	else if (iMsg == ID_VISITUSONLINE_GITHUB) suffix = "-opengithub";
-	else if (iMsg == ID_VISITUSONLINE_MASTODON) suffix = "-openmastodon";
-	else if (iMsg == ID_VISITUSONLINE_BLUESKY) suffix = "-openbluesky";
-	else if (iMsg == ID_VISITUSONLINE_FACEBOOK) suffix = "-openfacebook";
-	else if (iMsg == ID_VISITUSONLINE_XTWITTER) suffix = "-openxtwitter";
-	else if (iMsg == ID_VISITUSONLINE_REDDIT) suffix = "-openreddit";
-	else if (iMsg == ID_VISITUSONLINE_OPENHUB) suffix = "-openopenhub";
-	sprintf_s(dir, "\"%s\" %s", exe_file_name, suffix);
-
-	STARTUPINFO          StartUPInfo;
-	PROCESS_INFORMATION  ProcessInfo;
-	ZeroMemory(&StartUPInfo, sizeof(STARTUPINFO));
-	ZeroMemory(&ProcessInfo, sizeof(PROCESS_INFORMATION));
-	StartUPInfo.wShowWindow = SW_SHOW;
-	StartUPInfo.lpDesktop = "Winsta0\\Default";
-	StartUPInfo.cb = sizeof(STARTUPINFO);
-	PVOID                lpEnvironment = NULL;
-	if (CreateEnvironmentBlock(&lpEnvironment, hPToken, FALSE))
-		CreateProcessAsUser(hPToken, NULL, dir, NULL, NULL, FALSE, CREATE_UNICODE_ENVIRONMENT | DETACHED_PROCESS, lpEnvironment, NULL, &StartUPInfo, &ProcessInfo);
-	else
-		CreateProcessAsUser(hPToken, NULL, dir, NULL, NULL, FALSE, DETACHED_PROCESS, NULL, NULL, &StartUPInfo, &ProcessInfo);
-
-	if (ProcessInfo.hThread)
-		CloseHandle(ProcessInfo.hThread);
-	if (ProcessInfo.hProcess)
-		CloseHandle(ProcessInfo.hProcess);
-	if (lpEnvironment)
-		DestroyEnvironmentBlock(lpEnvironment);
-	return true;
-}
-
 char newuser[UNLEN + 1];
 // Process window messages
 LRESULT CALLBACK vncMenu::WndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lParam)
@@ -866,61 +760,6 @@ LRESULT CALLBACK vncMenu::WndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lP
 			// Show the About box
 			_this->m_about.Show(TRUE);
 			break;
-
-		case ID_VISITUSONLINE_HOMEPAGE:
-			if (settings->RunningFromExternalService() && OpenWebpageFromService("cmd /c start https://uvnc.com/"));
-			else
-				OpenWebpageFromApp(ID_VISITUSONLINE_HOMEPAGE);
-			break;
-
-		case ID_VISITUSONLINE_FORUM:
-			if (settings->RunningFromExternalService() && OpenWebpageFromService("cmd /c start https://forum.uvnc.com/"));
-			else
-				OpenWebpageFromApp(ID_VISITUSONLINE_FORUM);
-			break;
-
-		case ID_VISITUSONLINE_GITHUB:
-			if (settings->RunningFromExternalService() && OpenWebpageFromService("cmd /c start https://github.com/ultravnc"));
-			else
-				OpenWebpageFromApp(ID_VISITUSONLINE_GITHUB);
-			break;
-
-		case ID_VISITUSONLINE_MASTODON:
-			if (settings->RunningFromExternalService() && OpenWebpageFromService("cmd /c start https://mastodon.social/@ultravnc"));
-			else
-				OpenWebpageFromApp(ID_VISITUSONLINE_MASTODON);
-			break;
-
-		case ID_VISITUSONLINE_BLUESKY:
-			if (settings->RunningFromExternalService() && OpenWebpageFromService("cmd /c start https://bsky.app/profile/ultravnc.bsky.social"));
-			else
-				OpenWebpageFromApp(ID_VISITUSONLINE_BLUESKY);
-			break;
-
-		case ID_VISITUSONLINE_FACEBOOK:
-			if (settings->RunningFromExternalService() && OpenWebpageFromService("cmd /c start https://www.facebook.com/ultravnc1"));
-			else
-				OpenWebpageFromApp(ID_VISITUSONLINE_FACEBOOK);
-			break;
-
-		case ID_VISITUSONLINE_XTWITTER:
-			if (settings->RunningFromExternalService() && OpenWebpageFromService("cmd /c start https://x.com/ultravnc1"));
-			else
-				OpenWebpageFromApp(ID_VISITUSONLINE_XTWITTER);
-			break;
-
-		case ID_VISITUSONLINE_REDDIT:
-			if (settings->RunningFromExternalService() && OpenWebpageFromService("cmd /c start https://www.reddit.com/r/ultravnc"));
-			else
-				OpenWebpageFromApp(ID_VISITUSONLINE_REDDIT);
-			break;
-
-		case ID_VISITUSONLINE_OPENHUB:
-			if (settings->RunningFromExternalService() && OpenWebpageFromService("cmd /c start https://openhub.net/p/ultravnc"));
-			else
-				OpenWebpageFromApp(ID_VISITUSONLINE_OPENHUB);
-			break;
-
 
 		case ID_CLOSE: {
 			if (settings->RunningFromExternalService()) {
@@ -1322,7 +1161,7 @@ LRESULT CALLBACK vncMenu::WndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lP
 			_this->m_server->OS_Shutdown = true;
 			_this->m_server->KillAuthClients();
 			_this->DelTrayIcon();
-			HANDLE hEndSessionEvent = OpenEvent(EVENT_MODIFY_STATE, FALSE, "Global\\EndSessionEvent");
+			HANDLE hEndSessionEvent = OpenEvent(EVENT_MODIFY_STATE, FALSE, NXVNC_EVENT_END_SESSION);
 			if (hEndSessionEvent != NULL) {
 				SetEvent(hEndSessionEvent);
 				CloseHandle(hEndSessionEvent);

@@ -10,6 +10,7 @@
 
 
 #include "PropertiesDialog.h"
+#include "common/branding.h"
 #include <shlobj.h>
 #include "resource.h"
 #include "SettingsManager.h"
@@ -82,7 +83,6 @@ BOOL CALLBACK PropertiesDlgProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lPar
 	return 0;
 }
 
-extern char configFile[256];
 bool PropertiesDialog::InitDialog(HWND hwnd)
 {
 	PropertiesDialogHwnd = hwnd;
@@ -95,7 +95,7 @@ bool PropertiesDialog::InitDialog(HWND hwnd)
 	const long lTitleBufSize = 256;
 	char szTitle[lTitleBufSize];
 
-	_snprintf_s(szTitle, lTitleBufSize - 1, "UltraVNC Server - Settings - Config file: %s", configFile);
+	_snprintf_s(szTitle, lTitleBufSize - 1, "NetXMS VNC Server - Settings - Config file: %s", configFile);
 	SetWindowText(hwnd, szTitle);
 
 	showAdminPanel = false;
@@ -762,15 +762,14 @@ bool PropertiesDialog::DlgInitDialog(HWND hwnd)
 		wchar_t* lastSlashW = wcsrchr(exePathW, L'\\');
 		if (lastSlashW) *lastSlashW = L'\0';
 		
-		// Search for winvnclang_*.dll in languages subfolder
-		swprintf_s(languagesPathW, L"%s\\languages\\winvnclang_*.dll", exePathW);
+		swprintf_s(languagesPathW, L"%s\\languages\\" NXVNC_LANG_DLL_PREFIX L"*.dll", exePathW);
 		
 		WIN32_FIND_DATAW findDataW;
 		HANDLE hFind = FindFirstFileW(languagesPathW, &findDataW);
 		
 		if (hFind != INVALID_HANDLE_VALUE) {
 			do {
-				// Extract language code from filename (winvnclang_XX.dll)
+				// Extract language code from filename (nxvnclang_XX.dll)
 				wchar_t* underscoreW = wcsstr(findDataW.cFileName, L"_");
 				wchar_t* dotW = wcsstr(findDataW.cFileName, L".");
 				
@@ -1198,12 +1197,12 @@ bool PropertiesDialog::onCommand( int command, HWND hwnd, int subcommand)
 		isRunningPw = true;
 		DlgChangePassword* dlgChangePassword = new DlgChangePassword();
 		if (dlgChangePassword->ShowDlg(NULL, (!settings->isPasswdSet()) 
-			? "UltraVNC Server - Set Password"
-			: "UltraVNC Server - Change Password", 8)) {
+			? "NetXMS VNC Server - Set Password"
+			: "NetXMS VNC Server - Change Password", 8)) {
 			char password[1024];
 			strcpy_s(password, dlgChangePassword->getPassword());
 			if (strlen(password) == 0) {
-				settings->setPasswd(password);
+				settings->clearPasswd();
 				settings->savePassword();
 			}
 			else {
@@ -1225,12 +1224,12 @@ bool PropertiesDialog::onCommand( int command, HWND hwnd, int subcommand)
 		isRunningPwVo = true;
 		DlgChangePassword* dlgChangePassword = new DlgChangePassword();
 		if (dlgChangePassword->ShowDlg(NULL, (!settings->isPasswdSet()) 
-					? "UltraVNC Server - Set View-only Password"
-					: "UltraVNC Server - Change View-only Password", 8)) {
+					? "NetXMS VNC Server - Set View-only Password"
+					: "NetXMS VNC Server - Change View-only Password", 8)) {
 			char password[1024];
 			strcpy_s(password, dlgChangePassword->getPassword());
 			if (strlen(password) == 0) {
-				settings->setPasswdViewOnly(password);
+				settings->clearPasswdViewOnly();
 				settings->saveViewOnlyPassword();
 			}
 			else {
@@ -1251,8 +1250,8 @@ bool PropertiesDialog::onCommand( int command, HWND hwnd, int subcommand)
 		isRunningPwaAdm = true;
 		DlgChangePassword* dlgChangePassword = new DlgChangePassword();
 		if (dlgChangePassword->ShowDlg(NULL, settings->isAdminPasswordSet() 
-					? "UltraVNC Server - Change Admin Password" 
-					: "UltraVNC Server - Set Admin Password", 128)) {
+					? "NetXMS VNC Server - Change Admin Password" 
+					: "NetXMS VNC Server - Set Admin Password", 128)) {
 			char password[1024];
 			strcpy_s(password, dlgChangePassword->getPassword());
 			settings->setAdminPasswordHash(password);
@@ -1271,14 +1270,14 @@ bool PropertiesDialog::onCommand( int command, HWND hwnd, int subcommand)
 
 	case IDC_CLEARPASSWORD:
 	{
-		settings->setPasswd("");
+		settings->clearPasswd();
 		settings->savePassword();
 		SetWindowText(GetDlgItem(hwnd, IDC_CHANGEPASSWORD), (!settings->isPasswdSet()) ? "SET" : "CHANGE");
 		return true;
 	}
 	case IDC_CLEARPASSWORDVO:
 	{
-		settings->setPasswdViewOnly("");
+		settings->clearPasswdViewOnly();
 		settings->saveViewOnlyPassword();
 		SetWindowText(GetDlgItem(hwnd, IDC_CHANGEPASSWORDVO), (!settings->isPasswdViewOnlySet()) ? "SET" : "CHANGE");
 		return true;

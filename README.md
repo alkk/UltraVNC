@@ -10,15 +10,19 @@ Build from the repository root with GNU Make and MinGW-w64. On macOS, install th
 pacman -S make git mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-nasm
 ```
 
-- `make` downloads and builds the static dependencies and produces `winvnc.exe`, `setpasswd.exe`, and `setcad.exe` in `build/mingw64/`.
+- `make` downloads and builds the static dependencies and produces `nxvnc.exe` in `build/mingw64/`.
 - `make test` builds and runs the capture geometry tests with the build host's C++17 compiler.
 - `make clipboard-test` builds `tests/clipboard.exe`. Run it on Windows to check the extended clipboard wire format.
 
 ## Build the installer
 
-On Windows, run `make installer` from the MSYS2 UCRT64 shell with Inno Setup 6 installed. The setup executable is written to `installer/setupfile/`. Set `ISCC` if the compiler is installed at a custom path. The default signing command is `C:\signtool\signtool.cmd`. Use `make installer SIGNTOOL=` to build an unsigned installer.
+On Windows, run `make installer` from the MSYS2 UCRT64 shell with Inno Setup 6 installed. It writes `nxvnc-<version>-x64-setup.exe` to `installer/setupfile/`. Set `ISCC` if the compiler is installed at a custom path. The default signing command is `C:\signtool\signtool.cmd`. Use `make installer SIGNTOOL=` to build an unsigned installer.
 
-The installer registers the `uvnc_service` Windows service. To supply an initial configuration, blank-screen logo, or blank-screen text file, put `ultravnc.ini`, `logo.png`, or `blank.txt` in `installer/raden/` before you build. Setup keeps existing copies in `%ProgramData%\UltraVNC`.
+Uninstall any earlier UltraVNC or Raden VNC Server build before installing NetXMS VNC Server so the old service releases TCP port 5900.
+
+Setup installs the `nxvnc` service in `%ProgramFiles%\NetXMS\VNC Server` and keeps shared settings in `%ProgramData%\NetXMS\VNC Server`. Optional site files go in `installer/bundle/`. Use `make installer BUNDLE='C:\path with spaces\site'` to use a different [bundle folder](installer/bundle/README.md).
+
+For unattended installation, run the setup executable with `/VERYSILENT /SUPPRESSMSGBOXES`. Use `/setpasswd=<password>` to supply a full-access password of 1–8 printable ASCII characters. Double quotes, a trailing backslash, and the reserved value `-random` are excluded. If omitted or empty, setup generates a password for each missing slot. Setup runs `nxvnc.exe -softwarecad`, `nxvnc.exe -setpasswd`, and `nxvnc.exe -install` in that order. The first two switches return an exit code when invoked directly.
 
 ## License
 

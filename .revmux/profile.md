@@ -1,13 +1,13 @@
 # NetXMS VNC Server — review profile
 
 ## What this is
-- Server-only fork of UltraVNC: `winvnc.exe` (RFB server, also runs as the `uvnc_service` Windows service),
-  `setpasswd.exe` and `setcad.exe`. No viewer, no repeater, no HTTP/noVNC, no MS-Logon, no DSM plugins.
+- Server-only fork of UltraVNC: one exe, `nxvnc.exe` (RFB server, also runs as the `nxvnc` Windows service;
+  `-setpasswd` and `-softwarecad` are installer helpers that return an exit code). No viewer, no repeater, no HTTP/noVNC, no MS-Logon, no DSM plugins.
 - Windows 10/11 x64 only. The only build is the mingw-w64 GNU Make build (`make`), cross-compiled from
   macOS or built in MSYS2 UCRT64. MSVC, CMake and other upstream build systems were deleted.
 - Screen capture: in-process DXGI Desktop Duplication (`DxgiSource`), with GDI polling (`GdiSource`) as the
   fallback. Both are `CaptureSource`s on the desktop thread. No mirror driver, hooks DLL or virtual display.
-- Installer: `installer/UltraVNC_raden_x64.iss` (Inno Setup, `make installer` on Windows).
+- Installer: `installer/nxvnc.iss` (Inno Setup, `make installer` on Windows), with optional site files in `installer/bundle/`.
 - Tests: `make test` (capture geometry, host C++17) and `make clipboard-test` (manual, on Windows). Most
   behaviour has no automated test; it is checked by a smoke test on Windows.
 
@@ -37,8 +37,10 @@
   change adds. Known ones are in `docs/backlog/`.
 
 ## Deliberate conventions (not defects)
-- Upstream naming stays: `UltraVNC` in paths (`%ProgramData%\UltraVNC`, `ultravnc.ini`), the `uvnc_service`
-  service name, `installer/raden/`.
+- Runtime names are `nxvnc`: `%ProgramData%\NetXMS\VNC Server\nxvnc.ini`, the `nxvnc` service, `Global\nxvnc_*`
+  IPC names, `nxvnc.*` window messages. Source files, dirs, classes and resource IDs keep their upstream names
+  (`winvnc/`, `UltraVNCService.*`, `IDI_WINVNC`) so upstream fixes can be cherry-picked.
+- Viewer-protocol names stay: `!UVNCDIR-`, `!UVNCPFT-`, the Ultra encodings and `rfbUltraVNC*` constants.
 - `-sc_exit`/`-sc_prompt` stay without SC_20. Text chat, file transfer and the session list stay for now.
 - libsodium is linked only for the Properties admin password hash.
 - One commit for each change directly on `main`. Plans in `docs/plans/completed/` are never edited.

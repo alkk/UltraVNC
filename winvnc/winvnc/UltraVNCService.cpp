@@ -11,6 +11,7 @@
 
 
 #include "stdhdrs.h"
+#include "common/branding.h"
 #include <windows.h>
 #include <wtsapi32.h>
 #include "common/win32_helpers.h"
@@ -24,29 +25,26 @@
 #include <fstream>
 #include "Localization.h"
 #include "SettingsManager.h"
+#include "ConfigPaths.h"
 
 
 
 SERVICE_STATUS UltraVNCService::serviceStatus{};
 SERVICE_STATUS_HANDLE UltraVNCService::serviceStatusHandle = NULL;
 char UltraVNCService::service_path[MAX_PATH]{};
-char UltraVNCService::service_name[256] = "uvnc_service";
-char UltraVNCService::app_path[MAX_PATH]{};
+char UltraVNCService::service_name[256] = NXVNC_SERVICE_NAME;
+char UltraVNCService::app_path[APP_PATH_SIZE]{};
 int UltraVNCService::kickrdp = 0;
 PROCESS_INFORMATION  UltraVNCService::ProcessInfo{};
 bool UltraVNCService::IsShutdown = false;
 HANDLE UltraVNCService::hEndSessionEvent = NULL;
 HANDLE UltraVNCService::hEvent = NULL;
 int UltraVNCService::clear_console = 0;
-char* UltraVNCService::app_name = "UltraVNC";
+char* UltraVNCService::app_name = NXVNC_PRODUCT_NAME;
 char  UltraVNCService::cmdtext[256]{};
 char UltraVNCService::configfilename[MAX_PATH] = "";
 char UltraVNCService::inifile[MAX_PATH] = "";
 IniFile UltraVNCService::iniFileService;
-
-// Constants for portable mode and configuration
-const char* SERVICE_PORTABLE_MARKER_FILE = "ultravnc.portable";
-const char* SERVICE_CONFIG_SUBFOLDER = "\\UltraVNC";
 
 void GetServiceExecutablePath(char* path, size_t size) {
 	if (GetModuleFileName(NULL, path, static_cast<DWORD>(size)))
@@ -58,77 +56,20 @@ void GetServiceExecutablePath(char* path, size_t size) {
 		path[0] = '\0';
 }
 
-// Check if running in portable mode (service version)
-// Portable mode is detected by the presence of "ultravnc.portable" file in the application folder
-bool IsServicePortableMode(const char* appFolder) {
-	char portableMarker[MAX_PATH]{};
-	strcpy_s(portableMarker, appFolder);
-	strcat_s(portableMarker, "\\");
-	strcat_s(portableMarker, SERVICE_PORTABLE_MARKER_FILE);
-	
-	// Check if marker file exists
-	std::ifstream markerFile(portableMarker);
-	bool isPortable = markerFile.good();
-	markerFile.close();
-	
-	return isPortable;
-}
-
-// The SYSTEM service reads its config from this folder: create it so that only
-// SYSTEM and Administrators can write to it (Users get read-only access).
-static void CreateServiceConfigFolder(const char* folder)
+static DWORD SelectServiceIni(char* inifile, size_t size, const char* configfilename)
 {
-	PSECURITY_DESCRIPTOR sd = NULL;
-	if (!ConvertStringSecurityDescriptorToSecurityDescriptorA("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FRFX;;;BU)",
-		SDDL_REVISION_1, &sd, NULL))
-		return;
-	SECURITY_ATTRIBUTES sa = { sizeof(sa), sd, FALSE };
-	CreateDirectoryA(folder, &sa);
-	LocalFree(sd);
-}
-
-// Migrate INI file from install folder to ProgramData (service version)
-// Returns true if migration was performed or file already exists in target
-bool MigrateServiceIniToProgramData(const char* installFolderPath, const char* programDataPath, const char* configFileName) {
-	char sourceIni[MAX_PATH]{};
-	char targetIni[MAX_PATH]{};
-	char targetFolder[MAX_PATH]{};
-
-	// Build paths
-	strcpy_s(sourceIni, installFolderPath);
-	strcat_s(sourceIni, "\\");
-	strcat_s(sourceIni, configFileName);
-
-	strcpy_s(targetIni, programDataPath);
-	strcat_s(targetIni, SERVICE_CONFIG_SUBFOLDER);
-	strcpy_s(targetFolder, targetIni);
-	strcat_s(targetIni, "\\");
-	strcat_s(targetIni, configFileName);
-
-	// Check if target already exists
-	std::ifstream targetFile(targetIni);
-	if (targetFile.good()) {
-		targetFile.close();
-		return true;
-	}
-	targetFile.close();
-
-	// Check if source exists
-	std::ifstream sourceFile(sourceIni);
-	if (!sourceFile.good()) {
-		sourceFile.close();
-		return false;
-	}
-	sourceFile.close();
-
-	// Create target directory if it doesn't exist
-	CreateServiceConfigFolder(targetFolder);
-
-	// Copy the file
-	if (CopyFileA(sourceIni, targetIni, FALSE)) {
-		return true;
-	}
-	return false;
+	char installFolder[MAX_PATH]{};
+	GetServiceExecutablePath(installFolder, MAX_PATH);
+	bool portable = IsPortableMode(installFolder);
+	ConfigLocation shared = GetConfigLocation(CSIDL_COMMON_APPDATA);
+	const char* folder = portable ? installFolder : shared.folder;
+	if (folder[0] == '\0')
+		return ERROR_PATH_NOT_FOUND;
+	if (_snprintf_s(inifile, size, _TRUNCATE, "%s\\%s", folder, configfilename) < 0)
+		return ERROR_FILENAME_EXCED_RANGE;
+	if (!portable && !IsReadableFile(inifile) && !CreateSharedConfigFolder())
+		return GetLastError();
+	return NO_ERROR;
 }
 
 UltraVNCService::UltraVNCService()
@@ -160,7 +101,7 @@ void WINAPI UltraVNCService::service_main(DWORD argc, LPTSTR* argv) {
     serviceStatus.dwCheckPoint=0;
     serviceStatus.dwWaitHint=0;
 	if (strcmp(argv[0], service_name) == NULL) {
-		strcpy_s(configfilename, "ultravnc.ini");
+		strcpy_s(configfilename, INIFILE_NAME);
 	}
 	else
 	{
@@ -168,45 +109,11 @@ void WINAPI UltraVNCService::service_main(DWORD argc, LPTSTR* argv) {
 		strcat_s(configfilename, ".ini");
 	}
 
-	char programdataPath[MAX_PATH]{};
-	char programdataFolder[MAX_PATH]{};
-	char installFolder[MAX_PATH]{};
-	
-	// Get install folder
-	GetServiceExecutablePath(installFolder, MAX_PATH);
-	
-	// Check if running in portable mode
-	if (IsServicePortableMode(installFolder)) {
-		// Portable mode: Use install folder for config
-		strcpy_s(inifile, installFolder);
-		strcat_s(inifile, "\\");
-		strcat_s(inifile, configfilename);
+	DWORD configError = SelectServiceIni(inifile, sizeof(inifile), configfilename);
+	if (configError == NO_ERROR) {
+		iniFileService.setIniFile(inifile);
+		settings->Initialize(inifile);
 	}
-	else {
-		// Standard mode: Use ProgramData for shared configuration
-		// Get ProgramData path
-		SHGetFolderPathA(NULL, CSIDL_COMMON_APPDATA, NULL, 0, programdataPath);
-		
-		// Attempt to migrate from install folder to ProgramData
-		MigrateServiceIniToProgramData(installFolder, programdataPath, configfilename);
-		
-		// Build ProgramData INI path
-		strcpy_s(programdataFolder, programdataPath);
-		strcat_s(programdataFolder, SERVICE_CONFIG_SUBFOLDER);
-		strcpy_s(inifile, programdataFolder);
-		strcat_s(inifile, "\\");
-		strcat_s(inifile, configfilename);
-		
-		// Check if config exists, create folder if needed
-		std::ifstream file(inifile);
-		if (!file.good()) {
-			// Config doesn't exist, ensure directory exists
-			CreateServiceConfigFolder(programdataFolder);
-		}
-	}
-
-	iniFileService.setIniFile(inifile);
-	settings->Initialize(inifile);
 
     typedef SERVICE_STATUS_HANDLE (WINAPI * pfnRegisterServiceCtrlHandlerEx)(LPCTSTR, LPHANDLER_FUNCTION_EX, LPVOID);
     helper::DynamicFn<pfnRegisterServiceCtrlHandlerEx> pRegisterServiceCtrlHandlerEx("advapi32.dll","RegisterServiceCtrlHandlerExA");
@@ -215,6 +122,12 @@ void WINAPI UltraVNCService::service_main(DWORD argc, LPTSTR* argv) {
       serviceStatusHandle = (*pRegisterServiceCtrlHandlerEx)(service_name, control_handler_ex, 0);
     else 
       serviceStatusHandle = RegisterServiceCtrlHandler(service_name, control_handler);
+
+    if (serviceStatusHandle && configError != NO_ERROR) {
+        serviceStatus.dwWin32ExitCode = configError;
+        SetServiceStatus(serviceStatusHandle, &serviceStatus);
+        return;
+    }
 
     if(serviceStatusHandle) {
         /* service is starting */
@@ -311,7 +224,7 @@ void UltraVNCService::set_service_description()
 	DWORD	dw;
 	HKEY hKey;
 	char tempName[256];
-    char desc[] = "UltraVNC Server provides secure remote desktop sharing";
+    char desc[] = NXVNC_SERVICE_DESCRIPTION;
 	_snprintf_s(tempName,  sizeof tempName, "SYSTEM\\CurrentControlSet\\Services\\%s", service_name);
 	RegCreateKeyEx(HKEY_LOCAL_MACHINE,
 						tempName,
@@ -350,8 +263,9 @@ int UltraVNCService::install_service(void) {
             app_name, MB_ICONERROR);
         return 1;
     }
-    //"UltraVNC Server provides secure remote desktop sharing"
-    service=CreateService(scm,service_name, service_name, SERVICE_ALL_ACCESS,
+    // A custom -install name keeps its own display name: display names must be unique.
+    const char* display_name = strcmp(service_name, NXVNC_SERVICE_NAME) == 0 ? NXVNC_PRODUCT_NAME : service_name;
+    service=CreateService(scm,service_name, display_name, SERVICE_ALL_ACCESS,
                           SERVICE_WIN32_OWN_PROCESS,
                           SERVICE_AUTO_START, SERVICE_ERROR_NORMAL, service_path,
         NULL, NULL, VNCDEPENDENCIES, NULL, NULL);
@@ -917,40 +831,20 @@ bool UltraVNCService::IsAnyRDPSessionActive()
 
 int UltraVNCService::createWinvncExeCall(bool preconnect, bool rdpselect)
 {
-	char exe_file_name[MAX_PATH];
-	GetModuleFileName(0, exe_file_name, MAX_PATH);
-	OSVERSIONINFO OSversion;
-	OSversion.dwOSVersionInfoSize = sizeof(OSVERSIONINFO);
-	GetVersionEx(&OSversion);
-	char cmdline[MAX_PATH];
-	strcpy_s(app_path, exe_file_name);
-	strcat_s(app_path, " -config \"");
-	strcat_s(app_path, UltraVNCService::inifile);
-	strcat_s(app_path, "\"");
-	if (preconnect)
-		strcat_s(app_path, " -preconnect");
-	if (rdpselect)
-		strcat_s(app_path, " -service_rdp_run");
-	else
-		strcat_s(app_path, " -service_run");
-
+	char cmdline[SERVICE_COMMANDLINE_SIZE]{};
 	kickrdp = iniFileService.ReadInt("admin", "kickrdp", kickrdp);
 	clear_console = iniFileService.ReadInt("admin", "clearconsole", clear_console);
-	iniFileService.ReadString("admin", "service_commandline", cmdline, 256);
-	if (strlen(cmdline) != 0) {
-		strcpy_s(app_path, exe_file_name);
-		strcat_s(app_path, " -config \"");
-		strcat_s(app_path, UltraVNCService::inifile);
-		strcat_s(app_path, "\"");
-		if (preconnect)
-			strcat_s(app_path, " -preconnect");
-		strcat_s(app_path, " ");
-		strcat_s(app_path, cmdline);
-		if (rdpselect)
-			strcat_s(app_path, " -service_rdp_run");
-		else
-			strcat_s(app_path, " -service_run");
-	}
+	iniFileService.ReadString("admin", "service_commandline", cmdline, sizeof(cmdline));
+	char exe_file_name[MAX_PATH];
+	DWORD len = GetModuleFileName(0, exe_file_name, MAX_PATH);
+	if (len == 0 || len == MAX_PATH)
+		return -1;
+	if (_snprintf_s(app_path, sizeof(app_path), _TRUNCATE, "\"%s\" -config \"%s\"%s%s%s%s",
+		exe_file_name, UltraVNCService::inifile,
+		preconnect ? " -preconnect" : "",
+		cmdline[0] ? " " : "", cmdline,
+		rdpselect ? " -service_rdp_run" : " -service_run") < 0)
+		return -1;
 	return 0;
 }
 
@@ -976,11 +870,11 @@ void UltraVNCService::monitorSessions() {
 	//We use this event to notify the program that the session has changed
 	//The program need to end so the service can restart the program in the correct session
 	wait_for_existing_process();
-	hEvent = CreateEvent(NULL, FALSE, FALSE, "Global\\SessionEventUltra");
-	hEventcad = CreateEvent(NULL, FALSE, FALSE, "Global\\SessionEventUltraCad");
-	hEventPreConnect = CreateEvent(NULL, FALSE, FALSE, "Global\\SessionEventUltraPreConnect");
-	hEndSessionEvent = CreateEvent(NULL, FALSE, FALSE, "Global\\EndSessionEvent");
-	hMapFile = CreateFileMapping(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, sizeof(int), "Global\\SessionUltraPreConnect");
+	hEvent = CreateEvent(NULL, FALSE, FALSE, NXVNC_EVENT_SESSION);
+	hEventcad = CreateEvent(NULL, FALSE, FALSE, NXVNC_EVENT_CAD);
+	hEventPreConnect = CreateEvent(NULL, FALSE, FALSE, NXVNC_EVENT_PRECONNECT);
+	hEndSessionEvent = CreateEvent(NULL, FALSE, FALSE, NXVNC_EVENT_END_SESSION);
+	hMapFile = CreateFileMapping(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, sizeof(int), NXVNC_MAPPING_PRECONNECT);
 	if (hMapFile)data = MapViewOfFile(hMapFile, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, 0);
 	Sleep(3000);
 	int* a = (int*)data;
@@ -1223,7 +1117,8 @@ BOOL UltraVNCService::LaunchProcessWin(DWORD dwSessionId, bool preconnect, bool 
 	StartUPInfo.lpDesktop = "Winsta0\\Default";
 	StartUPInfo.cb = sizeof(STARTUPINFO);
 	SetTBCPrivileges();
-	createWinvncExeCall(preconnect, rdpselect);
+	if (createWinvncExeCall(preconnect, rdpselect) != 0)
+		return FALSE;
 
 	if (GetSessionUserTokenWin(&hToken, dwSessionId)) {
 		if (CreateEnvironmentBlock(&lpEnvironment, hToken, FALSE)) {
@@ -1265,9 +1160,8 @@ BOOL UltraVNCService::LaunchProcessWin(DWORD dwSessionId, bool preconnect, bool 
 					}
 				}
 				else if (error == 233) {
-					CreateRemoteSessionProcess(dwSessionId, true, hToken, NULL, app_path, NULL, NULL, FALSE, CREATE_UNICODE_ENVIRONMENT | DETACHED_PROCESS, lpEnvironment, NULL, &StartUPInfo, &ProcessInfo);
+					bReturn = CreateRemoteSessionProcess(dwSessionId, true, hToken, NULL, app_path, NULL, NULL, FALSE, CREATE_UNICODE_ENVIRONMENT | DETACHED_PROCESS, lpEnvironment, NULL, &StartUPInfo, &ProcessInfo);
 					counter = 0;
-					bReturn = TRUE;
 				}
 			}
 
@@ -1317,9 +1211,8 @@ BOOL UltraVNCService::LaunchProcessWin(DWORD dwSessionId, bool preconnect, bool 
 					}
 				}
 				else if (error == 233) {
-					CreateRemoteSessionProcess(dwSessionId, true, hToken, NULL, app_path, NULL, NULL, FALSE, DETACHED_PROCESS, NULL, NULL, &StartUPInfo, &ProcessInfo);
+					bReturn = CreateRemoteSessionProcess(dwSessionId, true, hToken, NULL, app_path, NULL, NULL, FALSE, DETACHED_PROCESS, NULL, NULL, &StartUPInfo, &ProcessInfo);
 					counter = 0;
-					bReturn = TRUE;
 				}
 			}
 		}  //getsession
@@ -1345,9 +1238,10 @@ BOOL UltraVNCService::CreateRemoteSessionProcess(
 {
 	if (IsShutdown)
 		return false;
-	WCHAR       lpCommandLine[255];
+	WCHAR       lpCommandLine[APP_PATH_SIZE];
 	STARTUPINFOW StartupInfo;
-	Char2Wchar(lpCommandLine, A_lpCommandLine, 255);
+	if (MultiByteToWideChar(CP_ACP, 0, A_lpCommandLine, -1, lpCommandLine, APP_PATH_SIZE) == 0)
+		return FALSE;
 	ZeroMemory(&StartupInfo, sizeof(STARTUPINFOW));
 	StartupInfo.wShowWindow = SW_SHOW;
 	StartupInfo.lpDesktop = L"Winsta0\\Winlogon";
@@ -1398,11 +1292,25 @@ BOOL UltraVNCService::CreateRemoteSessionProcess(
 	cpauData.dwCreationFlags = dwCreationFlags;
 	cpauData.dwProcessId = GetCurrentProcessId();
 	cpauData.hToken = hToken;
-	cpauData.lpApplicationName = (LPWSTR)MarshallString(lpApplicationName, &cpauData, sizeof(bDump), &pBuffer, &dwUsedBytes);
-	cpauData.lpCommandLine = (LPWSTR)MarshallString(lpCommandLine, &cpauData, sizeof(bDump), &pBuffer, &dwUsedBytes);
+	// The pipe takes byte offsets into cpauData in place of pointers; 0 means absent.
+	bool marshalled = true;
+	CPAU_PARAM* cpau = &cpauData;
+	const DWORD dumpSize = sizeof(bDump);
+	auto marshal = [&marshalled, &pBuffer, &dwUsedBytes, cpau, dumpSize](LPCWSTR text) {
+		DWORD offset = MarshallString(text, cpau, dumpSize, &pBuffer, &dwUsedBytes);
+		if (text && offset == 0)
+			marshalled = false;
+		return (LPWSTR)(ULONG_PTR)offset;
+	};
+	cpauData.lpApplicationName = marshal(lpApplicationName);
+	cpauData.lpCommandLine = marshal(lpCommandLine);
 	cpauData.StartupInfo = StartupInfo;
-	cpauData.StartupInfo.lpDesktop = (LPWSTR)MarshallString(cpauData.StartupInfo.lpDesktop, &cpauData, sizeof(bDump), &pBuffer, &dwUsedBytes);
-	cpauData.StartupInfo.lpTitle = (LPWSTR)MarshallString(cpauData.StartupInfo.lpTitle, &cpauData, sizeof(bDump), &pBuffer, &dwUsedBytes);
+	cpauData.StartupInfo.lpDesktop = marshal(StartupInfo.lpDesktop);
+	cpauData.StartupInfo.lpTitle = marshal(StartupInfo.lpTitle);
+	if (!marshalled) {
+		CloseHandle(hNamedPipe);
+		return FALSE;
+	}
 
 	if (lpEnvironment) {
 		if (dwCreationFlags & CREATE_UNICODE_ENVIRONMENT) {
@@ -1478,42 +1386,6 @@ DWORD UltraVNCService::MarshallString(LPCWSTR    pszText, LPVOID, DWORD  dwMaxSi
 	*ppNextBuf += dwLen;
 	return dwOffset;
 
-}
-
-BOOL UltraVNCService::Char2Wchar(WCHAR* pDest, char* pSrc, int nDestStrLen) 
-{
-	int nSrcStrLen = 0;
-	int nOutputBuffLen = 0;
-	int retcode = 0;
-
-	if (pDest == NULL || pSrc == NULL)
-	{
-		return FALSE;
-	}
-
-	nSrcStrLen = (int)strlen(pSrc);
-	if (nSrcStrLen == 0)
-	{
-		return FALSE;
-	}
-
-	nDestStrLen = nSrcStrLen;
-
-	if (nDestStrLen > MAXSTRLENGTH - 1)
-	{
-		return FALSE;
-	}
-	memset(pDest, 0, sizeof(TCHAR) * nDestStrLen);
-	nOutputBuffLen = MultiByteToWideChar(CP_ACP, MB_PRECOMPOSED, pSrc, nSrcStrLen, pDest, nDestStrLen);
-
-	if (nOutputBuffLen == 0)
-	{
-		retcode = GetLastError();
-		return FALSE;
-	}
-
-	pDest[nOutputBuffLen] = '\0';
-	return TRUE;
 }
 
 BOOL UltraVNCService::get_winlogon_handle(OUT LPHANDLE  lphUserToken, DWORD mysessionID)
@@ -1640,7 +1512,7 @@ BOOL UltraVNCService::SetTBCPrivileges(VOID) {
 
 void UltraVNCService::wait_for_existing_process()
 {
-	while (!IsShutdown && (hEvent = OpenEvent(EVENT_ALL_ACCESS, FALSE, "Global\\SessionEventUltra")) != NULL) {
+	while (!IsShutdown && (hEvent = OpenEvent(EVENT_ALL_ACCESS, FALSE, NXVNC_EVENT_SESSION)) != NULL) {
 		SetEvent(hEvent); // signal tray icon to shut down 
 		CloseHandle(hEvent);
 		Sleep(1000);

@@ -127,7 +127,7 @@ void VNCLog::SetFile()
 {
 	strcpy_s(m_filename,m_path);
 	strcat_s(m_filename,"\\");
-	strcat_s(m_filename,"WinVNC.log");
+	strcat_s(m_filename,"nxvnc.log");
 	m_append = true;
 	if (m_tofile || (m_mode & ToFile))
 		OpenFile();

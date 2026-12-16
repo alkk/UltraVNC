@@ -382,7 +382,7 @@ bool yesnoUVNCMessageBox(HINSTANCE hInst, HWND m_hWnd, char* szHeader, char* bod
     HRESULT hr;
     TASKDIALOGCONFIG tdc = { sizeof(TASKDIALOGCONFIG) };
     int nClickedBtn;
-    LPCWSTR szTitle = L"UltraVNC Server";
+    LPCWSTR szTitle = L"NetXMS VNC Server";
     TASKDIALOG_BUTTON aCustomButtons[] = {
         { 1000, w_okStr},
         { 1001, w_cancelStr}
@@ -418,7 +418,7 @@ bool yesUVNCMessageBox(HINSTANCE hInst, HWND m_hWnd, char* body, char* szHeader,
     HRESULT hr;
     TASKDIALOGCONFIG tdc = { sizeof(TASKDIALOGCONFIG) };
     int nClickedBtn;
-    LPCWSTR szTitle = L"UltraVNC Server";
+    LPCWSTR szTitle = L"NetXMS VNC Server";
 
     tdc.cbSize = sizeof(tdc);
     tdc.hInstance = hInst;
@@ -455,7 +455,7 @@ bool yesUVNCMessageBox(HINSTANCE hInst, HWND m_hWnd, wchar_t* body, wchar_t* szH
     HRESULT hr;
     TASKDIALOGCONFIG tdc = { sizeof(TASKDIALOGCONFIG) };
     int nClickedBtn;
-    LPCWSTR szTitle = L"UltraVNC Server";
+    LPCWSTR szTitle = L"NetXMS VNC Server";
 
     tdc.cbSize = sizeof(tdc);
     tdc.hInstance = hInst;
@@ -492,7 +492,7 @@ bool yesnoUVNCMessageBox(HINSTANCE hInst, HWND m_hWnd, wchar_t* szHeader, wchar_
     HRESULT hr;
     TASKDIALOGCONFIG tdc = { sizeof(TASKDIALOGCONFIG) };
     int nClickedBtn;
-    LPCWSTR szTitle = L"UltraVNC Server";
+    LPCWSTR szTitle = L"NetXMS VNC Server";
     TASKDIALOG_BUTTON aCustomButtons[] = {
         { 1000, okStr },
         { 1001, cancelStr }

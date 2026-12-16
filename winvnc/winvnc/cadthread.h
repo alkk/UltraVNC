@@ -24,7 +24,7 @@ public:
 	static void Enable_softwareCAD_elevated();
 	static bool IsSoftwareCadEnabled();
 	static bool ISUACENabled();
-	static void Enable_softwareCAD();
+	static bool Enable_softwareCAD();
 	static void delete_softwareCAD();
 	static void delete_softwareCAD_elevated();
 private:	

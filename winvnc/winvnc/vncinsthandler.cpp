@@ -16,11 +16,12 @@
 // one instance is running
 
 #include "stdhdrs.h"
+#include "common/branding.h"
 #include "vncinsthandler.h"
 
 // Name of the mutex
 
-const char mutexname [] = "WinVNC_Win32_Instance_Mutex";
+const char mutexname [] = NXVNC_INSTANCE_MUTEX;
 
 // The class methods
 vncInstHandler::vncInstHandler()

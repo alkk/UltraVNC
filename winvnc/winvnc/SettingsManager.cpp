@@ -504,19 +504,17 @@ void SettingsManager::load()
 }
 
 void SettingsManager::savePassword() {
-	if (vncPasswdIsEmpty(m_pref_passwd)) {
-		iniFile.WriteString("UltraVNC", "passwd", m_pref_passwd);
-		return;
-	}
-	iniFile.WritePassword(m_pref_passwd);
+	if (vncPasswdIsEmpty(m_pref_passwd))
+		iniFile.ClearPassword();
+	else
+		iniFile.WritePassword(m_pref_passwd);
 }
 
 void SettingsManager::saveViewOnlyPassword() {
-	if (vncPasswdIsEmpty(m_pref_passwdViewOnly)) {
-		iniFile.WriteString("UltraVNC", "passwd2", m_pref_passwdViewOnly);
-		return;
-	}
-	iniFile.WritePasswordViewOnly(m_pref_passwdViewOnly);
+	if (vncPasswdIsEmpty(m_pref_passwdViewOnly))
+		iniFile.ClearPasswordViewOnly();
+	else
+		iniFile.WritePasswordViewOnly(m_pref_passwdViewOnly);
 }
 
 void SettingsManager::save()
@@ -688,7 +686,7 @@ bool SettingsManager::isAdminPasswordSet()
 void SettingsManager::setAdminPasswordHash(char* password)
 {
 	if (strlen(password) == 0) {
-		iniFile.WriteString("UltraVNC", "hash", "");
+		iniFile.WriteString(NXVNC_INI_SECTION, "hash", "");
 		return;
 	}
 

@@ -1,4 +1,4 @@
-# Build UltraVNC Server for 64-bit Windows with mingw-w64 GCC.
+# Build NetXMS VNC Server for 64-bit Windows with mingw-w64 GCC.
 #
 # macOS (cross-compile):
 #   brew install mingw-w64 cmake nasm
@@ -10,9 +10,9 @@
 #
 # Third-party libraries are downloaded and built as static libraries under
 # $(BUILD)/deps-* on the first run. Results in $(BUILD), with the third-party
-# and GCC runtimes linked in: winvnc.exe, setpasswd.exe, setcad.exe
+# and GCC runtimes linked in: nxvnc.exe
 #
-# Windows only: `make installer` builds the Raden setup with Inno Setup into
+# Windows only: `make installer` builds the setup with Inno Setup into
 # installer/setupfile, signed with C:\signtool\signtool.cmd (`make installer SIGNTOOL=`
 # for an unsigned one).
 
@@ -164,10 +164,10 @@ SERVER_SRC := \
 		xzInStream.cxx xzOutStream.cxx ZlibInStream.cxx ZlibOutStream.cxx \
 		ZstdInStream.cxx ZstdOutStream.cxx) \
 	$(addprefix winvnc/winvnc/, \
-		cadthread.cpp CpuUsage.cpp credentials.cpp \
+		cadthread.cpp ConfigPaths.cpp CpuUsage.cpp credentials.cpp \
 		DlgChangePassword.cpp Dtwinver.cpp DxgiSource.cpp GdiSource.cpp getinfo.cpp \
 		HelperFunctions.cpp HideDesktop.cpp LayeredWindows.cpp \
-		MouseSimulator.cpp PropertiesDialog.cpp rfbRegion_win32.cpp \
+		MouseSimulator.cpp PasswordTool.cpp PropertiesDialog.cpp rfbRegion_win32.cpp \
 		rfbRegion_X11.cxx rfbUpdateTracker.cpp RulesListView.cpp \
 		SettingsManager.cpp \
 		stdhdrs.cpp TextChat.cpp translate.cpp \
@@ -189,10 +189,8 @@ SERVER_OBJ  := $(call obj,$(SERVER_SRC))
 BUILDTIME_O := $(OBJDIR)/winvnc/winvnc/buildtime.cpp.o
 RES_O       := $(OBJDIR)/winvnc/winvnc/winvnc.rc.o
 
-SETPASSWD_OBJ := $(call obj,$(addprefix setpasswd/setpasswd/,inifile.cpp setpasswd.cpp stdafx.cpp setpasswd.rc))
-SETCAD_OBJ    := $(call obj,$(addprefix setcad/setcad/,setcad.cpp stdafx.cpp setcad.rc))
 CLIPBOARD_TEST_O := $(call obj,tests/clipboard.cpp)
-ALL_OBJ       := $(SERVER_OBJ) $(BUILDTIME_O) $(SETPASSWD_OBJ) $(SETCAD_OBJ) $(CLIPBOARD_TEST_O)
+ALL_OBJ       := $(SERVER_OBJ) $(BUILDTIME_O) $(CLIPBOARD_TEST_O)
 
 DEFINES  := -DNDEBUG -D__WIN32__ -DWIN32 -D_WINDOWS -DXMD_H -D_WINSTATIC \
             -D_X64 -D_XZ -D_RDPMODE -D_VCPKG -DLZMA_API_STATIC -DSODIUM_STATIC
@@ -209,25 +207,19 @@ SYSLIBS := -lws2_32 -lwinmm -lversion -lwtsapi32 -luserenv -ld3d11 -ldxgi -lbcry
            -liphlpapi -lshlwapi -lnetapi32 -lole32 -loleaut32 -luuid -lgdi32 \
            -luser32 -ladvapi32 -lshell32
 
-BINARIES := $(addprefix $(BUILD)/,winvnc.exe setpasswd.exe setcad.exe)
+BINARIES := $(BUILD)/nxvnc.exe
 
 .PHONY: all server deps installer test clipboard-test clean distclean FORCE
 .DELETE_ON_ERROR:
 .DEFAULT_GOAL := all
 
 all: $(BINARIES)
-server: $(BUILD)/winvnc.exe
+server: $(BUILD)/nxvnc.exe
 
-$(BUILD)/winvnc.exe: $(SERVER_OBJ) $(BUILDTIME_O) $(RES_O)
+$(RES_O): winvnc/winvnc/nxvnc.exe.manifest winvnc/winvnc/version.rc2 $(wildcard winvnc/winvnc/res/*)
+
+$(BUILD)/nxvnc.exe: $(SERVER_OBJ) $(BUILDTIME_O) $(RES_O)
 	$(CXX) -mwindows -static -o $@ $^ $(LDFLAGS) -L$(NDEPS)/lib $(addprefix -l,$(DEP_LIBS)) $(SYSLIBS)
-
-$(SETPASSWD_OBJ): DEFINES := -DNDEBUG -DWIN32 -D_CONSOLE
-$(BUILD)/setpasswd.exe: $(SETPASSWD_OBJ)
-	$(CXX) -static -o $@ $^ $(LDFLAGS) -lbcrypt -lshell32 -ladvapi32
-
-$(SETCAD_OBJ): DEFINES := -DNDEBUG -DWIN32 -D_CONSOLE -DUNICODE -D_UNICODE
-$(BUILD)/setcad.exe: $(SETCAD_OBJ)
-	$(CXX) -municode -static -o $@ $^ $(LDFLAGS) -ladvapi32
 
 $(OBJDIR)/%.c.o: %.c $(STAMP)
 	@mkdir -p $(dir $@)
@@ -267,11 +259,14 @@ tests/clipboard.exe: $(CLIPBOARD_TEST_O) $(call obj,common/Clipboard.cpp rdr/Zli
 
 ISCC     ?= $(or $(shell command -v iscc),/c/Program Files (x86)/Inno Setup 6/ISCC.exe)
 SIGNTOOL ?= C:\signtool\signtool.cmd
+BUNDLE   ?= installer/bundle
 
 # MSYS2 would rewrite the /D and /S switches as paths.
 installer: $(BINARIES)
-	MSYS2_ARG_CONV_EXCL='*' "$(ISCC)" /DBinDir=$(call native,$(abspath $(BUILD))) \
-		$(if $(SIGNTOOL),/DSign '/Ssigntool=$(SIGNTOOL) $$f') installer/UltraVNC_raden_x64.iss
+	installer_bin_dir=$$(cygpath -aw -- '$(subst ','"'"',$(BUILD))') && \
+	installer_bundle_dir=$$(cygpath -aw -- '$(subst ','"'"',$(BUNDLE))') && \
+	MSYS2_ARG_CONV_EXCL='*' "$(ISCC)" "/DBinDir=$$installer_bin_dir" "/DBundleDir=$$installer_bundle_dir" \
+		$(if $(SIGNTOOL),/DSign '/Ssigntool=$(SIGNTOOL) $$f') installer/nxvnc.iss
 
 clean:
 	rm -rf $(OBJDIR) $(BINARIES) tests/clipboard.exe

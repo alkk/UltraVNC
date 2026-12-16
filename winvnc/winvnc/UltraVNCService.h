@@ -11,7 +11,10 @@
 
 #pragma once
 #include "common/inifile.h"
-#define MAXSTRLENGTH    255
+// The Properties dialog stores up to 1023 characters of [admin] service_commandline.
+#define SERVICE_COMMANDLINE_SIZE 1024
+// Quoted exe, -config "<ini>", service_commandline and the switches
+#define APP_PATH_SIZE   (2 * MAX_PATH + SERVICE_COMMANDLINE_SIZE + 64)
 
 typedef struct _CPAU_PARAM {
 	DWORD   cbSize;
@@ -64,7 +67,7 @@ private:
 	static char service_path[MAX_PATH];	
 	static char* app_name;
 	static char cmdtext[256];
-	static char app_path[MAX_PATH];
+	static char app_path[APP_PATH_SIZE];
 	static void monitorSessions();
 	static int kickrdp;
 	static bool IsShutdown;
@@ -80,7 +83,6 @@ private:
 			IN LPSTR       A_lpCommandLine,IN LPSECURITY_ATTRIBUTES lpProcessAttributes,IN LPSECURITY_ATTRIBUTES lpThreadAttributes,
 			IN BOOL bInheritHandles,IN DWORD dwCreationFlags,IN LPVOID lpEnvironment,IN LPCWSTR lpCurrentDirectory,IN LPSTARTUPINFO A_lpStartupInfo, OUT LPPROCESS_INFORMATION lpProcessInformation);
 	static DWORD MarshallString(LPCWSTR    pszText, LPVOID, DWORD  dwMaxSize, LPBYTE* ppNextBuf, DWORD* pdwUsedBytes);
-	static BOOL Char2Wchar(WCHAR* pDest, char* pSrc, int nDestStrLen);
 
 	static BOOL get_winlogon_handle(OUT LPHANDLE  lphUserToken, DWORD mysessionID);
 	static BOOL GetSessionUserTokenWin(OUT LPHANDLE  lphUserToken, DWORD mysessionID);
