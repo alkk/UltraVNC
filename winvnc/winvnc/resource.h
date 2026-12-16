@@ -232,7 +232,6 @@
 #define IDD_FORM_input                  1262
 #define IDD_FORM_input_FT               1263
 #define IDD_FORM_Incoming               1264
-#define IDD_FORM_capture                1266
 #define IDC_QNOLOGON                    1267
 #define IDD_FORM_Rules                  1269
 #define IDD_FORM_Notifications          1270

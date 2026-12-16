@@ -138,22 +138,20 @@ bool PropertiesDialog::InitDialog(HWND hwnd)
 	TabCtrl_InsertItem(hTabControl, 5, &item);
 	item.pszText = "Rules";
 	TabCtrl_InsertItem(hTabControl, 6, &item);
-	item.pszText = "Capture";
-	TabCtrl_InsertItem(hTabControl, 7, &item);	
 	item.pszText = "Log";
-	TabCtrl_InsertItem(hTabControl, 8, &item);
+	TabCtrl_InsertItem(hTabControl, 7, &item);
 
 
 	if (showAdminPanel)
 	{
 		vnclog.Print(LL_INTWARN, VNCLOG("showAdminPanel\n"));
 		item.pszText = "Administration";
-		TabCtrl_InsertItem(hTabControl, 9, &item);
+		TabCtrl_InsertItem(hTabControl, 8, &item);
 	}
 	else if (standalone) 
 	{
 		item.pszText = "Service";
-		TabCtrl_InsertItem(hTabControl, 9, &item);
+		TabCtrl_InsertItem(hTabControl, 8, &item);
 	}
 
 	hTabAuthentication = CreateDialogParam(hInstResDLL,
@@ -188,11 +186,6 @@ bool PropertiesDialog::InitDialog(HWND hwnd)
 		(LONG_PTR)this);
 	hTabRules = CreateDialogParam(hInstResDLL,
 		MAKEINTRESOURCE(IDD_FORM_Rules),
-		hwnd,
-		(DLGPROC)DlgProc,
-		(LONG_PTR)this);
-	hTabCapture = CreateDialogParam(hInstResDLL,
-		MAKEINTRESOURCE(IDD_FORM_capture),
 		hwnd,
 		(DLGPROC)DlgProc,
 		(LONG_PTR)this);
@@ -234,9 +227,6 @@ bool PropertiesDialog::InitDialog(HWND hwnd)
 		rc.right - rc.left, rc.bottom - rc.top,
 		SWP_HIDEWINDOW);
 	SetWindowPos(hTabRules, HWND_TOP, rc.left, rc.top,
-		rc.right - rc.left, rc.bottom - rc.top,
-		SWP_HIDEWINDOW);
-	SetWindowPos(hTabCapture, HWND_TOP, rc.left, rc.top,
 		rc.right - rc.left, rc.bottom - rc.top,
 		SWP_HIDEWINDOW);
 	SetWindowPos(hTabLog, HWND_TOP, rc.left, rc.top,
@@ -293,14 +283,10 @@ int PropertiesDialog::HandleNotify(HWND hwndDlg, WPARAM wParam, LPARAM lParam)
 				SetFocus(hTabRules);
 				return 0;
 			case 7:
-				ShowWindow(hTabCapture, SW_SHOW);
-				SetFocus(hTabCapture);
-				return 0;
-			case 8:
 				ShowWindow(hTabLog, SW_SHOW);
 				SetFocus(hTabLog);
 				return 0;
-			case 9:
+			case 8:
 				if (showAdminPanel) {
 					ShowWindow(hTabAdministration, SW_SHOW);
 					SetFocus(hTabAdministration);
@@ -346,12 +332,9 @@ int PropertiesDialog::HandleNotify(HWND hwndDlg, WPARAM wParam, LPARAM lParam)
 				ShowWindow(hTabRules, SW_HIDE);
 				break;
 			case 7:
-				ShowWindow(hTabCapture, SW_HIDE);
-				break;
-			case 8:
 				ShowWindow(hTabLog, SW_HIDE);
 				break;
-			case 9:
+			case 8:
 				if (showAdminPanel) {
 					ShowWindow(hTabAdministration, SW_HIDE);
 				}
@@ -1768,7 +1751,6 @@ void PropertiesDialog::onApply(HWND hwnd)
 	SendMessage(hTabNotifications, WM_COMMAND, IDC_APPLY, 0);
 	SendMessage(hTabNetwork, WM_COMMAND, IDC_APPLY, 0);
 	SendMessage(hTabRules, WM_COMMAND, IDC_APPLY, 0);
-	SendMessage(hTabCapture, WM_COMMAND, IDC_APPLY, 0);
 	SendMessage(hTabLog, WM_COMMAND, IDC_APPLY, 0);
 	SendMessage(hTabAdministration, WM_COMMAND, IDC_APPLY, 0);
 	SendMessage(hTabService, WM_COMMAND, IDC_APPLY, 0);
@@ -1783,7 +1765,6 @@ void PropertiesDialog::onOK(HWND hwnd)
 	SendMessage(hTabNotifications, WM_COMMAND, IDOK, 0);
 	SendMessage(hTabNetwork, WM_COMMAND, IDOK, 0);
 	SendMessage(hTabRules, WM_COMMAND, IDOK, 0);
-	SendMessage(hTabCapture, WM_COMMAND, IDOK, 0);
 	SendMessage(hTabLog, WM_COMMAND, IDOK, 0);
 	SendMessage(hTabAdministration, WM_COMMAND, IDOK, 0);
 	SendMessage(hTabService, WM_COMMAND, IDOK, 0);
@@ -1797,7 +1778,6 @@ void PropertiesDialog::onOK(HWND hwnd)
 	DestroyWindow(hTabNotifications);
 	DestroyWindow(hTabNetwork);
 	DestroyWindow(hTabRules);
-	DestroyWindow(hTabCapture);
 	DestroyWindow(hTabLog);
 	DestroyWindow(hTabAdministration);
 	DestroyWindow(hTabService);
@@ -1812,7 +1792,6 @@ void PropertiesDialog::onCancel(HWND hwnd)
 	SendMessage(hTabNotifications, WM_COMMAND, IDCANCEL, 0);
 	SendMessage(hTabNetwork, WM_COMMAND, IDCANCEL, 0);
 	SendMessage(hTabRules, WM_COMMAND, IDCANCEL, 0);
-	SendMessage(hTabCapture, WM_COMMAND, IDCANCEL, 0);
 	SendMessage(hTabLog, WM_COMMAND, IDCANCEL, 0);
 	SendMessage(hTabAdministration, WM_COMMAND, IDCANCEL, 0);
 	SendMessage(hTabService, WM_COMMAND, IDCANCEL, 0);
@@ -1823,7 +1802,6 @@ void PropertiesDialog::onCancel(HWND hwnd)
 	DestroyWindow(hTabNotifications);
 	DestroyWindow(hTabNetwork);
 	DestroyWindow(hTabRules);
-	DestroyWindow(hTabCapture);
 	DestroyWindow(hTabLog);
 	DestroyWindow(hTabAdministration);
 	DestroyWindow(hTabService);

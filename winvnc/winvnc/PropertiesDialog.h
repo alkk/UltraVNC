@@ -20,7 +20,7 @@ class PropertiesDialog
 {
 private:
 	HWND hTabControl, hTabAuthentication, hTabIncoming, hTabInput, hTabMisc, hTabNotifications,
-		hTabNetwork, hTabRules, hTabCapture, hTabLog, hTabAdministration, hTabService;
+		hTabNetwork, hTabRules, hTabLog, hTabAdministration, hTabService;
 	BOOL		m_dlgvisible;
 	BOOL bConnectSock = true;
 	RulesListView *rulesListView;
