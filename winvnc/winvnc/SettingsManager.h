@@ -29,14 +29,17 @@ public:
 
 	void Initialize(char* configFile);
 	void load();
-	void save();
-	void savePassword();
-	void saveViewOnlyPassword();
-	BOOL getAllowProperties() { return m_pref_allowproperties; };
+	// Unmarked records are preserved from the current file, even if they
+	// changed since Initialize. Other dialog settings are always written.
+	struct Changes {
+		bool password = false;
+		bool viewOnlyPassword = false;
+		bool authHosts = false;
+	};
+	DWORD save(Changes changes); // ERROR_SUCCESS or a Win32 error code
+	static constexpr size_t AuthHostsSize = 1280;
 	BOOL getUseBridge() { return m_pref_fUseBridge; };
 	BOOL getAllowInjection() { return m_pref_allowInjection; };
-	BOOL getAllowShutdown() { return m_pref_allowshutdown; };
-	BOOL getAllowEditClients() { return m_pref_alloweditclients; };
 
 	BOOL getSecure() { return m_pref_Secure; };
 	char* getService_commandline() { return m_pref_service_commandline; };
@@ -94,13 +97,13 @@ public:
 	BOOL getDebugMode() { return m_pref_DebugMode; };
 	void setDebugMode(BOOL value) { m_pref_DebugMode = value; };
 
-	BOOL getDebugLevel() { return m_pref_DebugLevel; };
+	int getDebugLevel() { return m_pref_DebugLevel; };
+	void setDebugLevel(int value) { m_pref_DebugLevel = value; };
 	char* getDebugPath() { return m_pref_DebugPath; };
 	BOOL getAllowLoopback() { return m_pref_AllowLoopback; };
 	BOOL getAuthRequired() { return m_pref_AuthRequired; };
 	void setAuthRequired(BOOL value) { m_pref_AuthRequired = value; };
 	char* getAuthhosts() { return m_pref_authhosts; };
-	BOOL getDisableTrayIcon() { return m_pref_DisableTrayIcon; };
 	BOOL getRdpmode() { return m_pref_Rdpmode; };
 	BOOL getnoscreensaver() { return m_pref_Noscreensaver; };
 	BOOL getLoopbackOnly() { return m_pref_LoopbackOnly; };
@@ -113,13 +116,9 @@ public:
 	UINT getSENDBUFFER_EX() { return G_SENDBUFFER_EX; };
 
 	void setQueryIfNoLogon(BOOL value) { m_pref_QueryIfNoLogon = value; };
-	void setAllowProperties(BOOL value) { m_pref_allowproperties = value; };
 	void setUseBridge(BOOL value) { m_pref_fUseBridge = value; };
 	void setAllowInjection(BOOL value) { m_pref_allowInjection = value; };
-	void setAllowShutdown(BOOL value) { m_pref_allowshutdown = value; };
-	void setAllowEditClients(BOOL value) { m_pref_alloweditclients = value; };
 	void setSecure(BOOL value) { m_pref_Secure = value; };
-	void setDisableTrayIcon(BOOL value) { m_pref_DisableTrayIcon = value; };
 	void setRdpmode(BOOL value) { m_pref_Rdpmode = value; };
 	void setNoScreensaver(BOOL value) { m_pref_Noscreensaver = value; };
 	void setEnableFileTransfer(BOOL value) { m_pref_EnableFileTransfer = value; };
@@ -207,32 +206,17 @@ public:
 	void setIPV6(BOOL ok) { m_pref_ipv6_allowed = ok; };
 	BOOL getIPV6() { return m_pref_ipv6_allowed; };
 
-	bool IsRunninAsAdministrator();
-	bool IsDesktopUserAdmin();
-	bool getAllowUserSettingsWithPassword();
-	void setAllowUserSettingsWithPassword(bool value);
-	bool checkAdminPassword();
-	void setAdminPasswordHash(char *password);
-	bool isAdminPasswordSet();
-	void setShowAllLogs(bool value) { showAllLogs = value; }
-	bool getShowAllLogs() { return showAllLogs; }
-
 	char* getAlternateShell() { return m_pref_alternateShell; };
 
-	bool getShowSettings();
-	void setShowSettings(bool value) { showSettings = value; };
 private:
 	SettingsManager();
 	static SettingsManager* s_instance;
 	void setDefaults();
-	void initTemp();
+	bool writeSettings(IniFile& target, Changes changes);
 	IniFile iniFile;
 
 	BOOL	m_pref_fUseBridge;
-	BOOL	m_pref_allowproperties;
 	BOOL	m_pref_allowInjection;
-	BOOL	m_pref_allowshutdown;
-	BOOL	m_pref_alloweditclients;
 	int     m_pref_ftTimeout;
 	int     m_pref_keepAliveInterval;
 	int		m_pref_IdleInputTimeout;
@@ -285,20 +269,17 @@ private:
 	BOOL m_pref_Notification;
 	BOOL m_pref_OSD;
 	int	m_pref_NotificationSelection;
-	BOOL m_pref_DisableTrayIcon;
 	BOOL m_pref_Rdpmode;
 	BOOL m_pref_Noscreensaver;
 	BOOL m_pref_LoopbackOnly;
 	BOOL m_pref_AllowLoopback;
 	BOOL m_pref_AuthRequired;
 	int m_pref_ConnectPriority;
-	char m_pref_authhosts[1280];
-	char m_pref_authhosts2[1280];
+	char m_pref_authhosts[AuthHostsSize];
 
 	BOOL m_pref_DebugMode;
 	char m_pref_DebugPath[512];
-	BOOL m_pref_DebugLevel;
-	BOOL m_pref_UseIpv6;
+	int m_pref_DebugLevel;
 	unsigned int G_SENDBUFFER_EX;
 	bool m_pref_fEnableStateUpdates;
 	bool m_pref_fEnableKeepAlive;
@@ -312,14 +293,10 @@ private:
 	LONG m_pref_MaxCpu;
 	std::atomic<LONG> m_pref_MaxFPS;
 	BOOL m_pref_ipv6_allowed;
-	bool m_pref_RunninAsAdministrator;
 
 	TCHAR m_pref_cloudServer[MAX_HOST_NAME_LEN];
 	char m_pref_alternateShell[1024];
 	bool m_pref_cloudEnabled;
-	bool m_pref_AllowUserSettingsWithPassword;
-	bool showAllLogs = false;
-	bool showSettings = false;
 	char m_pref_language[16];
 
 public:

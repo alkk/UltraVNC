@@ -12,7 +12,8 @@
 
 // vncMenu
 
-// This class handles creation of a system-tray icon & menu
+// Hidden top-level window of the session worker: server notifications,
+// posted connect requests and the end-session broadcasts reach it.
 
 class vncMenu;
 
@@ -22,11 +23,7 @@ class vncMenu;
 #include "stdhdrs.h"
 #include <lmcons.h>
 #include "vncserver.h"
-#include "PropertiesDialog.h"
-#include "vncabout.h"
-#include "vncListDlg.h"
 
-// The tray menu class itself
 class vncMenu
 {
 public:
@@ -34,74 +31,14 @@ public:
 	~vncMenu();
 
 	void Shutdown(bool kill_client); // sf@2007
-
-	// adzm 2009-07-05 - Tray icon balloon tips
-	static void NotifyBalloon(wchar_t* szInfo, wchar_t* szTitle = NULL);
-	static void updateList();
-	static void updateMenu();
 	void updateUser(HWND hwnd);
-	static HMENU m_hmenu;
-	static vncServer *s_server; // Static pointer for access from static methods
 
 protected:
-	// Tray icon handling
-	BOOL AddTrayIcon();
-	void DelTrayIcon();
-	void FlashTrayIcon(BOOL flash);
-	void SendTrayMsg(DWORD msg, bool balloon, BOOL flash);
-	void GetIPAddrString(char *buffer, int buflen);
-
-	BOOL AddNotificationIcon();
-	BOOL DeleteNotificationIcon();
-	void setToolTip();
-	void setBalloonInfo();
-	void addMenus();
-	void RestoreTooltip();
-
-	// Message handler for the tray window
 	static LRESULT CALLBACK WndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lParam);
 
-	// Fields
-protected:
-	// Check that the password has been set
-	void CheckPassword();
-
-	// The server that this Tray icon handles
 	vncServer		*m_server;
-
-	// Properties object for this server
-	PropertiesDialog	m_properties;
-
-	// About dialog for this server
-	vncAbout		m_about;
-
-	// List of viewers
-	vncListDlg		m_ListDlg;
-
 	HWND			m_hwnd;
-
-	NOTIFYICONDATAW	m_nid{};
-	omni_mutex		m_mutexTrayIcon; // adzm 2009-07-05
-	wchar_t*			m_BalloonInfo;
-	wchar_t*			m_BalloonTitle;
-
 	char			m_username[UNLEN+1];
-
-	// The icon handles
-	HICON			m_winvnc_icon;
-	HICON			m_flash_icon;
-
-	BOOL bConnectSock;
-	BOOL bAutoPort;
-	UINT port_rfb;
-	BOOL ports_set;
-
-	bool IsIconSet;
-	int IconFaultCounter;
-	bool balloonset = false;
-	wchar_t m_tooltip[128]{};
-	int authClientCount = -1;
-	static char exe_file_name[MAX_PATH];
 };
 
 

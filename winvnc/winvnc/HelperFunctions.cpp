@@ -434,7 +434,6 @@ namespace postHelper {
 	UINT MENU_ADD_CLIENT_MSG_INIT = RegisterWindowMessage(NXVNC_WINDOW_MESSAGE("AddClient.Message.Init"));
 	UINT MENU_ADD_CLIENT6_MSG_INIT = RegisterWindowMessage(NXVNC_WINDOW_MESSAGE("AddClient6.Message.Init"));
 	UINT MENU_ADD_CLIENT6_MSG = RegisterWindowMessage(NXVNC_WINDOW_MESSAGE("AddClient6.Message"));
-	UINT MENU_TRAYICON_BALLOON_MSG = RegisterWindowMessage(NXVNC_WINDOW_MESSAGE("TrayIconBalloon2.Message"));
 	UINT FileTransferSendPacketMessage = RegisterWindowMessage(NXVNC_WINDOW_MESSAGE("FileTransferSendPacket.Message"));
 
 	in6_addr G_LPARAM_IN6 = {};

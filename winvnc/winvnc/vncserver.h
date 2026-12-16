@@ -174,6 +174,7 @@ public:
 
 	// Socket connection handling
 	virtual BOOL EnableConnections(BOOL on);
+	void ApplyStartupSettings();
 	virtual BOOL SockConnected();
 	virtual BOOL SetLoopbackOnly(BOOL loopbackOnly);
 	//virtual BOOL LoopbackOnly();
@@ -291,6 +292,7 @@ protected:
 		BOOL _blocked;
 	};
 	BlacklistEntry		*m_blacklist;
+	bool				m_settingsApplied;
 	
 	// The client lists - list of clients being authorised and ones
 	// already authorised

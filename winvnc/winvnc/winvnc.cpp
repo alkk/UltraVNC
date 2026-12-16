@@ -42,7 +42,6 @@
 #include <fstream>
 #include <direct.h>
 #include <errno.h>
-#include "credentials.h"
 #include "ConfigPaths.h"
 #include "PasswordTool.h"
 
@@ -54,7 +53,6 @@ const char	*szAppName = NXVNC_PRODUCT_NAME;
 DWORD		mainthreadId;
 char configFile[MAX_PATH] = { 0 };
 int configfileskip = 0;
-bool showSettings = false;
 char winvncFolder[MAX_PATH];
 
 //adzm 2009-06-20
@@ -136,9 +134,6 @@ bool return2(bool value)
 
 bool extractConfig(char* szCmdLine)
 {
-	// Check if running as service - check for -service in command line
-	bool isServiceMode = strstr(szCmdLine, winvncRunService) != NULL;
-
 	size_t i = 0;
 	while (szCmdLine[i] != '\0') {
 		if (strncmp(&szCmdLine[i], winvncConfig, strlen(winvncConfig)) == 0) {
@@ -189,47 +184,15 @@ bool extractConfig(char* szCmdLine)
 		i++;
 	}
 	if (strlen(configFile) == 0) {
-		// Admin or service: the shared ProgramData config.
-		// Non-admin: the per-user LocalAppData config, else the shared one read-only.
 		ConfigLocation shared = GetConfigLocation(CSIDL_COMMON_APPDATA);
 		if (shared.ini[0] == '\0') {
 			vnclog.Print(LL_LOGSCREEN, "Cannot resolve the shared config path");
 			return false;
 		}
-		bool isAdmin = Credentials::RunningAsAdministrator(false);
-
-		if (isAdmin || isServiceMode) {
-			if (!IsReadableFile(shared.ini)) {
-				vnclog.Print(LL_LOGSCREEN, "No config found, creating shared config: %s", shared.ini);
-				if (!CreateSharedConfigFolder())
-					vnclog.Print(LL_LOGSCREEN, "Warning: Failed to create config folder: %s (error %lu)", shared.folder, GetLastError());
-			}
-			strcpy_s(configFile, shared.ini);
-			vnclog.Print(LL_LOGSCREEN, "Using shared config: %s", configFile);
-			showSettings = true;
-		}
-		else {
-			ConfigLocation user = GetConfigLocation(CSIDL_LOCAL_APPDATA);
-			if (IsReadableFile(user.ini)) {
-				strcpy_s(configFile, user.ini);
-				showSettings = true;
-				vnclog.Print(LL_LOGSCREEN, "Using user config: %s", configFile);
-			}
-			else {
-				if (IsReadableFile(shared.ini))
-					vnclog.Print(LL_LOGSCREEN, "Using shared config: %s (read-only)", shared.ini);
-				else
-					vnclog.Print(LL_LOGSCREEN, "No readable shared config found in ProgramData");
-				strcpy_s(configFile, shared.ini);
-				showSettings = false;
-			}
-		}
+		if (!IsReadableFile(shared.ini) && !CreateSharedConfigFolder())
+			vnclog.Print(LL_LOGSCREEN, "Warning: Failed to create config folder: %s (error %lu)", shared.folder, GetLastError());
+		strcpy_s(configFile, shared.ini);
 	}
-	else {
-		// Explicit config file specified via command line
-		showSettings = true;
-	}
-	settings->setShowSettings(showSettings);
 	return true;
 }
 	
@@ -599,14 +562,6 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine2
 				UltraVNCService::start_service(szCmdLine);
 				return return2(0);
 			}
-			if (strncmp(&szCmdLine[i], winvncRunAsUserApp, strlen(winvncRunAsUserApp)) == 0)
-			{
-				// WinVNC is being run as a user-level program
-				if (!Myinit(hInstance)) return return2(0);
-				int return2value = WinVNCAppMain();
-				return return2(return2value);
-			}
-
 			if (strncmp(&szCmdLine[i], winvncSCexit, strlen(winvncSCexit)) == 0)
 			{
 				settings->setScExit(true);
@@ -628,13 +583,6 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine2
 				continue;
 			}
 			
-			if (strncmp(&szCmdLine[i], winvncsettings, strlen(winvncsettings)) == 0)
-			{
-				PropertiesDialog properties;
-				properties.ShowDialog(true);
-				PostQuitMessage(0);
-			}
-
 			if (strncmp(&szCmdLine[i], winvncStopReconnect, strlen(winvncStopReconnect)) == 0)
 			{
 				i += strlen(winvncStopReconnect);
@@ -949,14 +897,8 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine2
 			break;
 		};
 
-		// If no arguments were given then just run
 		if (!argfound)
-		{
-			if (!Myinit(hInstance))
-				return return2(0);
-			int return2value = WinVNCAppMain();
-			return return2(return2value);
-		}
+			MessageBoxSecure(NULL, winvncUsageText, sz_ID_WINVNC_USAGE, MB_OK | MB_ICONINFORMATION);
 	}
 	catch (...) {
 		return return2(0);
@@ -1063,30 +1005,29 @@ DWORD WINAPI imp_desktop_thread(LPVOID lpParam)
 		vnclog.Print(LL_INTERR, VNCLOG("PostAddNewRepeaterClient II\n"));
 		postHelper::PostAddNewRepeaterClient();
 	}
-	bool Runonce=false;
+	// Drain queued input before blocking. PeekMessage can mark further input
+	// as already seen, and MsgWaitForMultipleObjects wakes only for new input.
 	MSG msg;
-	while (GetMessage(&msg,0,0,0) != 0)
+	while (!fShutdownOrdered)
 	{
-		TranslateMessage(&msg);
-		DispatchMessage(&msg);
-		if (fShutdownOrdered && !Runonce)
-		{
-			Runonce=true;
-			if (menu) menu->Shutdown(true);
+		if (hShutdownEvent && WaitForSingleObject(hShutdownEvent, 0) == WAIT_OBJECT_0) {
+			fShutdownOrdered = true;
+			break;
 		}
-
-		if (hShutdownEvent)
-		{
-			// vnclog.Print(LL_INTERR, VNCLOG("****************** SDTimer tic\n"));
-			DWORD result = WaitForSingleObject(hShutdownEvent, 1);
-			if (WAIT_OBJECT_0 == result)
-			{
-				ResetEvent(hShutdownEvent);
-				fShutdownOrdered = true;
-				//vnclog.Print(LL_INTERR, VNCLOG("****************** WaitForSingleObject - Shutdown server\n"));
-			}
+		if (PeekMessage(&msg, NULL, 0, 0, PM_REMOVE)) {
+			if (msg.message == WM_QUIT)
+				break;
+			TranslateMessage(&msg);
+			DispatchMessage(&msg);
+			continue;
 		}
+		DWORD result = MsgWaitForMultipleObjects(hShutdownEvent ? 1 : 0, &hShutdownEvent,
+			FALSE, INFINITE, QS_ALLINPUT);
+		if (result == WAIT_FAILED || (hShutdownEvent && result == WAIT_OBJECT_0))
+			fShutdownOrdered = true;
 	}
+	if (fShutdownOrdered && menu)
+		menu->Shutdown(true);
 
 	//vnclog.Print(LL_INTERR, VNCLOG("GetMessage stop \n"));
 	SetThreadDesktop(old_desktop);
@@ -1139,7 +1080,6 @@ int WinVNCAppMain()
 	// sf@2007 - New impersonation thread stuff for Tray icon & menu
 	// Subscribe to shutdown event
 	hShutdownEvent = OpenEvent(EVENT_ALL_ACCESS, FALSE, NXVNC_EVENT_SESSION);
-	if (hShutdownEvent) ResetEvent(hShutdownEvent);
 	//vnclog.Print(LL_STATE, VNCLOG("***************** SDEvent created \n"));
 	// Create the timer that looks periodicaly for shutdown event
 	mmRes = -1;

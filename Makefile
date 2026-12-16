@@ -10,7 +10,7 @@
 #
 # Third-party libraries are downloaded and built as static libraries under
 # $(BUILD)/deps-* on the first run. Results in $(BUILD), with the third-party
-# and GCC runtimes linked in: nxvnc.exe
+# and GCC runtimes linked in: nxvnc.exe and nxvnc-settings.exe
 #
 # Windows only: `make installer` builds the setup with Inno Setup into
 # installer/setupfile, signed with C:\signtool\signtool.cmd (`make installer SIGNTOOL=`
@@ -47,9 +47,6 @@ JPEG_URL      := https://github.com/libjpeg-turbo/libjpeg-turbo/releases/downloa
 XZ_VER        := 5.8.1
 XZ_SHA        := 507825b599356c10dca1cd720c9d0d0c9d5400b9de300af00e4d1ea150795543
 XZ_URL        := https://github.com/tukaani-project/xz/releases/download/v$(XZ_VER)/xz-$(XZ_VER).tar.gz
-SODIUM_VER    := 1.0.20
-SODIUM_SHA    := ebb65ef6ca439333c2bb41a0c1990587288da07f6c7fd07cb3a18cc18d30ce19
-SODIUM_URL    := https://github.com/jedisct1/libsodium/releases/download/$(SODIUM_VER)-RELEASE/libsodium-$(SODIUM_VER).tar.gz
 MINIZIP_VER   := 4.0.10
 MINIZIP_SHA   := c362e35ee973fa7be58cc5e38a4a6c23cc8f7e652555daf4f115a9eb2d3a6be7
 MINIZIP_URL   := https://github.com/zlib-ng/minizip-ng/archive/refs/tags/$(MINIZIP_VER).tar.gz
@@ -76,14 +73,13 @@ JPEG_OPTS    := -DENABLE_SHARED=OFF -DENABLE_STATIC=ON -DWITH_TURBOJPEG=OFF -DWI
                 -DWITH_TESTS=OFF -DCMAKE_ASM_NASM_COMPILER=nasm
 XZ_OPTS      := -DXZ_NLS=OFF -DXZ_DOC=OFF -DXZ_TOOL_XZ=OFF -DXZ_TOOL_XZDEC=OFF -DXZ_TOOL_LZMADEC=OFF \
                 -DXZ_TOOL_LZMAINFO=OFF -DXZ_TOOL_SCRIPTS=OFF -DXZ_TOOL_SYMLINKS=OFF -DXZ_TOOL_SYMLINKS_LZMA=OFF
-SODIUM_OPTS  := --host=$(HOST) --disable-shared --enable-static --disable-dependency-tracking
 MINIZIP_OPTS := -DMZ_COMPAT=OFF -DMZ_FETCH_LIBS=OFF -DMZ_ZLIB=ON -DMZ_BZIP2=OFF -DMZ_LZMA=OFF \
                 -DMZ_ZSTD=OFF -DMZ_OPENSSL=OFF -DMZ_LIBBSD=OFF -DMZ_ICONV=OFF
 
 # The libraries go to a directory named after everything that affects them, so
 # changing a version, an option or the compiler builds a fresh set.
-DEPS_CONFIG := $(ZLIB_SHA) $(ZSTD_SHA) $(JPEG_SHA) $(XZ_SHA) $(SODIUM_SHA) $(MINIZIP_SHA) \
-               $(CMAKE_COMMON) $(ZSTD_OPTS) $(JPEG_OPTS) $(XZ_OPTS) $(SODIUM_OPTS) $(MINIZIP_OPTS) \
+DEPS_CONFIG := $(ZLIB_SHA) $(ZSTD_SHA) $(JPEG_SHA) $(XZ_SHA) $(MINIZIP_SHA) \
+               $(CMAKE_COMMON) $(ZSTD_OPTS) $(JPEG_OPTS) $(XZ_OPTS) $(MINIZIP_OPTS) \
                $(shell $(CC) -dumpfullversion 2>/dev/null)
 DEPS_ID := $(shell printf '%s' '$(DEPS_CONFIG)' | $(SHA256SUM) | cut -c1-12)
 DEPS    := $(abspath $(BUILD)/deps-$(DEPS_ID))
@@ -133,16 +129,11 @@ $(DEPS)/lib/liblzma.a:
 	$(call fetch,xz,$(XZ_URL),$(XZ_SHA))
 	$(call cmake_dep,xz,,$(XZ_OPTS))
 
-$(DEPS)/lib/libsodium.a:
-	$(call fetch,sodium,$(SODIUM_URL),$(SODIUM_SHA))
-	cd $(DEPSRC)/sodium && ./configure --prefix=$(DEPS) $(SODIUM_OPTS)
-	$(MAKE) -C $(DEPSRC)/sodium install
-
 $(DEPS)/lib/libminizip-ng.a: $(DEPS)/lib/libz.a
 	$(call fetch,minizip,$(MINIZIP_URL),$(MINIZIP_SHA))
 	$(call cmake_dep,minizip,,$(MINIZIP_OPTS) -DZLIB_ROOT=$(NDEPS))
 
-DEP_LIBS := minizip-ng jpeg zstd lzma sodium z
+DEP_LIBS := minizip-ng jpeg zstd lzma z
 
 $(STAMP): $(foreach l,$(DEP_LIBS),$(DEPS)/lib/lib$(l).a)
 	touch $@
@@ -166,13 +157,13 @@ SERVER_SRC := \
 		ZstdInStream.cxx ZstdOutStream.cxx) \
 	$(addprefix winvnc/winvnc/, \
 		cadthread.cpp ConfigPaths.cpp CpuUsage.cpp credentials.cpp \
-		DlgChangePassword.cpp Dtwinver.cpp DxgiSource.cpp GdiSource.cpp getinfo.cpp \
+		Dtwinver.cpp DxgiSource.cpp GdiSource.cpp getinfo.cpp \
 		HelperFunctions.cpp HideDesktop.cpp LayeredWindows.cpp \
-		MouseSimulator.cpp PasswordTool.cpp PropertiesDialog.cpp rfbRegion_win32.cpp \
-		rfbRegion_X11.cxx rfbUpdateTracker.cpp RulesListView.cpp \
+		MouseSimulator.cpp PasswordTool.cpp rfbRegion_win32.cpp \
+		rfbRegion_X11.cxx rfbUpdateTracker.cpp \
 		SettingsManager.cpp \
 		stdhdrs.cpp TextChat.cpp translate.cpp \
-		UltraVNCService.cpp vncabout.cpp \
+		UltraVNCService.cpp \
 		vncacceptdialog.cpp vncauth.c vncbuffer.cpp vncclient.cpp \
 		vncconndialog.cpp vncdesktop.cpp vncdesktopsink.cpp vncDesktopSW.cpp \
 		vncdesktopthread.cpp vncencodecorre.cpp vncencodehext.cpp \
@@ -180,21 +171,32 @@ SERVER_SRC := \
 		vncEncodeTight.cpp vncEncodeUltra.cpp vncEncodeUltra2.cpp \
 		vncEncodeXZ.cpp vncEncodeZlib.cpp vncEncodeZlibHex.cpp \
 		vncencodezrle.cpp vncinsthandler.cpp vnckeymap.cpp \
-		vncListDlg.cpp vnclog.cpp vncmenu.cpp vncMultiMonitor.cpp \
+		vnclog.cpp vncmenu.cpp vncMultiMonitor.cpp \
 		vncOSVersion.cpp vncserver.cpp vncsockconnect.cpp \
 		vnctimedmsgbox.cpp vsocket.cpp winvnc.cpp)
+
+# Shared objects are built once and linked into both executables.
+SETTINGS_SRC := \
+	common/d3des.c \
+	common/inifile.cpp \
+	common/win32_helpers.cpp \
+	$(addprefix winvnc/winvnc/, \
+		ConfigPaths.cpp DlgChangePassword.cpp PasswordTool.cpp PropertiesDialog.cpp \
+		RulesListView.cpp SettingsApp.cpp SettingsManager.cpp stdhdrs.cpp \
+		vncauth.c vnclog.cpp vncOSVersion.cpp)
 
 OBJDIR      := $(BUILD)/obj
 obj          = $(patsubst %,$(OBJDIR)/%.o,$(1))
 SERVER_OBJ  := $(call obj,$(SERVER_SRC))
-BUILDTIME_O := $(OBJDIR)/winvnc/winvnc/buildtime.cpp.o
+SETTINGS_OBJ := $(call obj,$(SETTINGS_SRC))
 RES_O       := $(OBJDIR)/winvnc/winvnc/winvnc.rc.o
+SETTINGS_RES_O := $(OBJDIR)/winvnc/winvnc/nxvnc-settings.rc.o
 
 CLIPBOARD_TEST_O := $(call obj,tests/clipboard.cpp)
-ALL_OBJ       := $(SERVER_OBJ) $(BUILDTIME_O) $(CLIPBOARD_TEST_O)
+ALL_OBJ       := $(sort $(SERVER_OBJ) $(SETTINGS_OBJ)) $(CLIPBOARD_TEST_O)
 
 DEFINES  := -DNDEBUG -D__WIN32__ -DWIN32 -D_WINDOWS -DXMD_H -D_WINSTATIC \
-            -D_X64 -D_XZ -D_RDPMODE -D_VCPKG -DLZMA_API_STATIC -DSODIUM_STATIC
+            -D_X64 -D_XZ -D_RDPMODE -D_VCPKG -DLZMA_API_STATIC
 INCLUDES := -I. -Iwinvnc -Iomnithread -I$(NDEPS)/include
 WARN     := -w
 CFLAGS   ?= -O2
@@ -208,19 +210,25 @@ SYSLIBS := -lws2_32 -lwinmm -lversion -lwtsapi32 -luserenv -ld3d11 -ldxgi -lbcry
            -liphlpapi -lshlwapi -lnetapi32 -lole32 -loleaut32 -luuid -lgdi32 \
            -luser32 -ladvapi32 -lshell32
 
-BINARIES := $(BUILD)/nxvnc.exe
+BINARIES := $(BUILD)/nxvnc.exe $(BUILD)/nxvnc-settings.exe
 
-.PHONY: all server deps installer test clipboard-test clean distclean FORCE
+.PHONY: all server deps installer test clipboard-test clean distclean
 .DELETE_ON_ERROR:
 .DEFAULT_GOAL := all
 
 all: $(BINARIES)
 server: $(BUILD)/nxvnc.exe
 
-$(RES_O): winvnc/winvnc/nxvnc.exe.manifest winvnc/winvnc/version.rc2 $(wildcard winvnc/winvnc/res/*)
+$(RES_O): winvnc/winvnc/resource.h winvnc/winvnc/nxvnc.exe.manifest winvnc/winvnc/version.rc2 \
+	common/versionServerViewer.inc $(wildcard winvnc/winvnc/res/*)
+$(SETTINGS_RES_O): winvnc/winvnc/resource.h winvnc/winvnc/nxvnc-settings.exe.manifest \
+	common/versionServerViewer.inc winvnc/winvnc/res/nxmc.ico
 
-$(BUILD)/nxvnc.exe: $(SERVER_OBJ) $(BUILDTIME_O) $(RES_O)
+$(BUILD)/nxvnc.exe: $(SERVER_OBJ) $(RES_O)
 	$(CXX) -mwindows -static -o $@ $^ $(LDFLAGS) -L$(NDEPS)/lib $(addprefix -l,$(DEP_LIBS)) $(SYSLIBS)
+
+$(BUILD)/nxvnc-settings.exe: $(SETTINGS_OBJ) $(SETTINGS_RES_O)
+	$(CXX) -mwindows -static -o $@ $^ $(LDFLAGS) $(SYSLIBS)
 
 $(OBJDIR)/%.c.o: %.c $(STAMP)
 	@mkdir -p $(dir $@)
@@ -234,22 +242,21 @@ $(OBJDIR)/%.cxx.o: %.cxx $(STAMP)
 	@mkdir -p $(dir $@)
 	$(CXX) $(ALL_CXXFLAGS) -c $< -o $@
 
-# Rebuilt on every link so the About box shows the build time.
-$(BUILDTIME_O): winvnc/winvnc/buildtime.cpp FORCE
-	@mkdir -p $(dir $@)
-	$(CXX) $(ALL_CXXFLAGS) -c $< -o $@
-
 # windres resolves paths in a .rc file against the current directory.
 $(OBJDIR)/%.rc.o: %.rc
 	@mkdir -p $(dir $@)
 	cd $(dir $<) && $(WINDRES) -DNDEBUG -D_X64 -O coff $(notdir $<) -o $(abspath $@)
 
-# Host-compiled tests of the platform-independent capture code.
+# Host-compiled tests of platform-independent code.
 HOSTCXX ?= c++
-test: $(BUILD)/host/capture_geometry_test
-	$<
+HOST_TESTS := $(BUILD)/host/capture_geometry_test $(BUILD)/host/host_rules_test
+test: $(HOST_TESTS)
+	@for test in $^; do "$$test" || exit $$?; done
 
-$(BUILD)/host/capture_geometry_test: tests/capture_geometry_test.cpp winvnc/winvnc/CaptureGeometry.h
+$(BUILD)/host/capture_geometry_test: winvnc/winvnc/CaptureGeometry.h
+$(BUILD)/host/host_rules_test: winvnc/winvnc/HostRules.h
+
+$(BUILD)/host/%: tests/%.cpp
 	@mkdir -p $(dir $@)
 	$(HOSTCXX) -std=c++17 -Wall -Wextra -O2 -Iwinvnc/winvnc -o $@ $<
 

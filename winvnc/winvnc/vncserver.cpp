@@ -27,8 +27,8 @@
 #include "vncclient.h"
 #include "vnctimedmsgbox.h"
 #include "mmsystem.h" // sf@2002
-#include "vncmenu.h"
 #include "SettingsManager.h"
+#include "HostRules.h"
 #include "Localization.h" // ACT : Add localization on messages
 
 #pragma comment(lib, "iphlpapi.lib")
@@ -131,10 +131,7 @@ vncServer::vncServer()
 	m_name = NULL;
 	m_port = DISPLAY_TO_PORT(0);
 	m_blacklist = 0;
-	{
-		vncPasswd::FromClear clearPWD(settings->getSecure());
-		memcpy(settings->getPasswd(), clearPWD, MAXPWLEN);
-	}
+	m_settingsApplied = false;
 	// Clear the client mapping table
 	for (int x = 0; x < MAX_CLIENTS; x++)
 		m_clientmap[x] = NULL;
@@ -318,32 +315,6 @@ vncClientId vncServer::AddClient(VSocket* socket, BOOL auth, BOOL shared, int ca
 	// Notify anyone interested about this event
 	DoNotify(WM_SRV_CLIENT_CONNECT, 0, 0);
 	vnclog.Print(LL_INTINFO, VNCLOG("AddClient() done\n"));
-	// adzm 2009-07-05 - Balloon
-	if (settings->getScPrompt()) {
-		vncClientList::iterator i;
-		char szInfo[256];
-		strcpy_s(szInfo, "Waiting for connection... ");
-
-		for (i = m_unauthClients.begin(); i != m_unauthClients.end(); i++) {
-			vncClient* pclient = GetClient(*i);
-			if (pclient->GetRepeaterID() && (strlen(pclient->GetRepeaterID()) > 0)) {
-				strncat_s(szInfo, 255, pclient->GetRepeaterID(), _TRUNCATE);
-			}
-			else {
-				strncat_s(szInfo, 255, pclient->GetClientNameName(), _TRUNCATE);
-			}
-			// adzm 2009-07-05
-			strncat_s(szInfo, 255, ", ", _TRUNCATE);
-		}
-
-		if (m_unauthClients.size() > 0) {
-			szInfo[strlen(szInfo) - 2] = '\0';
-			wchar_t temp[256] = { 0 };
-			_snwprintf_s(temp, 255, L"%hs", szInfo);
-			vncMenu::NotifyBalloon(temp);
-		}
-	}
-	vncMenu::updateList();
 	return clientid;
 }
 
@@ -446,51 +417,8 @@ vncServer::Authenticated(vncClientId clientid)
 	// Notify anyone interested of this event
 	DoNotify(WM_SRV_CLIENT_AUTHENTICATED, 0, 0);
 
-	if (client != NULL) {
-
-		// adzm 2009-07-05 - Balloon
-		if (settings->getScPrompt()) {
-			wchar_t szInfo[256] = { 0 };
-			if (client->GetRepeaterID() && (strlen(client->GetRepeaterID()) > 0)) {
-				_snwprintf_s(szInfo, 255, L"NetXMS VNC Server is controlling your device. \r Remote access from ID: %hs", client->GetRepeaterID());
-			}
-			else {
-				_snwprintf_s(szInfo, 255, L"NetXMS VNC Server is controlling your device. \r Remote access from ip address %hs", client->GetClientNameName());
-			}
-			vncMenu::NotifyBalloon(szInfo);
-		}
-
-		if (settings->getNotification()) {
-			if (strlen(client->infoMsg) > 0) {
-				wchar_t szInfo[256] = { 0 };
-				wchar_t szTitle[63] = { 0 };
-				if (client->GetRepeaterID() && (strlen(client->GetRepeaterID()) > 0)) {
-					_snwprintf_s(szTitle, 63,L"Connection from: %hs", client->GetRepeaterID());
-				}
-				else {
-					_snwprintf_s(szTitle, 63, L"Connection from: %hs", client->GetClientNameName());
-					szTitle[62] = '\0';
-				}
-				// client->infoMsg may be UTF-8 (new Unicode path) or CP_ACP (legacy viewer)
-				UINT cp = client->infoMsgIsUtf8 ? CP_UTF8 : CP_ACP;
-				MultiByteToWideChar(cp, 0, client->infoMsg, -1, szInfo, _countof(szInfo));
-				vncMenu::NotifyBalloon(szInfo, szTitle);
-			}
-			else if (settings->getNotificationSelection() == 0) {
-				wchar_t szInfo[256] = { 0 };
-				if (client->GetRepeaterID() && (strlen(client->GetRepeaterID()) > 0)) {
-					_snwprintf_s(szInfo, 255, L"NetXMS VNC Server is controlling your device. \r Remote access from ID: %hs", client->GetRepeaterID());
-				}
-				else {
-					_snwprintf_s(szInfo, 255, L"NetXMS VNC Server is controlling your device. \r Remote access from ip address %hs", client->GetClientNameName());
-				}
-				vncMenu::NotifyBalloon(szInfo);
-			}
-		}
-	}
 	vnclog.Print(LL_INTINFO, VNCLOG("Authenticated() done\n"));
 	vnclog.Print(LL_LOGSCREEN, "Viewer authenticated");
-	vncMenu::updateList();
 	return authok;
 }
 
@@ -918,7 +846,6 @@ vncServer::RemoveClient(vncClientId clientid)
 	// Notify anyone interested of the change
 	DoNotify(WM_SRV_CLIENT_DISCONNECT, 0, 0);
 	vnclog.Print(LL_INTINFO, VNCLOG("RemoveClient() done\n"));
-	vncMenu::updateList();
 }
 
 // NOTIFICATION HANDLING!
@@ -1215,6 +1142,19 @@ vncServer::EnableConnections(BOOL On)
 	return TRUE;
 }
 
+// A recreated vncMenu must not rebind, even after a failed bind.
+void
+vncServer::ApplyStartupSettings()
+{
+	if (m_settingsApplied)
+		return;
+	m_settingsApplied = true;
+	if (!settings->getAutoPortSelect())
+		m_port = settings->getPortNumber();
+	if (!EnableConnections(settings->getEnableConnections()))
+		vnclog.Print(LL_CONNERR, VNCLOG("failed to listen on port %u\n"), m_port);
+}
+
 BOOL
 vncServer::SockConnected()
 {
@@ -1342,25 +1282,15 @@ char* vncServer::AuthHosts() {
 	return _strdup(settings->getAuthhosts());
 }
 
-inline BOOL
-MatchStringToTemplate(const char* addr, UINT addrlen,
-	const char* filtstr, UINT filtlen) {
-	if (filtlen == 0)
-		return 1;
-	if (addrlen < filtlen)
-		return 0;
-	for (UINT x = 0; x < filtlen; x++) {
-		if (addr[x] != filtstr[x])
-			return 0;
-	}
-	if ((addrlen > filtlen) && (addr[filtlen] != '.'))
-		return 0;
-	return 1;
-}
-
 vncServer::AcceptQueryReject
 vncServer::VerifyHost(const char* hostname) {
 	omni_mutex_lock l(m_clientsLockBlackList, 59);
+
+	// Has a hostname been specified?
+	if (hostname == 0) {
+		vnclog.Print(LL_INTWARN, VNCLOG("verify failed - null hostname\n"));
+		return vncServer::aqrReject;
+	}
 
 	// -=- Is the specified host blacklisted?
 	vncServer::BlacklistEntry* current = m_blacklist;
@@ -1411,106 +1341,13 @@ vncServer::VerifyHost(const char* hostname) {
 		current = current->_next;
 	}
 
-	// Has a hostname been specified?
-	if (hostname == 0) {
-		vnclog.Print(LL_INTWARN, VNCLOG("verify failed - null hostname\n"));
-		return vncServer::aqrReject;
+	const bool inGrace = (GetTickCount() - startTime) < settings->getQueryDisableTime() * 1000;
+	switch (host_rules::Match(hostname, settings->getAuthhosts(), settings->getQuerySetting(), inGrace)) {
+	case host_rules::Result::Accept: return aqrAccept;
+	case host_rules::Result::Query: return aqrQuery;
+	case host_rules::Result::Reject: return aqrReject;
 	}
-
-	// Set the state machine into the correct mode & process the filter
-	enum vh_Mode { vh_ExpectDelimiter, vh_ExpectIncludeExclude, vh_ExpectPattern };
-	vh_Mode machineMode = vh_ExpectIncludeExclude;
-
-	// If QuerySetting=4 and authhost is empty, default to query instead of accept
-	vncServer::AcceptQueryReject verifiedHost = 
-		(settings->getQuerySetting() == 4 && (settings->getAuthhosts()[0] == '\0')) 
-		? vncServer::aqrQuery 
-		: vncServer::aqrAccept;
-
-	vncServer::AcceptQueryReject patternType = vncServer::aqrReject;
-	UINT authHostsPos = 0;
-	UINT patternStart = 0;
-	UINT hostNameLen = (UINT)strlen(hostname);
-
-	// Run through the auth hosts string until we hit the end
-
-	while (1) {
-		// Which mode are we in?
-		switch (machineMode) {
-			// ExpectIncludeExclude - we should see a + or -.
-		case vh_ExpectIncludeExclude:
-			if (settings->getAuthhosts()[authHostsPos] == '+') {
-				patternType = vncServer::aqrAccept;
-				patternStart = authHostsPos + 1;
-				machineMode = vh_ExpectPattern;
-			}
-			else if (settings->getAuthhosts()[authHostsPos] == '-') {
-				patternType = vncServer::aqrReject;
-				patternStart = authHostsPos + 1;
-				machineMode = vh_ExpectPattern;
-			}
-			else if (settings->getAuthhosts()[authHostsPos] == '?') {
-				patternType = vncServer::aqrQuery;
-				patternStart = authHostsPos + 1;
-				machineMode = vh_ExpectPattern;
-			}
-			else if (settings->getAuthhosts()[authHostsPos] != '\0') {
-				vnclog.Print(LL_INTWARN, VNCLOG("verify host - malformed AuthHosts string\n"));
-				machineMode = vh_ExpectDelimiter;
-			}
-			break;
-
-			// ExpectPattern - we expect to see a valid pattern
-		case vh_ExpectPattern:
-			// ExpectDelimiter - we're scanning for the next ':', skipping a pattern
-		case vh_ExpectDelimiter:
-			if ((settings->getAuthhosts()[authHostsPos] == ':') ||
-				(settings->getAuthhosts()[authHostsPos] == '\0')) {
-				if (machineMode == vh_ExpectPattern) {
-					if (patternStart == 0) {
-						vnclog.Print(LL_INTWARN, VNCLOG("verify host - pattern processing failed!\n"));
-					}
-					else {
-						// Process the match
-						if (MatchStringToTemplate(hostname, hostNameLen,
-							&(settings->getAuthhosts()[patternStart]), authHostsPos - patternStart)) {
-							// The hostname matched - apply the include/exclude rule
-							verifiedHost = patternType;
-						}
-					}
-				}
-
-				// We now expect another + or -
-				machineMode = vh_ExpectIncludeExclude;
-			}
-			break;
-		}
-
-		// Have we hit the end of the pattern string?
-		if (settings->getAuthhosts()[authHostsPos] == '\0')
-			break;
-		authHostsPos++;
-	}
-	//
-	bool autoAccept = false;
-	if ((GetTickCount() - startTime) < settings->getQueryDisableTime() * 1000)
-		autoAccept = true;
-
-	// Based on the server's QuerySetting, adjust the verification result
-	//QuerySetting == 4 popup, 2 no poup
-
-	switch (verifiedHost) {
-	case vncServer::aqrQuery:
-		if (settings->getQuerySetting() == 2)
-			verifiedHost = vncServer::aqrReject;
-		else {
-			verifiedHost = autoAccept
-				? vncServer::aqrAccept
-				: vncServer::aqrQuery;
-		}
-		break;
-	};
-	return verifiedHost;
+	return aqrReject;
 }
 
 void

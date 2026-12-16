@@ -157,10 +157,11 @@ void RulesListView::selectItem(int index)
 	SetFocus(hListView);
 }
 
-void RulesListView::removeSelectedItem()
+bool RulesListView::removeSelectedItem()
 {
 	int iSelect = ListView_GetNextItem(hListView, -1, LVNI_SELECTED);
-	ListView_DeleteItem(hListView, iSelect);
+	if (iSelect == -1 || !ListView_DeleteItem(hListView, iSelect))
+		return false;
 
 	selectItem(iSelect);
 	if (ListView_GetNextItem(hListView, -1, LVNI_SELECTED) == -1) {
@@ -170,15 +171,14 @@ void RulesListView::removeSelectedItem()
 		selectItem(iSelect + 1);
 	}
 	index--;
+	return true;
 }
 
-void RulesListView::moveUp()
+bool RulesListView::moveUp()
 {
 	int si = ListView_GetNextItem(hListView, -1, LVNI_SELECTED);
-	// If nothing selected
-	if ((si == -1) || (si == 0)) {
-		return;
-	}
+	if ((si == -1) || (si == 0))
+		return false;
 	LVITEM lv1;
 	lv1.mask = LVIF_TEXT;
 	lv1.iItem = si;
@@ -200,15 +200,14 @@ void RulesListView::moveUp()
 	updateItem(si - 1, accessRule);
 	updateItem(si, accessRule2);
 	selectItem(si - 1);
+	return true;
 }
 
-void RulesListView::moveDown()
+bool RulesListView::moveDown()
 {
 	int si = ListView_GetNextItem(hListView, -1, LVNI_SELECTED);
-	// If nothing selected
-	if ((si == -1) || (si == ListView_GetItemCount(hListView) - 1)) {
-		return;
-	}
+	if ((si == -1) || (si == ListView_GetItemCount(hListView) - 1))
+		return false;
 
 	LVITEM lv1;
 	lv1.mask = LVIF_TEXT;
@@ -231,6 +230,7 @@ void RulesListView::moveDown()
 	updateItem(si, accessRule2);
 	updateItem(si + 1, accessRule);
 	selectItem(si + 1);
+	return true;
 }
 
 
@@ -307,20 +307,18 @@ bool RulesListView::onInitDialog(HWND hwnd)
 	return true;
 }
 
-void RulesListView::add()
+bool RulesListView::add(HWND owner)
 {
 	isEdit = false;
-	DialogBoxParam(hInstResDLL, MAKEINTRESOURCE(IDD_EDIT_IP_ACESS_CONTROL),
-		NULL, (DLGPROC)dialogProc, (LONG_PTR)this);
+	return DialogBoxParam(hInstResDLL, MAKEINTRESOURCE(IDD_EDIT_IP_ACESS_CONTROL),
+		owner, (DLGPROC)dialogProc, (LONG_PTR)this) == IDOK;
 }
-void RulesListView::edit()
+bool RulesListView::edit(HWND owner)
 {
 	int si = ListView_GetNextItem(hListView, -1, LVNI_SELECTED);
 	oldindex = si;
-	// If nothing selected
-	if (si == -1) {
-		return;
-	}
+	if (si == -1)
+		return false;
 	LVITEM lv1;
 	lv1.mask = LVIF_TEXT;
 	lv1.iItem = si;
@@ -332,8 +330,8 @@ void RulesListView::edit()
 
 	strcpy_s(oldrule, accessRule);
 	isEdit = true;
-	DialogBoxParam(hInstResDLL, MAKEINTRESOURCE(IDD_EDIT_IP_ACESS_CONTROL),
-		NULL, (DLGPROC)dialogProc, (LONG_PTR)this);
+	return DialogBoxParam(hInstResDLL, MAKEINTRESOURCE(IDD_EDIT_IP_ACESS_CONTROL),
+		owner, (DLGPROC)dialogProc, (LONG_PTR)this) == IDOK;
 }
 
 void RulesListView::onOkButtonClick(HWND hwnd)
@@ -368,8 +366,8 @@ void RulesListView::onOkButtonClick(HWND hwnd)
 		updateItem(oldindex, rule);
 	else
 		addItem(rule);
-	
-	DestroyWindow(hwnd);
+
+	EndDialog(hwnd, IDOK);
 }
 
 bool RulesListView::onCommand(HWND hwnd, UINT cID, UINT nID)
@@ -380,7 +378,7 @@ bool RulesListView::onCommand(HWND hwnd, UINT cID, UINT nID)
 			onOkButtonClick(hwnd);
 			break;
 		case IDCANCEL:
-			DestroyWindow(hwnd);
+			EndDialog(hwnd, IDCANCEL);
 			break;
 		}
 	}
@@ -421,11 +419,10 @@ bool RulesListView::isValidIPAddress(const char* ip) {
 	return true;
 }
 
-char* RulesListView::getAuthHost()
+std::string RulesListView::getAuthHost()
 {
 	int itemCount = ListView_GetItemCount(hListView);
-	static char result[10000];
-	result[0] = '\0';  // Clear buffer for each call
+	std::string result;
 	for (int i = 0; i < itemCount; i++) {
 		// Define a LVITEM structure to hold the item's data
 		LVITEM lvItem;
@@ -439,8 +436,8 @@ char* RulesListView::getAuthHost()
 		lvItem.cchTextMax = sizeof(buffer);
 		ListView_GetItem(hListView, &lvItem);
 		if (i != 0)
-			strcat_s(result, ":");
-		strcat_s(result, lvItem.pszText);
+			result += ':';
+		result += lvItem.pszText;
 	}
 	return result;
 }

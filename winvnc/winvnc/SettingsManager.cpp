@@ -12,18 +12,6 @@
 #include "SettingsManager.h"
 #include <common/rfb.h>
 #include "vncpasswd.h"
-#include <userenv.h>
-#include "credentials.h"
-#include <tchar.h>
-#include <shlobj.h>
-#include <direct.h>
-#define SODIUM_STATIC
-#include <sodium.h>
-#include "common/win32_helpers.h"
-#include <fstream>
-#include "Localization.h"
-
-#pragma comment(lib, "libsodium.lib")
 
 SettingsManager* SettingsManager::s_instance = NULL;
 SettingsManager* settings = nullptr;
@@ -192,7 +180,6 @@ SettingsManager* SettingsManager::getInstance()
 
 SettingsManager::SettingsManager()
 {
-	sodium_init();
 	setDefaults();
 }
 
@@ -200,69 +187,12 @@ void SettingsManager::Initialize(char *configFile)
 {
 	iniFile.setIniFile(configFile);
 	load();
-
-	/*HANDLE hPToken = DesktopUsersToken::getInstance()->getDesktopUsersToken();
-	int iImpersonateResult = 0;
-
-	if (hPToken != NULL) {
-		if (!ImpersonateLoggedOnUser(hPToken)) {
-			iImpersonateResult = GetLastError();
-			vnclog.Print(LL_INTWARN, VNCLOG("ImpersonateLoggedOnUser failed error %i\n"), iImpersonateResult);
-		}
-	}
-
-	if (iImpersonateResult == ERROR_SUCCESS)
-		RevertToSelf();*/
 }
 
 void SettingsManager::setRunningFromExternalService(BOOL fEnabled)
 { 
 	m_pref_fRunningFromExternalService = fEnabled; 
 };
-
-#pragma comment(lib, "wtsapi32.lib")
-#pragma comment(lib, "advapi32.lib")
-
-#include <sddl.h>
-#include <wtsapi32.h>
-
-bool SettingsManager::IsDesktopUserAdmin()
-{
-	HANDLE hPToken = DesktopUsersToken::getInstance()->getDesktopUsersToken();
-	if (hPToken) {
-		if (!ImpersonateLoggedOnUser(hPToken)) {
-			vnclog.Print(LL_LOGSCREEN, "ImpersonateLoggedOnUser Failed");
-			vnclog.Print(LL_INTWARN, VNCLOG("ImpersonateLoggedOnUser Failed\n"));
-			return false;
-		}
-	}
-	vnclog.Print(LL_LOGSCREEN, "ImpersonateLoggedOnUser OK");
-	vnclog.Print(LL_INTWARN, VNCLOG("ImpersonateLoggedOnUser OK\n"));
-	bool isAdmin = Credentials::RunningAsAdministrator(RunningFromExternalService());
-
-	if (isAdmin) {
-		vnclog.Print(LL_LOGSCREEN, "Desktop user is Administrator");
-		vnclog.Print(LL_INTWARN, VNCLOG("Desktop user is Administrator\n"));
-	}
-	else {
-		vnclog.Print(LL_LOGSCREEN, "Desktop user is no Administrator");
-		vnclog.Print(LL_INTWARN, VNCLOG("Desktop user is no Administrator\n"));
-	}
-
-	RevertToSelf();
-	return isAdmin;
-}
-
-bool SettingsManager::getAllowUserSettingsWithPassword()
-{
-	return m_pref_AllowUserSettingsWithPassword;
-}
-
-void  SettingsManager::setAllowUserSettingsWithPassword(bool value)
-{
-	m_pref_AllowUserSettingsWithPassword = value;
-}
-
 
 void SettingsManager::setDefaults()
 {
@@ -275,10 +205,7 @@ void SettingsManager::setDefaults()
 	strcpy(m_pref_authhosts, "?");
 
 	m_pref_fUseBridge = TRUE;
-	m_pref_alloweditclients = TRUE;
-	m_pref_allowproperties = TRUE;
 	m_pref_allowInjection = FALSE;
-	m_pref_allowshutdown = TRUE;
 	m_pref_ftTimeout = FT_RECV_TIMEOUT;
 	m_pref_keepAliveInterval = KEEPALIVE_INTERVAL;
 	m_pref_IdleInputTimeout = 300;
@@ -310,11 +237,6 @@ void SettingsManager::setDefaults()
 	m_pref_RemoveWallpaper = TRUE;
 	m_pref_RemoveEffects = FALSE;
 	m_pref_RemoveFontSmoothing = FALSE;
-	m_pref_alloweditclients = TRUE;
-	m_pref_allowshutdown = TRUE;
-	m_pref_fUseBridge = TRUE;
-	m_pref_allowproperties = TRUE;
-	m_pref_allowInjection = FALSE;
 	m_pref_EnableFileTransfer = FALSE;
 	m_pref_FTUserImpersonation = TRUE;
 	memset(reinterpret_cast<void*>(m_pref_FileTransferRoot), 0, sizeof(m_pref_FileTransferRoot));
@@ -333,7 +255,6 @@ void SettingsManager::setDefaults()
 	m_pref_Secure = false;
 	m_pref_ReverseAuthRequired = true;
 
-	m_pref_DisableTrayIcon = false;
 	m_pref_Rdpmode = 0;
 	m_pref_Noscreensaver = 0;
 	m_pref_LoopbackOnly = true;
@@ -344,7 +265,6 @@ void SettingsManager::setDefaults()
 	m_pref_DebugMode = 0;
 	memset(reinterpret_cast<void*>(m_pref_DebugPath), 0, sizeof(m_pref_DebugPath));
 	m_pref_DebugLevel = 0;
-	m_pref_UseIpv6 = 0;
 	// ethernet packet 1500 - 40 tcp/ip header - 8 PPPoE info
 	// Increased from 1452 to 8192 for better file transfer throughput on fast networks
 	G_SENDBUFFER_EX = 8192;
@@ -361,12 +281,9 @@ void SettingsManager::setDefaults()
 	m_pref_MaxFPS = 25;
 	m_pref_ipv6_allowed = false;
 
-	m_pref_RunninAsAdministrator = false;
-
 	memset(m_pref_cloudServer, 0, MAX_HOST_NAME_LEN);
 	memset(m_pref_alternateShell, 0, 129);
 	m_pref_cloudEnabled = false;
-	m_pref_AllowUserSettingsWithPassword = false;
 	strcpy_s(m_pref_language, "en");  // Default to English
 
 };
@@ -376,9 +293,6 @@ void SettingsManager::load()
 	m_pref_RemoveWallpaper = iniFile.ReadInt("admin", "RemoveWallpaper", m_pref_RemoveWallpaper);
 	m_pref_RemoveEffects = iniFile.ReadInt("admin", "RemoveEffects", m_pref_RemoveEffects);
 	m_pref_RemoveFontSmoothing = iniFile.ReadInt("admin", "RemoveFontSmoothing", m_pref_RemoveFontSmoothing);
-	// Disable Tray icon
-	m_pref_DisableTrayIcon = iniFile.ReadInt("admin", "DisableTrayIcon", m_pref_DisableTrayIcon);
-	m_pref_AllowUserSettingsWithPassword = iniFile.ReadInt("admin", "AllowUserSettingsWithPassword", m_pref_AllowUserSettingsWithPassword);
 	m_pref_Rdpmode = iniFile.ReadInt("admin", "rdpmode", m_pref_Rdpmode);
 	m_pref_Noscreensaver = iniFile.ReadInt("admin", "noscreensaver", m_pref_Noscreensaver);
 	m_pref_Secure = iniFile.ReadInt("admin", "Secure", m_pref_Secure);
@@ -388,13 +302,9 @@ void SettingsManager::load()
 	setLoopbackOnly(iniFile.ReadInt("admin", "LoopbackOnly", m_pref_LoopbackOnly));
 	m_pref_AuthRequired = iniFile.ReadInt("admin", "AuthRequired", m_pref_AuthRequired);
 	m_pref_ConnectPriority = iniFile.ReadInt("admin", "ConnectPriority", m_pref_ConnectPriority);
-	iniFile.ReadString("admin", "AuthHosts", m_pref_authhosts, 1280);
-	iniFile.ReadString("admin", "AuthHosts", m_pref_authhosts2, 1280);
-	m_pref_allowshutdown = iniFile.ReadInt("admin", "AllowShutdown", m_pref_allowshutdown);
-	m_pref_allowproperties = iniFile.ReadInt("admin", "AllowProperties", m_pref_allowproperties);
+	iniFile.ReadString("admin", "AuthHosts", m_pref_authhosts, sizeof(m_pref_authhosts));
 	m_pref_fUseBridge = iniFile.ReadInt("admin", "UseBridge", m_pref_fUseBridge);
 	m_pref_allowInjection = iniFile.ReadInt("admin", "AllowInjection", m_pref_allowInjection);
-	m_pref_alloweditclients = iniFile.ReadInt("admin", "AllowEditClients", m_pref_alloweditclients);
 	m_pref_ftTimeout = iniFile.ReadInt("admin", "FileTransferTimeout", m_pref_ftTimeout);
 	if (m_pref_ftTimeout > 600)
 		m_pref_ftTimeout = 600;
@@ -404,12 +314,9 @@ void SettingsManager::load()
 		m_pref_keepAliveInterval = m_pref_ftTimeout - KEEPALIVE_HEADROOM;
 	iniFile.ReadString("admin", "service_commandline", m_pref_service_commandline, 1024);
 	iniFile.ReadString("admin", "accept_reject_mesg", m_pref_accept_reject_mesg, 512);
-	//vncPasswd::FromClear crypt(m_pref_Secure);
-	//memcpy(m_pref_passwd, crypt, MAXPWLEN);
 	m_pref_DebugMode = iniFile.ReadInt("admin", "DebugMode", m_pref_DebugMode);
 	iniFile.ReadString("admin", "path", m_pref_DebugPath, 512);
 	m_pref_DebugLevel = iniFile.ReadInt("admin", "DebugLevel", m_pref_DebugLevel);
-	m_pref_UseIpv6 = iniFile.ReadInt("admin", "UseIpv6", m_pref_UseIpv6);
 	m_pref_EnableFileTransfer = iniFile.ReadInt("admin", "FileTransferEnabled", m_pref_EnableFileTransfer);
 	m_pref_FTUserImpersonation = iniFile.ReadInt("admin", "FTUserImpersonation", m_pref_FTUserImpersonation); // sf@2005
 	iniFile.ReadString("admin", "FileTransferRoot", m_pref_FileTransferRoot, sizeof(m_pref_FileTransferRoot));
@@ -474,10 +381,10 @@ void SettingsManager::load()
 	m_pref_OSD = iniFile.ReadInt("admin", "OSD", m_pref_OSD);
 	m_pref_NotificationSelection = iniFile.ReadInt("admin", "NotificationSelection", m_pref_NotificationSelection);
 	m_pref_QueryIfNoLogon = iniFile.ReadInt("admin", "QueryIfNoLogon", m_pref_QueryIfNoLogon);
-	memset(m_pref_passwd, 0, sizeof(m_pref_passwd));
-	memset(m_pref_passwdViewOnly, 0, sizeof(m_pref_passwdViewOnly));
-	iniFile.ReadPassword(m_pref_passwd, MAXPWLEN);
-	iniFile.ReadPasswordViewOnly(m_pref_passwdViewOnly, MAXPWLEN); //PGM
+	if (!iniFile.ReadPassword(m_pref_passwd, MAXPWLEN))
+		clearPasswd();
+	if (!iniFile.ReadPasswordViewOnly(m_pref_passwdViewOnly, MAXPWLEN))
+		clearPasswdViewOnly();
 	m_pref_EnableRemoteInputs = iniFile.ReadInt("admin", "InputsEnabled", m_pref_EnableRemoteInputs);
 	m_pref_LockSettings = iniFile.ReadInt("admin", "LockSetting", m_pref_LockSettings);
 	m_pref_DisableLocalInputs = iniFile.ReadInt("admin", "LocalInputsDisabled", m_pref_DisableLocalInputs);
@@ -505,95 +412,111 @@ void SettingsManager::load()
 	iniFile.ReadString("admin", "Language", m_pref_language, 16);
 }
 
-void SettingsManager::savePassword() {
-	if (vncPasswdIsEmpty(m_pref_passwd))
-		iniFile.ClearPassword();
-	else
-		iniFile.WritePassword(m_pref_passwd);
-}
-
-void SettingsManager::saveViewOnlyPassword() {
-	if (vncPasswdIsEmpty(m_pref_passwdViewOnly))
-		iniFile.ClearPasswordViewOnly();
-	else
-		iniFile.WritePasswordViewOnly(m_pref_passwdViewOnly);
-}
-
-void SettingsManager::save()
+DWORD SettingsManager::save(Changes changes)
 {
-	if (!getAllowProperties())
-		return;
+	char path[MAX_PATH];
+	char* name = nullptr;
+	DWORD length = GetFullPathNameA(iniFile.strIniFile, MAX_PATH, path, &name);
+	if (!length)
+		return GetLastError();
+	if (length >= MAX_PATH || !name)
+		return ERROR_INVALID_NAME;
 
-	// SAVE PER-USER PREFS IF ALLOWED	
-	// Modif sf@2002
-	iniFile.WriteInt("admin", "AllowUserSettingsWithPassword", m_pref_AllowUserSettingsWithPassword);
-	iniFile.WriteInt("admin", "FileTransferEnabled", m_pref_EnableFileTransfer);
-	iniFile.WriteInt("admin", "FTUserImpersonation", m_pref_FTUserImpersonation); // sf@2005
-	iniFile.WriteString("admin", "FileTransferRoot", m_pref_FileTransferRoot);
-	iniFile.WriteInt("admin", "BlankMonitorEnabled", m_pref_EnableBlankMonitor);
-	iniFile.WriteInt("admin", "BlankOnConnect", m_pref_BlankOnConnect);
-	iniFile.WriteInt("admin", "BlankInputsOnly", m_pref_BlankInputsOnly); //PGM
-	iniFile.WriteInt("admin", "DefaultScale", m_pref_DefaultScale);
-	iniFile.WriteString("admin", "AuthHosts", m_pref_authhosts);
-	iniFile.WriteInt("admin", "primary", m_pref_Primary);
-	iniFile.WriteInt("admin", "secondary", m_pref_Secondary);
-	iniFile.WriteInt("admin", "SocketConnect", m_pref_EnableConnection);
-	iniFile.WriteInt("admin", "AutoPortSelect", m_pref_AutoPortSelect);
-	if (!m_pref_AutoPortSelect)
-		iniFile.WriteInt("admin", "PortNumber", m_pref_PortNumber);
-	iniFile.WriteInt("admin", "InputsEnabled", m_pref_EnableRemoteInputs);
-	iniFile.WriteInt("admin", "LocalInputsDisabled", m_pref_DisableLocalInputs);
-	iniFile.WriteInt("admin", "IdleTimeout", m_pref_IdleTimeout);
-	iniFile.WriteInt("admin", "EnableJapInput", m_pref_EnableJapInput);
-	iniFile.WriteInt("admin", "ForceCursorShape", m_pref_ForceCursorShape);
-	iniFile.WriteInt("admin", "EnableUnicodeInput", m_pref_EnableUnicodeInput);
-	iniFile.WriteInt("admin", "QuerySetting", m_pref_QuerySetting);
-	iniFile.WriteInt("admin", "QueryTimeout", m_pref_QueryTimeout);
-	iniFile.WriteInt("admin", "QueryDisableTime", m_pref_QueryDisableTime);
-	iniFile.WriteInt("admin", "QueryAccept", m_pref_QueryAccept);
-	iniFile.WriteInt("admin", "MaxViewerSetting", m_pref_MaxViewerSetting);
-	iniFile.WriteInt("admin", "MaxViewers", m_pref_MaxViewers);
-	iniFile.WriteInt("admin", "Collabo", m_pref_Collabo);
-	iniFile.WriteInt("admin", "Frame", m_pref_Frame);
-	iniFile.WriteInt("admin", "Notification", m_pref_Notification);
-	iniFile.WriteInt("admin", "OSD", m_pref_OSD);
-	iniFile.WriteInt("admin", "NotificationSelection", m_pref_NotificationSelection);
-	iniFile.WriteInt("admin", "QueryIfNoLogon", m_pref_QueryIfNoLogon);
-	iniFile.WriteInt("admin", "LockSetting", m_pref_LockSettings);
-	iniFile.WriteInt("admin", "RemoveWallpaper", m_pref_RemoveWallpaper);
-	iniFile.WriteInt("admin", "RemoveEffects", m_pref_RemoveEffects);
-	iniFile.WriteInt("admin", "RemoveFontSmoothing", m_pref_RemoveFontSmoothing);
-	iniFile.WriteInt("admin", "DebugMode", vnclog.GetMode());
-	iniFile.WriteString("admin", "path", m_pref_DebugPath);
-	iniFile.WriteInt("admin", "DebugLevel", vnclog.GetLevel());
-	iniFile.WriteInt("admin", "AllowLoopback", m_pref_AllowLoopback);
-	iniFile.WriteInt("admin", "UseIpv6", settings->getIPV6());
-	iniFile.WriteInt("admin", "LoopbackOnly", m_pref_LoopbackOnly);
-	iniFile.WriteInt("admin", "AllowShutdown", m_pref_allowshutdown);
-	iniFile.WriteInt("admin", "AllowProperties", m_pref_allowproperties);
-	iniFile.WriteInt("admin", "UseBridge", m_pref_fUseBridge);
-	iniFile.WriteInt("admin", "AllowInjection", m_pref_allowInjection);
-	iniFile.WriteInt("admin", "AllowEditClients", m_pref_alloweditclients);
-	iniFile.WriteInt("admin", "FileTransferTimeout", m_pref_ftTimeout);
-	iniFile.WriteInt("admin", "KeepAliveInterval", m_pref_keepAliveInterval);
-	iniFile.WriteInt("admin", "IdleInputTimeout", m_pref_IdleInputTimeout);
-	iniFile.WriteInt("admin", "DisableTrayIcon", m_pref_DisableTrayIcon);
-	iniFile.WriteInt("admin", "rdpmode", m_pref_Rdpmode);
-	iniFile.WriteInt("admin", "noscreensaver", m_pref_Noscreensaver);
-	iniFile.WriteInt("admin", "Secure", m_pref_Secure);
-	iniFile.WriteInt("admin", "ReverseAuthRequired", m_pref_ReverseAuthRequired);
-	iniFile.WriteInt("admin", "ConnectPriority", m_pref_ConnectPriority);
-	iniFile.WriteInt("admin", "AuthRequired", m_pref_AuthRequired);
-	iniFile.WriteString("admin", "service_commandline", m_pref_service_commandline);
-	iniFile.WriteString("admin", "accept_reject_mesg", m_pref_accept_reject_mesg);
-	iniFile.WriteInt("poll", "MaxCpu2", m_pref_MaxCpu);
-	iniFile.WriteInt("poll", "MaxFPS", m_pref_MaxFPS);
+	DWORD attributes = GetFileAttributesA(path);
+	bool exists = attributes != INVALID_FILE_ATTRIBUTES;
+	if (!exists) {
+		DWORD error = GetLastError();
+		if (error != ERROR_FILE_NOT_FOUND)
+			return error;
+	} else if (attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_READONLY)) {
+		return ERROR_ACCESS_DENIED;
+	}
 
-	iniFile.WriteString("admin", "cloudServer", m_pref_cloudServer);
-	iniFile.WriteInt("admin", "cloudEnabled", m_pref_cloudEnabled);
+	// Start with a snapshot of the current file so unknown and INI-only
+	// settings survive. GetTempFileName creates an empty file for first use.
+	char directory[MAX_PATH];
+	strcpy_s(directory, path);
+	directory[name - path] = '\0';
+	char temporary[MAX_PATH];
+	if (!GetTempFileNameA(directory, "nxv", 0, temporary))
+		return GetLastError();
 
-	// Language setting
-	iniFile.WriteString("admin", "Language", m_pref_language);
+	IniFile target;
+	target.setIniFile(temporary);
+	if ((!exists || CopyFileA(path, temporary, FALSE)) &&
+		writeSettings(target, changes) &&
+		MoveFileExA(temporary, path, MOVEFILE_REPLACE_EXISTING))
+		return ERROR_SUCCESS;
+
+	DWORD error = GetLastError();
+	DeleteFileA(temporary);
+	return error ? error : ERROR_WRITE_FAULT;
+}
+
+bool SettingsManager::writeSettings(IniFile& target, Changes changes)
+{
+	if (changes.password) {
+		bool ok = isPasswdSet() ? target.WritePassword(m_pref_passwd) : target.ClearPassword();
+		if (!ok)
+			return false;
+	}
+	if (changes.viewOnlyPassword) {
+		bool ok = isPasswdViewOnlySet() ? target.WritePasswordViewOnly(m_pref_passwdViewOnly) : target.ClearPasswordViewOnly();
+		if (!ok)
+			return false;
+	}
+	if (changes.authHosts && !target.WriteString("admin", "AuthHosts", m_pref_authhosts))
+		return false;
+
+	// Short-circuit on the first write error. Values with no dialog control
+	// (including BlankOnConnect and FileTransferRoot) stay in the copy.
+	return target.WriteInt("admin", "FileTransferEnabled", m_pref_EnableFileTransfer) &&
+		target.WriteInt("admin", "FTUserImpersonation", m_pref_FTUserImpersonation) &&
+		target.WriteInt("admin", "BlankMonitorEnabled", m_pref_EnableBlankMonitor) &&
+		target.WriteInt("admin", "BlankInputsOnly", m_pref_BlankInputsOnly) &&
+		target.WriteInt("admin", "DefaultScale", m_pref_DefaultScale) &&
+		target.WriteInt("admin", "primary", m_pref_Primary) &&
+		target.WriteInt("admin", "secondary", m_pref_Secondary) &&
+		target.WriteInt("admin", "SocketConnect", m_pref_EnableConnection) &&
+		target.WriteInt("admin", "AutoPortSelect", m_pref_AutoPortSelect) &&
+		(m_pref_AutoPortSelect || target.WriteInt("admin", "PortNumber", m_pref_PortNumber)) &&
+		target.WriteInt("admin", "InputsEnabled", m_pref_EnableRemoteInputs) &&
+		target.WriteInt("admin", "LocalInputsDisabled", m_pref_DisableLocalInputs) &&
+		target.WriteInt("admin", "IdleTimeout", m_pref_IdleTimeout) &&
+		target.WriteInt("admin", "EnableJapInput", m_pref_EnableJapInput) &&
+		target.WriteInt("admin", "ForceCursorShape", m_pref_ForceCursorShape) &&
+		target.WriteInt("admin", "EnableUnicodeInput", m_pref_EnableUnicodeInput) &&
+		target.WriteInt("admin", "QuerySetting", m_pref_QuerySetting) &&
+		target.WriteInt("admin", "QueryTimeout", m_pref_QueryTimeout) &&
+		target.WriteInt("admin", "QueryDisableTime", m_pref_QueryDisableTime) &&
+		target.WriteInt("admin", "QueryAccept", m_pref_QueryAccept) &&
+		target.WriteInt("admin", "MaxViewerSetting", m_pref_MaxViewerSetting) &&
+		target.WriteInt("admin", "MaxViewers", m_pref_MaxViewers) &&
+		target.WriteInt("admin", "Collabo", m_pref_Collabo) &&
+		target.WriteInt("admin", "Frame", m_pref_Frame) &&
+		target.WriteInt("admin", "OSD", m_pref_OSD) &&
+		target.WriteInt("admin", "QueryIfNoLogon", m_pref_QueryIfNoLogon) &&
+		target.WriteInt("admin", "LockSetting", m_pref_LockSettings) &&
+		target.WriteInt("admin", "RemoveWallpaper", m_pref_RemoveWallpaper) &&
+		target.WriteInt("admin", "DebugMode", m_pref_DebugMode) &&
+		target.WriteString("admin", "path", m_pref_DebugPath) &&
+		target.WriteInt("admin", "DebugLevel", m_pref_DebugLevel) &&
+		target.WriteInt("admin", "AllowLoopback", m_pref_AllowLoopback) &&
+		target.WriteInt("admin", "UseIpv6", m_pref_ipv6_allowed) &&
+		target.WriteInt("admin", "LoopbackOnly", m_pref_LoopbackOnly) &&
+		target.WriteInt("admin", "KeepAliveInterval", m_pref_keepAliveInterval) &&
+		target.WriteInt("admin", "IdleInputTimeout", m_pref_IdleInputTimeout) &&
+		target.WriteInt("admin", "rdpmode", m_pref_Rdpmode) &&
+		target.WriteInt("admin", "noscreensaver", m_pref_Noscreensaver) &&
+		target.WriteInt("admin", "Secure", m_pref_Secure) &&
+		target.WriteInt("admin", "ReverseAuthRequired", m_pref_ReverseAuthRequired) &&
+		target.WriteInt("admin", "ConnectPriority", m_pref_ConnectPriority) &&
+		target.WriteInt("admin", "AuthRequired", m_pref_AuthRequired) &&
+		target.WriteString("admin", "service_commandline", m_pref_service_commandline) &&
+		target.WriteString("admin", "accept_reject_mesg", m_pref_accept_reject_mesg) &&
+		target.WriteInt("poll", "MaxCpu2", m_pref_MaxCpu) &&
+		target.WriteInt("poll", "MaxFPS", m_pref_MaxFPS) &&
+		target.WriteString("admin", "Language", m_pref_language);
 }
 
 void SettingsManager::setkeepAliveInterval(int secs) {
@@ -609,103 +532,3 @@ void SettingsManager::setIdleTimeout(int secs) {
 void SettingsManager::setIdleInputTimeout(int secs) {
 	m_pref_IdleInputTimeout= secs;
 }
-static bool notset = false;
-bool SettingsManager::IsRunninAsAdministrator()
-{
-	if (!notset)
-		m_pref_RunninAsAdministrator = Credentials::RunningAsAdministrator(RunningFromExternalService());
-	notset = true;
-	return m_pref_RunninAsAdministrator;
-};
-
-#include <windows.h>
-#include "resource.h"
-extern HINSTANCE	hInstResDLL;
-char password[1024] = "";
-
-INT_PTR CALLBACK PasswordDlgProc(HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam) {
-	switch (message) {
-	case WM_INITDIALOG:
-	{
-		HICON hIcon = LoadIcon(GetModuleHandle(NULL), MAKEINTRESOURCE(IDI_WINVNC));
-		SendMessage(hDlg, WM_SETICON, ICON_BIG, (LPARAM)hIcon);
-		SendMessage(hDlg, WM_SETICON, ICON_SMALL, (LPARAM)hIcon);
-	}
-		return (INT_PTR)TRUE;
-
-	case WM_COMMAND:
-		if (LOWORD(wParam) == IDOK) {
-			// Get the password entered in the edit box
-			GetDlgItemText(hDlg, IDC_ADMINPASSWORD, password, 1024);
-
-			// Close the dialog with OK
-			EndDialog(hDlg, IDOK);
-			return (INT_PTR)TRUE;
-		}
-		else if (LOWORD(wParam) == IDCANCEL) {
-			// Close the dialog with Cancel
-			EndDialog(hDlg, IDCANCEL);
-			return (INT_PTR)TRUE;
-		}
-		break;
-	}
-	return (INT_PTR)FALSE;
-}
-
-bool SettingsManager::checkAdminPassword()
-{
-	while(true) {
-		memset(password, 0, 1024);
-		INT_PTR ret = DialogBox(hInstResDLL, MAKEINTRESOURCE(IDD_ADMINPASSWORD), NULL, PasswordDlgProc);
-		if (ret == IDOK) {
-			char hashed_password[crypto_pwhash_STRBYTES]{};
-			iniFile.ReadHash(hashed_password, crypto_pwhash_STRBYTES);
-			if (crypto_pwhash_str_verify(hashed_password, password, strlen(password)) == 0) {
-				return true;
-			}
-			else {
-				DWORD result = MessageBoxSecure(NULL, sz_ID_WRONG_PASSWORD_RETRY, sz_ID_ERROR_CAPTION, MB_OK);
-				if (result == 1)
-					Sleep(2000);
-				else
-					return false;
-			}
-		}
-		else
-			return false;
-	}
-	return false;
-}
-
-bool SettingsManager::isAdminPasswordSet()
-{
-	char hashed_password[crypto_pwhash_STRBYTES]{};
-	iniFile.ReadHash(hashed_password, crypto_pwhash_STRBYTES);
-	if (strlen(hashed_password) == 0)
-		return false;
-	return true;
-}
-
-void SettingsManager::setAdminPasswordHash(char* password)
-{
-	if (strlen(password) == 0) {
-		iniFile.WriteString(NXVNC_INI_SECTION, "hash", "");
-		return;
-	}
-
-	char hashed_password[crypto_pwhash_STRBYTES]{};
-	crypto_pwhash_str(
-		hashed_password,
-		password,
-		strlen(password),
-		crypto_pwhash_OPSLIMIT_INTERACTIVE,
-		crypto_pwhash_MEMLIMIT_INTERACTIVE);
-
-	iniFile.WriteHash(hashed_password, crypto_pwhash_STRBYTES);
-}
-
-bool SettingsManager::getShowSettings()
-{ 
-	return showSettings; 
-};
-

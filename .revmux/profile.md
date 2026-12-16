@@ -1,15 +1,16 @@
 # NetXMS VNC Server — review profile
 
 ## What this is
-- Server-only fork of UltraVNC: one exe, `nxvnc.exe` (RFB server, also runs as the `nxvnc` Windows service;
-  `-setpasswd` and `-softwarecad` are installer helpers that return an exit code). No viewer, no repeater, no HTTP/noVNC, no MS-Logon, no DSM plugins.
+- This UltraVNC fork ships `nxvnc.exe` (the `nxvnc` Windows service and its RFB worker) and
+  `nxvnc-settings.exe` (the elevated settings app). The installer calls `nxvnc.exe` with `-setpasswd`
+  and `-softwarecad` and receives an exit code. No viewer, no repeater, no HTTP/noVNC, no MS-Logon, no DSM plugins.
 - Windows 10/11 x64 only. The only build is the mingw-w64 GNU Make build (`make`), cross-compiled from
   macOS or built in MSYS2 UCRT64. MSVC, CMake and other upstream build systems were deleted.
 - Screen capture: in-process DXGI Desktop Duplication (`DxgiSource`), with GDI polling (`GdiSource`) as the
   fallback. Both are `CaptureSource`s on the desktop thread. No mirror driver, hooks DLL or virtual display.
 - Installer: `installer/nxvnc.iss` (Inno Setup, `make installer` on Windows), with optional site files in `installer/bundle/`.
-- Tests: `make test` (capture geometry, host C++17) and `make clipboard-test` (manual, on Windows). Most
-  behaviour has no automated test; it is checked by a smoke test on Windows.
+- `make test` runs the capture geometry and host rule tests in C++17 on the build host.
+  `make clipboard-test` builds a manual Windows test. Most behaviour needs a Windows smoke test.
 
 ## What a real failure looks like
 - A viewer gets access without the configured authentication, or a password/hash leaks to a log or the wire.
@@ -42,6 +43,5 @@
   (`winvnc/`, `UltraVNCService.*`, `IDI_WINVNC`) so upstream fixes can be cherry-picked.
 - Viewer-protocol names stay: `!UVNCDIR-`, `!UVNCPFT-`, the Ultra encodings and `rfbUltraVNC*` constants.
 - `-sc_exit`/`-sc_prompt` stay without SC_20. Text chat, file transfer and the session list stay for now.
-- libsodium is linked only for the Properties admin password hash.
 - One commit for each change directly on `main`. Plans in `docs/plans/completed/` are never edited.
 - Comments only where something is unexpected; missing comments are not a finding.

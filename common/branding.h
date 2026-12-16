@@ -9,6 +9,7 @@
 
 #define NXVNC_PRODUCT_NAME "NetXMS VNC Server"
 #define NXVNC_SERVICE_NAME "nxvnc"
+#define NXVNC_CONTROL_APPLY 128
 #define NXVNC_SERVICE_DESCRIPTION "Provides remote desktop access over VNC (RFB)"
 
 // Shared by the service and its session worker; event and mapping names share one namespace.
@@ -19,6 +20,8 @@
 #define NXVNC_MAPPING_PRECONNECT "Global\\nxvnc_preconnect_state"
 
 #define NXVNC_INSTANCE_MUTEX "nxvnc_instance"
+// Global, so setup sees an app open in any session.
+#define NXVNC_SETTINGS_MUTEX "Global\\nxvnc_settings"
 #define NXVNC_WINDOW_MESSAGE(name) "nxvnc." name
 
 #define NXVNC_TRAY_CLASS "nxvnc tray icon"

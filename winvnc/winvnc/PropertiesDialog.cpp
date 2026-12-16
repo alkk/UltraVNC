@@ -11,34 +11,21 @@
 
 #include "PropertiesDialog.h"
 #include "common/branding.h"
-#include <shlobj.h>
 #include "resource.h"
 #include "SettingsManager.h"
-#include "vncServer.h"
+#include "vncpasswd.h"
 #include "vncOSVersion.h"
-#include "Localization.h"
 #include "common/win32_helpers.h"
 #include "RulesListView.h"
-#include <commctrl.h>
-#include "vncconndialog.h"
-#include "credentials.h"
-#include <shlwapi.h>
 #include "DlgChangePassword.h"
-#include "vncmenu.h"
-
-#include <cstring>
-#include <sstream>
-#include <vector>
+#include "HostRules.h"
+#include <commctrl.h>
 #include <string>
-#include <windowsx.h>
-#include "winvnc.h"
-#include "UltraVNCService.h"
-#include "HelperFunctions.h"
-
 
 extern HINSTANCE	hInstResDLL;
-HWND PropertiesDialog::hEditLog = NULL;
-char PropertiesDialog::buffer[65536] = "";
+extern char configFile[MAX_PATH];
+
+#define WM_APPLY_DONE (WM_APP + 1)
 
 
 BOOL CALLBACK DlgProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
@@ -59,22 +46,30 @@ BOOL CALLBACK PropertiesDlgProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lPar
 		case WM_NOTIFY:
 			return _this->HandleNotify(hwnd, wParam, lParam);
 
+		case WM_APPLY_DONE:
+			_this->onApplyDone(hwnd, wParam != 0, (char*)lParam);
+			return TRUE;
+
 		case WM_COMMAND:
 			switch (LOWORD(wParam)) {
-			case IDCANCEL:				
-				_this->onCancel(hwnd);
-				return TRUE;
-			case IDC_APPLY:
-				_this->onApply(hwnd);
-				EnableWindow(GetDlgItem(hwnd, IDC_APPLY), false);
+			case IDCANCEL:
+				if (!_this->isApplying())
+					EndDialog(hwnd, IDCANCEL);
 				return TRUE;
 			case IDOK:
-				_this->onOK(hwnd);				
+				if (!_this->isApplying())
+					_this->onSave(hwnd);
+				return TRUE;
+			case IDC_APPLY:
+				if (!_this->isApplying())
+					_this->onApply(hwnd);
 				return TRUE;
 			default:
 				break;
 			}
 		case WM_CLOSE:
+			if (_this && _this->isApplying())
+				return TRUE;
 			return FALSE;
 		case WM_DESTROY:
 			EndDialog(hwnd, FALSE);
@@ -86,40 +81,14 @@ BOOL CALLBACK PropertiesDlgProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lPar
 bool PropertiesDialog::InitDialog(HWND hwnd)
 {
 	PropertiesDialogHwnd = hwnd;
-	EnableWindow(GetDlgItem(hwnd, IDC_APPLY), false);
 	SetForegroundWindow(hwnd);
 	HICON hIcon = LoadIcon(GetModuleHandle(NULL), MAKEINTRESOURCE(IDI_WINVNC));
 	SendMessage(hwnd, WM_SETICON, ICON_BIG, (LPARAM)hIcon);
 	SendMessage(hwnd, WM_SETICON, ICON_SMALL, (LPARAM)hIcon);
 
-	const long lTitleBufSize = 256;
-	char szTitle[lTitleBufSize];
-
-	_snprintf_s(szTitle, lTitleBufSize - 1, "NetXMS VNC Server - Settings - Config file: %s", configFile);
+	char szTitle[MAX_PATH + 64];
+	_snprintf_s(szTitle, _TRUNCATE, NXVNC_PRODUCT_NAME " - Settings - %s", configFile);
 	SetWindowText(hwnd, szTitle);
-
-	showAdminPanel = false;
-	vnclog.Print(LL_INTWARN, VNCLOG("showAdminPanel = false\n"));
-	if (settings->RunningFromExternalService()) {
-		vnclog.Print(LL_INTWARN, VNCLOG("RunningFromExternalService true \n"));
-		if (settings->IsDesktopUserAdmin()) {
-			vnclog.Print(LL_INTWARN, VNCLOG("IsDesktopUserAdmin true\n"));
-			showAdminPanel = true;
-			vnclog.Print(LL_INTWARN, VNCLOG("showAdminPanel = true\n"));
-		}
-		else {
-			vnclog.Print(LL_INTWARN, VNCLOG("IsDesktopUserAdmin false\n"));
-			if (!settings->getAllowUserSettingsWithPassword() ||
-				(settings->getAllowUserSettingsWithPassword() && !settings->checkAdminPassword()) ) {
-				EndDialog(hwnd, IDCANCEL);
-				return true;
-			}
-		}
-	}
-	else
-		vnclog.Print(LL_INTWARN, VNCLOG("RunningFromExternalServic  false\n"));
-
-	
 
 	hTabControl = GetDlgItem(hwnd, IDC_PROPERTIESTAB);
 	TCITEM item;
@@ -141,18 +110,6 @@ bool PropertiesDialog::InitDialog(HWND hwnd)
 	item.pszText = "Log";
 	TabCtrl_InsertItem(hTabControl, 7, &item);
 
-
-	if (showAdminPanel)
-	{
-		vnclog.Print(LL_INTWARN, VNCLOG("showAdminPanel\n"));
-		item.pszText = "Administration";
-		TabCtrl_InsertItem(hTabControl, 8, &item);
-	}
-	else if (standalone) 
-	{
-		item.pszText = "Service";
-		TabCtrl_InsertItem(hTabControl, 8, &item);
-	}
 
 	hTabAuthentication = CreateDialogParam(hInstResDLL,
 		MAKEINTRESOURCE(IDD_FORM_AUTHENTICATION),
@@ -194,16 +151,6 @@ bool PropertiesDialog::InitDialog(HWND hwnd)
 		hwnd,
 		(DLGPROC)DlgProc,
 		(LONG_PTR)this);
-	hTabAdministration = CreateDialogParam(hInstResDLL,
-		MAKEINTRESOURCE(IDD_FORM_administration),
-		hwnd,
-		(DLGPROC)DlgProc,
-		(LONG_PTR)this);
-	hTabService = CreateDialogParam(hInstResDLL,
-		MAKEINTRESOURCE(IDD_FORM_Service),
-		hwnd,
-		(DLGPROC)DlgProc,
-		(LONG_PTR)this);
 	RECT rc;
 	GetWindowRect(hTabControl, &rc);
 	MapWindowPoints(NULL, hwnd, (POINT*)&rc, 2);
@@ -232,12 +179,6 @@ bool PropertiesDialog::InitDialog(HWND hwnd)
 	SetWindowPos(hTabLog, HWND_TOP, rc.left, rc.top,
 		rc.right - rc.left, rc.bottom - rc.top,
 		SWP_HIDEWINDOW);
-	SetWindowPos(hTabAdministration, HWND_TOP, rc.left, rc.top,
-		rc.right - rc.left, rc.bottom - rc.top,
-		SWP_HIDEWINDOW);
-	SetWindowPos(hTabService, HWND_TOP, rc.left, rc.top,
-		rc.right - rc.left, rc.bottom - rc.top,
-		SWP_HIDEWINDOW);	
 	return TRUE;
 };
 int PropertiesDialog::HandleNotify(HWND hwndDlg, WPARAM wParam, LPARAM lParam)
@@ -286,16 +227,6 @@ int PropertiesDialog::HandleNotify(HWND hwndDlg, WPARAM wParam, LPARAM lParam)
 				ShowWindow(hTabLog, SW_SHOW);
 				SetFocus(hTabLog);
 				return 0;
-			case 8:
-				if (showAdminPanel) {
-					ShowWindow(hTabAdministration, SW_SHOW);
-					SetFocus(hTabAdministration);
-				}
-				else if (standalone) {
-					ShowWindow(hTabService, SW_SHOW);
-					SetFocus(hTabService);
-				}
-				return 0;				
 			}
 			return 0;
 		}
@@ -333,14 +264,6 @@ int PropertiesDialog::HandleNotify(HWND hwndDlg, WPARAM wParam, LPARAM lParam)
 				break;
 			case 7:
 				ShowWindow(hTabLog, SW_HIDE);
-				break;
-			case 8:
-				if (showAdminPanel) {
-					ShowWindow(hTabAdministration, SW_HIDE);
-				}
-				else if (standalone) {
-					ShowWindow(hTabService, SW_HIDE);
-				}
 				break;
 			}
 			return 0;
@@ -381,11 +304,9 @@ BOOL CALLBACK DlgProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 		LPNMHDR nmhdr = (LPNMHDR)lParam;
 		if (nmhdr->idFrom == IDC_SLIDERFPS) {
 			int fps = SendMessage(GetDlgItem(hwnd, IDC_SLIDERFPS), TBM_GETPOS, 0, 0L);
-			if (fps != settings->getMaxFPS())
-				EnableWindow(GetDlgItem(_this->PropertiesDialogHwnd, IDC_APPLY), true);
-				CHAR temp[250];
-				sprintf_s(temp, "%d", fps);
-				SetDlgItemText(hwnd, IDC_STATICFPS, temp);
+			CHAR temp[250];
+			sprintf_s(temp, "%d", fps);
+			SetDlgItemText(hwnd, IDC_STATICFPS, temp);
 			}
 		}
 		return true;
@@ -408,21 +329,14 @@ BOOL CALLBACK DlgProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 }
 bool PropertiesDialog::DlgInitDialog(HWND hwnd)
 {
-	vnclog.SetPath(settings->getDebugPath());
-	vnclog.SetLevel(settings->getDebugLevel());
-	vnclog.SetMode(settings->getDebugMode());
-	vnclog.SetFile();
 	if (GetDlgItem(hwnd, IDC_CHANGEPASSWORD)) {
-		SetWindowText(GetDlgItem(hwnd, IDC_CHANGEPASSWORD), (!settings->isPasswdSet()) ? "SET" : "CHANGE");
+		SetWindowText(GetDlgItem(hwnd, IDC_CHANGEPASSWORD), passwordSet(false) ? "CHANGE" : "SET");
 	}
 	if (GetDlgItem(hwnd, IDC_CHANGEPASSWORDVO)) {
-		SetWindowText(GetDlgItem(hwnd, IDC_CHANGEPASSWORDVO), (!settings->isPasswdViewOnlySet()) ? "SET" : "CHANGE");
+		SetWindowText(GetDlgItem(hwnd, IDC_CHANGEPASSWORDVO), passwordSet(true) ? "CHANGE" : "SET");
 	}
 
-	else
-
-		m_dlgvisible = TRUE;
-	bConnectSock = settings->getEnableConnections();
+	BOOL bConnectSock = settings->getEnableConnections();
 
 	if (GetDlgItem(hwnd, IDC_CONNECT_SOCK)) {
 		SetFocus(GetDlgItem(hwnd, IDC_CONNECT_SOCK));
@@ -432,10 +346,6 @@ bool PropertiesDialog::DlgInitDialog(HWND hwnd)
 	// Set display/ports settings
 	BOOL bAutoPort = settings->getAutoPortSelect();
 	UINT port_rfb = settings->getPortNumber();
-
-	if (GetDlgItem(hwnd, IDC_CHANGEPASSWORDADMIN)) {
-		SetWindowText(GetDlgItem(hwnd, IDC_CHANGEPASSWORDADMIN), settings->isAdminPasswordSet() ? "CHANGE" : "SET");
-	}
 
 	if (GetDlgItem(hwnd, IDC_PORTNO_AUTO)) {
 		CheckDlgButton(hwnd, IDC_PORTNO_AUTO, bAutoPort ? BST_CHECKED : BST_UNCHECKED);
@@ -484,11 +394,6 @@ bool PropertiesDialog::DlgInitDialog(HWND hwnd)
 		SendMessage(GetDlgItem(hwnd, IDC_LOOPBACKONLY), BM_SETCHECK, fLoopbackonly, 0);
 	}
 
-	if (GetDlgItem(hwnd, IDC_DISABLETRAY)) {
-		BOOL fTrayicon = settings->getDisableTrayIcon();
-		SendMessage(GetDlgItem(hwnd, IDC_DISABLETRAY), BM_SETCHECK, fTrayicon, 0);
-	}
-
 	if (GetDlgItem(hwnd, IDC_RDPMODE)) {
 		BOOL frdpmode = settings->getRdpmode();
 		SendMessage(GetDlgItem(hwnd, IDC_RDPMODE), BM_SETCHECK, frdpmode, 0);
@@ -499,19 +404,11 @@ bool PropertiesDialog::DlgInitDialog(HWND hwnd)
 		SendMessage(GetDlgItem(hwnd, IDC_NOSCREENSAVER), BM_SETCHECK, fNoScrensaver, 0);
 	}
 
-	if (GetDlgItem(hwnd, IDC_ALLOWSHUTDOWN))
-		SendMessage(GetDlgItem(hwnd, IDC_ALLOWSHUTDOWN), BM_SETCHECK, !settings->getAllowShutdown(), 0);
-
-	if (GetDlgItem(hwnd, IDC_ALLOWEDITCLIENTS))
-		SendMessage(GetDlgItem(hwnd, IDC_ALLOWEDITCLIENTS), BM_SETCHECK, !settings->getAllowEditClients(), 0);
-
-	if (vnclog.GetMode() >= 2)
-		CheckDlgButton(hwnd, IDC_LOG, BST_CHECKED);
-	else
-		CheckDlgButton(hwnd, IDC_LOG, BST_UNCHECKED);
+	if (GetDlgItem(hwnd, IDC_LOG))
+		CheckDlgButton(hwnd, IDC_LOG, settings->getDebugMode() >= 2 ? BST_CHECKED : BST_UNCHECKED);
 
 	if (GetDlgItem(hwnd, IDC_EDIT_PATH))
-		SetDlgItemText(hwnd, IDC_EDIT_PATH, vnclog.GetPath());
+		SetDlgItemText(hwnd, IDC_EDIT_PATH, settings->getDebugPath());
 
 	if (GetDlgItem(hwnd, IDC_SAVEPASSWORDSECURE))
 		SendMessage(GetDlgItem(hwnd, IDC_SAVEPASSWORDSECURE), BM_SETCHECK, settings->getSecure(), 0);
@@ -565,20 +462,6 @@ bool PropertiesDialog::DlgInitDialog(HWND hwnd)
 			0);
 	}
 
-	if (GetDlgItem(hwnd, IDC_RADIONOTIFICATIONIFPROVIDED)) {
-		HWND hNotificationSelection{};
-		switch (settings->getNotificationSelection()) {
-		case 1:
-			hNotificationSelection = GetDlgItem(hwnd, IDC_RADIONOTIFICATIONIFPROVIDED);
-			break;
-		default:
-			hNotificationSelection = GetDlgItem(hwnd,
-				IDC_RADIONOTIFICATIONON);
-			break;
-		};
-		SendMessage(hNotificationSelection, BM_SETCHECK, TRUE, 0);
-	}
-
 	if (GetDlgItem(hwnd, IDC_MV1)) {
 		HWND hmvSetting = 0;
 		switch (settings->getConnectPriority()) {
@@ -624,9 +507,6 @@ bool PropertiesDialog::DlgInitDialog(HWND hwnd)
 
 	if (GetDlgItem(hwnd, IDC_FRAME))
 		SendMessage(GetDlgItem(hwnd, IDC_FRAME), BM_SETCHECK, settings->getFrame(), 0);
-
-	if (GetDlgItem(hwnd, IDC_NOTIFOCATION))
-		SendMessage(GetDlgItem(hwnd, IDC_NOTIFOCATION), BM_SETCHECK, settings->getNotification(), 0);
 
 	if (GetDlgItem(hwnd, IDC_OSD))
 		SendMessage(GetDlgItem(hwnd, IDC_OSD), BM_SETCHECK, settings->getOSD(), 0);
@@ -730,14 +610,10 @@ bool PropertiesDialog::DlgInitDialog(HWND hwnd)
 	EnableWindow(GetDlgItem(hwnd, IDC_CLEARPASSWORD), settings->getAuthRequired() == 0);
 	EnableWindow(GetDlgItem(hwnd, IDC_CLEARPASSWORDVO), settings->getAuthRequired() == 0);
 
-	if (GetDlgItem(hwnd, IDC_ALLOWUSERSSETTINGS)) {
-		CheckDlgButton(hwnd, IDC_ALLOWUSERSSETTINGS, (settings->getAllowUserSettingsWithPassword() == 1) ? BST_CHECKED : BST_UNCHECKED);
-	}
-
 	if (GetDlgItem(hwnd, IDC_QNOLOGON))
 		SendMessage(GetDlgItem(hwnd, IDC_QNOLOGON), BM_SETCHECK, !settings->getQueryIfNoLogon(), 0);
 
-	if (!settings->getLoopbackOnly() && GetDlgItem(hwnd, IDC_IP_ACCESS_CONTROL_LIST))
+	if (GetDlgItem(hwnd, IDC_IP_ACCESS_CONTROL_LIST))
 		rulesListView->init(GetDlgItem(hwnd, IDC_IP_ACCESS_CONTROL_LIST));
 
 	if (GetDlgItem(hwnd, IDC_PRIM))
@@ -832,13 +708,6 @@ bool PropertiesDialog::DlgInitDialog(HWND hwnd)
 	}
 
 	SetForegroundWindow(hwnd);
-	EnableWindow(GetDlgItem(PropertiesDialogHwnd, IDC_APPLY), false);
-
-	if (GetDlgItem(hwnd, IDC_EDIT_LOG)) {
-		hEditLog = GetDlgItem(hwnd, IDC_EDIT_LOG);
-		LogToEdit("");
-	}
-	setServiceStatusText(hwnd);
 	return FALSE; // Because we've set the focus
 }
 
@@ -846,263 +715,276 @@ PropertiesDialog::PropertiesDialog()
 {
 	hTabControl = NULL;
 	rulesListView = new RulesListView();
-	m_dlgvisible = FALSE;
-	m_server = NULL;
 };
 
 PropertiesDialog::~PropertiesDialog()
 {
 	delete rulesListView;
-	hEditLog = NULL;
 };
 
-BOOL PropertiesDialog::Init(vncServer* server)
+int PropertiesDialog::ShowDialog()
 {
-	// Save the server pointer
-	m_server = server;
-	UpdateServer();
-	vncPasswd::ToText plain(settings->getPasswd(), settings->getSecure());
-	if (strlen(plain) == 0)
-		if (!settings->getAllowProperties() || !settings->IsRunninAsAdministrator()) {
-			if (settings->getAuthRequired()) {
-				if (settings->RunningFromExternalService()) {
-					vnclog.Print(LL_INTERR, VNCLOG("%s\n"), sz_ID_NO_PASSWD_NO_OVERRIDE_ERR);
-					return TRUE;
-				}
-				MessageBoxSecure(NULL, sz_ID_NO_PASSWD_NO_OVERRIDE_ERR,
-					sz_ID_WINVNC_ERROR,
-					MB_OK | MB_ICONSTOP);
-				fShutdownOrdered = true;
-				PostQuitMessage(0);
-				return FALSE;
-			}
-		}
-		else {
-			// If null passwords are not allowed, ensure that one is entered!
-			if (settings->getAuthRequired()) {
-				char username[UNLEN + 1];
-				if (!processHelper::CurrentUser(username, sizeof(username)))
-					return FALSE;
-				if (strcmp(username, "") == 0) {
-					MessageBoxSecure(NULL, sz_ID_NO_PASSWD_NO_LOGON_WARN,
-						sz_ID_WINVNC_ERROR,
-						MB_OK | MB_ICONEXCLAMATION);
-					ShowDialog();
-				}
-				else {
-					ShowDialog();
-				}
-			}
-		}
-
-	return TRUE;
-}
-
-// Dialog box handling functions
-void PropertiesDialog::ShowImpersonateDialog()
-{
-	HANDLE hPToken = DesktopUsersToken::getInstance()->getDesktopUsersToken();
-	int iImpersonateResult = 0;
-	if (hPToken) {
-		if (!ImpersonateLoggedOnUser(hPToken))
-			iImpersonateResult = GetLastError();
-	}
-
-	if (!settings->getAllowProperties()) {
-		if (iImpersonateResult == ERROR_SUCCESS)
-			RevertToSelf();
-		return;
-	}
-
-	if (!m_dlgvisible) {
-
-		int result = (int)DialogBoxParam(hInstResDLL, MAKEINTRESOURCE(IDD_PROPERTIESDIALOG), NULL, (DLGPROC)PropertiesDlgProc, (LONG_PTR)this);
-		vnclog.Print(LL_INTINFO, VNCLOG("dialog result = %d\n"), result);
-		if (result == -1) {
-			// Dialog box failed, so quit
-			PostQuitMessage(0);
-			if (iImpersonateResult == ERROR_SUCCESS)
-				RevertToSelf();
-			return;
-		}
-		// We're allowed to exit if the password is not empty
-		{
-			vncPasswd::ToText plain(settings->getPasswd(), settings->getSecure());
-			if ((strlen(plain) != 0) || !settings->getAuthRequired())
-				return;
-		}
-		vnclog.Print(LL_INTERR, VNCLOG("Warning - Empty password\n"));
-		// If we reached here then OK was used & there is no password!
-		MessageBoxSecure(NULL, sz_ID_NO_PASSWORD_WARN, sz_ID_WINVNC_WARNIN, MB_OK | MB_ICONEXCLAMATION);
-
-		// The password is empty, so if OK was used then redisplay the box,
-		// otherwise, if CANCEL was used, close down UltraVNC Server
-		if (result == IDCANCEL) {
-			vnclog.Print(LL_INTERR, VNCLOG("No password - QUITTING\n"));
-			PostQuitMessage(0);
-			if (iImpersonateResult == ERROR_SUCCESS)
-				RevertToSelf();
-			fShutdownOrdered = true;
-			return;
-		}
-		omni_thread::sleep(4);
-
-		// Load in all the settings
-		// If you run as service, you reload the saved settings before they are actual saved
-		// via runas.....
-
-		if (!settings->RunningFromExternalService())
-			UpdateServer();
-
-	}
-	if (iImpersonateResult == ERROR_SUCCESS)
-		RevertToSelf();
-}
-
-int PropertiesDialog::ShowDialog(bool standalone)
-{
-	this->standalone = standalone;
-	int result = DialogBoxParam(hInstResDLL, DIALOG_MAKEINTRESOURCE(IDD_PROPERTIESDIALOG),
+	return (int)DialogBoxParam(hInstResDLL, MAKEINTRESOURCE(IDD_PROPERTIESDIALOG),
 		NULL, (DLGPROC)PropertiesDlgProc, (LONG_PTR)this);
-	UpdateServer();
-	return result;
 };
 
-
-
-
-void PropertiesDialog::UpdateServer()
+void PropertiesDialog::collect()
 {
-	if (!m_server)
-		return;
-	settings->load();
-	m_server->RefreshLocalInputBlock();
-	/*if (!settings->getLoopbackOnly()) {
-		if (settings->getAuthhosts() != 0) {
-			m_server->SetAuthHosts(settings->getAuthhosts());
-		}
-		else {
-			m_server->SetAuthHosts(0);
-		}
+	for (HWND tab : { hTabAuthentication, hTabIncoming, hTabInput, hTabMisc, hTabNotifications,
+		hTabNetwork, hTabRules, hTabLog })
+		collectTab(tab);
+}
+
+static bool PreparePassword(const char* staged, bool viewOnly, IniFile& disk, bool diskSecure)
+{
+	char plain[MAXPWLEN + 1] = {};
+	if (staged) {
+		strcpy_s(plain, staged);
 	}
 	else {
-		m_server->SetAuthHosts(0);
-	}*/
-
-	m_server->SetNoScreensaver(settings->getnoscreensaver());
-	m_server->SetLoopbackOnly(settings->getLoopbackOnly());
-	m_server->EnableRemoteInputs(settings->getEnableRemoteInputs());
-	m_server->EnableJapInput(settings->getEnableJapInput());
-	m_server->ForceCursorShape(settings->getForceCursorShape());
-	m_server->EnableUnicodeInput(settings->getEnableUnicodeInput());
-
-	// Update the password
-
-	// Now change the listening port settings
-	m_server->SetAutoPortSelect(settings->getAutoPortSelect());
-	if (!settings->getAutoPortSelect())
-		m_server->SetPort(settings->getPortNumber());
-
-	m_server->EnableConnections(settings->getEnableConnections());
-
-	// adzm - 2010-07 - Disable more effects or font smoothing
-	m_server->EnableRemoteInputs(settings->getEnableRemoteInputs());
-	m_server->EnableJapInput(settings->getEnableJapInput());
-	m_server->ForceCursorShape(settings->getForceCursorShape());
-	m_server->EnableUnicodeInput(settings->getEnableUnicodeInput());
-
-	// Now change the listening port settings
-	m_server->SetAutoPortSelect(settings->getAutoPortSelect());
-	if (!settings->getAutoPortSelect()) {
-		m_server->SetPort(settings->getPortNumber());
+		// An unchanged slot keeps the record on disk, which can be newer than the
+		// one loaded at start; it is rewritten only to follow a Secure change.
+		if (diskSecure == (settings->getSecure() != FALSE))
+			return false;
+		char record[MAXPWLEN];
+		if (!(viewOnly ? disk.ReadPasswordViewOnly(record, MAXPWLEN) : disk.ReadPassword(record, MAXPWLEN)))
+			return false;
+		vncPasswd::ToText text(record, diskSecure);
+		strncpy_s(plain, text, _TRUNCATE);
 	}
-
-	m_server->EnableConnections(settings->getEnableConnections());
-
-	bConnectSock = m_server->SockConnected();
+	if (plain[0] == '\0') {
+		viewOnly ? settings->clearPasswdViewOnly() : settings->clearPasswd();
+	}
+	else {
+		vncPasswd::FromText record(plain, settings->getSecure());
+		viewOnly ? settings->setPasswdViewOnly(record) : settings->setPasswd(record);
+	}
+	SecureZeroMemory(plain, sizeof(plain));
+	return true;
 }
 
-static bool isRunning = false;
+bool PropertiesDialog::commit(char* error, size_t errorSize)
+{
+	collect();
+	SettingsManager::Changes changes;
+	if (rulesEdited) {
+		std::string rules = rulesListView->getAuthHost();
+		if (rules.size() >= SettingsManager::AuthHostsSize) {
+			_snprintf_s(error, errorSize, _TRUNCATE, "Settings were not saved: the access rules are longer than %u characters.",
+				(unsigned)SettingsManager::AuthHostsSize - 1);
+			return false;
+		}
+		settings->setAuthhosts(rules.data());
+		changes.authHosts = true;
+	}
+
+	IniFile disk;
+	disk.setIniFile(configFile);
+	bool diskSecure = disk.ReadInt("admin", "Secure", FALSE) != 0;
+	changes.password = PreparePassword(stagedPasswd.changed ? stagedPasswd.plain : nullptr, false, disk, diskSecure);
+	changes.viewOnlyPassword = PreparePassword(stagedViewOnly.changed ? stagedViewOnly.plain : nullptr, true, disk, diskSecure);
+
+	DWORD result = settings->save(changes);
+	if (result != ERROR_SUCCESS) {
+		_snprintf_s(error, errorSize, _TRUNCATE, "Settings were not saved: %s.", ErrorText(result).c_str());
+		return false;
+	}
+	SecureZeroMemory(&stagedPasswd, sizeof(stagedPasswd));
+	SecureZeroMemory(&stagedViewOnly, sizeof(stagedViewOnly));
+	rulesEdited = false;
+	return true;
+}
+
+void PropertiesDialog::onSave(HWND hwnd)
+{
+	char error[512];
+	if (commit(error, sizeof(error)))
+		EndDialog(hwnd, IDOK);
+	else
+		MessageBoxA(hwnd, error, NXVNC_PRODUCT_NAME " - Settings", MB_OK | MB_ICONERROR);
+}
+
+std::string ErrorText(DWORD error)
+{
+	char text[256] = "";
+	DWORD length = FormatMessageA(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, NULL, error,
+		0, text, sizeof(text), NULL);
+	while (length > 0 && (text[length - 1] == '\r' || text[length - 1] == '\n' || text[length - 1] == '.'))
+		text[--length] = '\0';
+	char code[32];
+	sprintf_s(code, " (error %lu)", error);
+	return std::string(length ? text : "unknown error") + code;
+}
+
+static bool QueryState(SC_HANDLE service, SERVICE_STATUS_PROCESS& status, std::string& reason)
+{
+	DWORD needed;
+	if (QueryServiceStatusEx(service, SC_STATUS_PROCESS_INFO, (LPBYTE)&status, sizeof(status), &needed))
+		return true;
+	reason = "cannot query the service: " + ErrorText(GetLastError());
+	return false;
+}
+
+static bool StartStoppedService(SC_HANDLE service, std::string& reason)
+{
+	DWORD needed = 0;
+	QueryServiceConfigA(service, NULL, 0, &needed);
+	DWORD size = needed ? needed : sizeof(QUERY_SERVICE_CONFIGA);
+	auto config = (QUERY_SERVICE_CONFIGA*)malloc(size);
+	bool queried = config && QueryServiceConfigA(service, config, size, &needed);
+	DWORD error = queried ? NO_ERROR : (config ? GetLastError() : ERROR_NOT_ENOUGH_MEMORY);
+	bool disabled = queried && config->dwStartType == SERVICE_DISABLED;
+	free(config);
+	if (!queried) {
+		reason = "cannot query the service: " + ErrorText(error);
+		return false;
+	}
+	if (disabled) {
+		reason = "the service is disabled";
+		return false;
+	}
+	if (!StartServiceA(service, 0, NULL) && GetLastError() != ERROR_SERVICE_ALREADY_RUNNING) {
+		reason = "cannot start the service: " + ErrorText(GetLastError());
+		return false;
+	}
+	ULONGLONG deadline = GetTickCount64() + 45000;
+	SERVICE_STATUS_PROCESS status;
+	while (QueryState(service, status, reason)) {
+		if (status.dwCurrentState == SERVICE_RUNNING)
+			return true;
+		if (status.dwCurrentState == SERVICE_STOPPED) {
+			reason = "the service stopped: " + ErrorText(status.dwWin32ExitCode);
+			return false;
+		}
+		if (GetTickCount64() >= deadline) {
+			reason = "the service did not start within 45 seconds";
+			return false;
+		}
+		Sleep(250);
+	}
+	return false;
+}
+
+static bool ApplyToService(std::string& reason)
+{
+	SC_HANDLE scm = OpenSCManagerA(NULL, NULL, SC_MANAGER_CONNECT);
+	if (!scm) {
+		reason = "cannot open the service manager: " + ErrorText(GetLastError());
+		return false;
+	}
+	SC_HANDLE service = OpenServiceA(scm, NXVNC_SERVICE_NAME,
+		SERVICE_QUERY_STATUS | SERVICE_QUERY_CONFIG | SERVICE_START | SERVICE_USER_DEFINED_CONTROL);
+	bool applied = false;
+	SERVICE_STATUS_PROCESS status;
+	if (!service) {
+		DWORD error = GetLastError();
+		reason = error == ERROR_SERVICE_DOES_NOT_EXIST ? "the service is not installed" : "cannot open the service: " + ErrorText(error);
+	}
+	else if (QueryState(service, status, reason)) {
+		switch (status.dwCurrentState) {
+		case SERVICE_RUNNING: {
+			SERVICE_STATUS ignored;
+			applied = ControlService(service, NXVNC_CONTROL_APPLY, &ignored) != FALSE;
+			if (!applied)
+				reason = "the service refused the request: " + ErrorText(GetLastError());
+			break;
+		}
+		case SERVICE_STOPPED:
+			applied = StartStoppedService(service, reason);
+			break;
+		default:
+			reason = "the service is starting or stopping, try again";
+			break;
+		}
+	}
+	if (service)
+		CloseServiceHandle(service);
+	CloseServiceHandle(scm);
+	return applied;
+}
+
+static DWORD WINAPI ApplyThread(LPVOID param)
+{
+	HWND hwnd = (HWND)param;
+	std::string reason;
+	bool applied = ApplyToService(reason);
+	PostMessage(hwnd, WM_APPLY_DONE, applied, (LPARAM)_strdup(reason.c_str()));
+	return 0;
+}
+
+void PropertiesDialog::setBusy(HWND hwnd, bool busy)
+{
+	applying = busy;
+	for (HWND window : { hTabControl, hTabAuthentication, hTabIncoming, hTabInput, hTabMisc,
+		hTabNotifications, hTabNetwork, hTabRules, hTabLog,
+		GetDlgItem(hwnd, IDOK), GetDlgItem(hwnd, IDCANCEL), GetDlgItem(hwnd, IDC_APPLY) })
+		EnableWindow(window, !busy);
+	EnableMenuItem(GetSystemMenu(hwnd, FALSE), SC_CLOSE, MF_BYCOMMAND | (busy ? MF_GRAYED : MF_ENABLED));
+}
+
+void PropertiesDialog::onApply(HWND hwnd)
+{
+	char error[512];
+	if (!commit(error, sizeof(error))) {
+		MessageBoxA(hwnd, error, NXVNC_PRODUCT_NAME " - Settings", MB_OK | MB_ICONERROR);
+		return;
+	}
+	setBusy(hwnd, true);
+	HANDLE thread = CreateThread(NULL, 0, ApplyThread, hwnd, 0, NULL);
+	if (thread)
+		CloseHandle(thread);
+	else
+		onApplyDone(hwnd, false, _strdup(("cannot start the apply thread: " + ErrorText(GetLastError())).c_str()));
+}
+
+void PropertiesDialog::onApplyDone(HWND hwnd, bool applied, char* reason)
+{
+	setBusy(hwnd, false);
+	if (applied) {
+		free(reason);
+		EndDialog(hwnd, IDOK);
+		return;
+	}
+	char message[512];
+	_snprintf_s(message, _TRUNCATE, "Settings saved, but not applied: %s.", reason ? reason : "out of memory");
+	free(reason);
+	MessageBoxA(hwnd, message, NXVNC_PRODUCT_NAME " - Settings", MB_OK | MB_ICONWARNING);
+}
+
+bool PropertiesDialog::passwordSet(bool viewOnly)
+{
+	const StagedPassword& staged = viewOnly ? stagedViewOnly : stagedPasswd;
+	if (staged.changed)
+		return staged.plain[0] != '\0';
+	return viewOnly ? settings->isPasswdViewOnlySet() : settings->isPasswdSet();
+}
+
+void PropertiesDialog::stagePassword(HWND hwnd, bool viewOnly, const char* plain)
+{
+	StagedPassword& staged = viewOnly ? stagedViewOnly : stagedPasswd;
+	staged.changed = true;
+	strncpy_s(staged.plain, plain, _TRUNCATE);
+	SetWindowText(GetDlgItem(hwnd, viewOnly ? IDC_CHANGEPASSWORDVO : IDC_CHANGEPASSWORD),
+		passwordSet(viewOnly) ? "CHANGE" : "SET");
+}
 
 bool PropertiesDialog::onCommand( int command, HWND hwnd, int subcommand)
 {
-	if ((command != IDC_SERVICE_COMMANDLINE && command != IDC_IDLETIMEINPUT && command != IDC_STARTLOG &&
-		command != IDC_KINTERVAL && command != IDC_PORTRFB &&
-		command != IDC_SCALE && command != IDC_CHECKIP && command != IDC_STARTREP && 
-		command != IDC_INSTALL_SERVICE && command != IDC_UNINSTALL_SERVICE  && command != IDC_START_SERVICE 
-		&& command != IDC_STOP_SERVICE )|| subcommand == 1024)
-	EnableWindow(GetDlgItem(PropertiesDialogHwnd, IDC_APPLY), true);
 	switch (command) {
 	case IDC_REMOVE_BUTTON:
-		if (isRunning)
-			break;
-		isRunning = true;
-		rulesListView->removeSelectedItem();
-		isRunning = false;
+		rulesEdited |= rulesListView->removeSelectedItem();
 		break;
 	case IDC_MOVE_DOWN_BUTTON:
-		if (isRunning)
-			break;
-		isRunning = true;
-		rulesListView->moveDown();
-		isRunning = false;
+		rulesEdited |= rulesListView->moveDown();
 		break;
 	case IDC_MOVE_UP_BUTTON:
-		if (isRunning)
-			break;
-		isRunning = true;
-		rulesListView->moveUp();
-		isRunning = false;
+		rulesEdited |= rulesListView->moveUp();
 		break;
 	case IDC_ADD_BUTTON:
-		if (isRunning)
-			break;
-		isRunning = true;
-		rulesListView->add();
-		isRunning = false;
+		rulesEdited |= rulesListView->add(PropertiesDialogHwnd);
 		break;
 	case IDC_EDIT_BUTTON:
-		if (isRunning)
-			break;
-		isRunning = true;
-		rulesListView->edit();
-		isRunning = false;
-		break;
-	case IDCANCEL:
-		EndDialog(PropertiesDialogHwnd, IDCANCEL);
-		m_dlgvisible = FALSE;
-		return TRUE;
-	case IDC_APPLY:
-		onTabsAPPLY(hwnd);
-		return TRUE;
-	case IDOK:
-		onTabsAPPLY(hwnd);
-		onTabsOK(hwnd);
-		return TRUE;
-	case IDC_INSTALL_SERVICE:
-		UltraVNCService::install_service();
-		Sleep(3000);
-		setServiceStatusText(hwnd);
-		break;
-	case IDC_UNINSTALL_SERVICE:
-		UltraVNCService::uninstall_service();
-		Sleep(3000);
-		setServiceStatusText(hwnd);
-		break;
-
-	case IDC_START_SERVICE:
-	{
-		serviceHelpers::Real_start_service();
-		Sleep(3000);
-		setServiceStatusText(hwnd);
-	}
-		break;
-	case IDC_STOP_SERVICE:
-	{
-		serviceHelpers::Real_stop_service();
-		Sleep(3000);
-		setServiceStatusText(hwnd);
-	}
+		rulesEdited |= rulesListView->edit(PropertiesDialogHwnd);
 		break;
 	case IDC_BLANK:
 	{
@@ -1111,13 +993,6 @@ bool PropertiesDialog::onCommand( int command, HWND hwnd, int subcommand)
 		HWND hBlank2 = ::GetDlgItem(hwnd, IDC_BLANK2); //PGM
 		::EnableWindow(hBlank2, ::SendMessage(hBlank, BM_GETCHECK, 0, 0) == BST_CHECKED); //PGM
 	}
-	break;
-
-	case IDC_STARTLOG:
-		settings->setShowAllLogs(!settings->getShowAllLogs());
-		SetDlgItemText(hwnd, IDC_STARTLOG, settings->getShowAllLogs() 
-					?"HIDE ALL LOGS"
-					:"SHOW ALL LOGS");
 	break;
 
 	case IDC_CONNECT_SOCK:
@@ -1172,14 +1047,6 @@ bool PropertiesDialog::onCommand( int command, HWND hwnd, int subcommand)
 		}
 		return TRUE;
 
-	case IDC_STARTREP:
-		if (m_server) {
-			auto newconn = std::make_unique<vncConnDialog>(m_server);
-			if (newconn)
-				newconn->DoDialog(true);
-		}
-		return TRUE;
-
 	case IDC_AUTHREQUIRED:{
 		bool checked = (SendMessage(GetDlgItem(hwnd, IDC_AUTHREQUIRED), BM_GETCHECK, 0, 0) == BST_CHECKED);
 		EnableWindow(GetDlgItem(hwnd, IDC_CLEARPASSWORD), checked == 0);
@@ -1190,122 +1057,36 @@ bool PropertiesDialog::onCommand( int command, HWND hwnd, int subcommand)
 	return TRUE;
 
 	case IDC_CHANGEPASSWORD:
-	{
-		static bool isRunningPw = false;
-		if (isRunningPw)
-			return true;
-		isRunningPw = true;
-		DlgChangePassword* dlgChangePassword = new DlgChangePassword();
-		if (dlgChangePassword->ShowDlg(NULL, (!settings->isPasswdSet()) 
-			? "NetXMS VNC Server - Set Password"
-			: "NetXMS VNC Server - Change Password", 8)) {
-			char password[1024];
-			strcpy_s(password, dlgChangePassword->getPassword());
-			if (strlen(password) == 0) {
-				settings->clearPasswd();
-				settings->savePassword();
-			}
-			else {
-				vncPasswd::FromText crypt(password, settings->getSecure());
-				settings->setPasswd(crypt);
-				settings->savePassword();
-			}
-		}
-		delete dlgChangePassword;
-		isRunningPw = false;
-		SetWindowText(GetDlgItem(hwnd, IDC_CHANGEPASSWORD), (!settings->isPasswdSet()) ? "SET" : "CHANGE");
-		return true;
-	}
 	case IDC_CHANGEPASSWORDVO:
 	{
-		static bool isRunningPwVo = false;
-		if (isRunningPwVo)
-			return true;
-		isRunningPwVo = true;
-		DlgChangePassword* dlgChangePassword = new DlgChangePassword();
-		if (dlgChangePassword->ShowDlg(NULL, (!settings->isPasswdSet()) 
-					? "NetXMS VNC Server - Set View-only Password"
-					: "NetXMS VNC Server - Change View-only Password", 8)) {
-			char password[1024];
-			strcpy_s(password, dlgChangePassword->getPassword());
-			if (strlen(password) == 0) {
-				settings->clearPasswdViewOnly();
-				settings->saveViewOnlyPassword();
-			}
-			else {
-				vncPasswd::FromText crypt2(password, settings->getSecure());
-				settings->setPasswdViewOnly(crypt2);
-				settings->saveViewOnlyPassword();
-			}
-		}
-		delete dlgChangePassword;
-		SetWindowText(GetDlgItem(hwnd, IDC_CHANGEPASSWORDVO), (!settings->isPasswdViewOnlySet()) ? "SET" : "CHANGE");
-		isRunningPwVo = false;
+		bool viewOnly = command == IDC_CHANGEPASSWORDVO;
+		char title[128];
+		_snprintf_s(title, _TRUNCATE, NXVNC_PRODUCT_NAME " - %s %sPassword",
+			passwordSet(viewOnly) ? "Change" : "Set", viewOnly ? "View-only " : "");
+		DlgChangePassword dialog;
+		if (dialog.ShowDlg(PropertiesDialogHwnd, title, MAXPWLEN) == TRUE)
+			stagePassword(hwnd, viewOnly, dialog.getPassword());
 		return true;
 	}
-	case IDC_CHANGEPASSWORDADMIN: {
-		static bool isRunningPwaAdm = false;
-		if (isRunningPwaAdm)
-			return true;
-		isRunningPwaAdm = true;
-		DlgChangePassword* dlgChangePassword = new DlgChangePassword();
-		if (dlgChangePassword->ShowDlg(NULL, settings->isAdminPasswordSet() 
-					? "NetXMS VNC Server - Change Admin Password" 
-					: "NetXMS VNC Server - Set Admin Password", 128)) {
-			char password[1024];
-			strcpy_s(password, dlgChangePassword->getPassword());
-			settings->setAdminPasswordHash(password);
-			SetWindowText(GetDlgItem(hwnd, IDC_CHANGEPASSWORDADMIN), "CHANGE");
-		}
-		isRunningPwaAdm = false;
-		delete dlgChangePassword;
-	}
-		return true;
-
-	case IDC_ADMINCLEAR: {
-		settings->setAdminPasswordHash("");
-		SetWindowText(GetDlgItem(hwnd, IDC_CHANGEPASSWORDADMIN), "SET");
-		return true;
-	}
-
 	case IDC_CLEARPASSWORD:
-	{
-		settings->clearPasswd();
-		settings->savePassword();
-		SetWindowText(GetDlgItem(hwnd, IDC_CHANGEPASSWORD), (!settings->isPasswdSet()) ? "SET" : "CHANGE");
-		return true;
-	}
 	case IDC_CLEARPASSWORDVO:
-	{
-		settings->clearPasswdViewOnly();
-		settings->saveViewOnlyPassword();
-		SetWindowText(GetDlgItem(hwnd, IDC_CHANGEPASSWORDVO), (!settings->isPasswdViewOnlySet()) ? "SET" : "CHANGE");
+		stagePassword(hwnd, command == IDC_CLEARPASSWORDVO, "");
 		return true;
+	case IDC_CHECKIP:
+	{
+		char host[25];
+		GetDlgItemText(hwnd, IDC_IP_FOR_CHECK_EDIT, host, sizeof(host));
+		unsigned querySetting = IsDlgButtonChecked(hwnd, IDQUERY) ? 4 : 2;
+		const char* result = "Reject";
+		std::string rules = rulesEdited ? rulesListView->getAuthHost() : settings->getAuthhosts();
+		switch (host_rules::Match(host, rules, querySetting, false)) {
+		case host_rules::Result::Accept: result = "Accept"; break;
+		case host_rules::Result::Query: result = "Query"; break;
+		case host_rules::Result::Reject: break;
+		}
+		SetDlgItemText(hwnd, IDC_IP_CHECK_RESULT_LABEL, result);
+		break;
 	}
-	case IDC_CHECKIP: 
-		{
-		char oldAuthHost[1280];
-		strcpy_s(oldAuthHost, settings->getAuthhosts());
-		settings->setAuthhosts(rulesListView->getAuthHost());
-		char tempchar[25];
-		GetDlgItemText(hwnd, IDC_IP_FOR_CHECK_EDIT, tempchar, 25);
-		if (m_server) {
-			vncServer::AcceptQueryReject status = m_server->VerifyHost(tempchar);
-			switch (status) {
-			case vncServer::aqrAccept:
-				SetDlgItemText(hwnd, IDC_IP_CHECK_RESULT_LABEL, "Accept");
-				break;
-			case vncServer::aqrQuery:
-				SetDlgItemText(hwnd, IDC_IP_CHECK_RESULT_LABEL, "Query");
-				break;
-			case vncServer::aqrReject:
-				SetDlgItemText(hwnd, IDC_IP_CHECK_RESULT_LABEL, "Reject");
-				break;
-			}
-		settings->setAuthhosts(oldAuthHost);
-		}
-		break; 
-		}
 	case IDC_JAP_INPUTS:
 	{
 		// If enabling Japanese/Alternate keyboard, disable Unicode/International keys
@@ -1335,7 +1116,7 @@ bool PropertiesDialog::onCommand( int command, HWND hwnd, int subcommand)
 	}
 	return TRUE;
 }
-void PropertiesDialog::onTabsAPPLY(HWND hwnd)
+void PropertiesDialog::collectTab(HWND hwnd)
 {
 	if (GetDlgItem(hwnd, IDC_PRIM))
 		settings->setPrimary(SendMessage(GetDlgItem(hwnd, IDC_PRIM), BM_GETCHECK, 0, 0) == BST_CHECKED);
@@ -1368,52 +1149,17 @@ void PropertiesDialog::onTabsAPPLY(HWND hwnd)
 
 	if (GetDlgItem(hwnd, IDC_EDIT_PATH)) {
 		char path[512];
-		int lenpath = GetDlgItemText(hwnd, IDC_EDIT_PATH, (LPSTR)&path, 512);
-		if (lenpath != 0)
-			vnclog.SetPath(path);
-		else {
-			strcpy_s(path, "");
-			vnclog.SetPath(path);
-		}
+		GetDlgItemText(hwnd, IDC_EDIT_PATH, path, sizeof(path));
 		settings->setDebugPath(path);
-		vnclog.SetFile();
 	}
 
-	if (GetDlgItem(hwnd, IDC_SAVEPASSWORDSECURE)) {
-		bool Secure_old = settings->getSecure();
-		HWND hSecure = GetDlgItem(hwnd, IDC_SAVEPASSWORDSECURE);
-		settings->setSecure(SendMessage(hSecure, BM_GETCHECK, 0, 0) == BST_CHECKED);
-		bool bSecure = settings->getSecure();
-		if (Secure_old != bSecure) {
-			// We changed the method to save the password
-			// load passwords and encrypt the other method
-			vncPasswd::ToText plain(settings->getPasswd(), Secure_old);
-			vncPasswd::ToText plainViewOnly(settings->getPasswdViewOnly(), Secure_old);
-			char passwd[MAXPWLEN + 1];
-			char passwdViewOnly[MAXPWLEN + 1];
-			memset(passwd, '\0', MAXPWLEN + 1); //PGM
-			memset(passwdViewOnly, '\0', MAXPWLEN + 1); //PGM
-			strcpy_s(passwd, plain);
-			strcpy_s(passwdViewOnly, plainViewOnly);
-			int lenPassword = (int)strlen(passwd);
-			int lenPasswordViewOnly = (int)strlen(passwdViewOnly);
-			if (lenPassword != 0) {
-				vncPasswd::FromText crypt(passwd, settings->getSecure());
-				settings->setPasswd(crypt);
-			}
-			if (lenPasswordViewOnly != 0) {
-				vncPasswd::FromText crypt2(passwdViewOnly, settings->getSecure());
-				settings->setPasswdViewOnly(crypt2);
-			}
-		}
-	}
+	if (GetDlgItem(hwnd, IDC_SAVEPASSWORDSECURE))
+		settings->setSecure(IsDlgButtonChecked(hwnd, IDC_SAVEPASSWORDSECURE) == BST_CHECKED);
 
 	if (GetDlgItem(hwnd, IDC_PORTNO_AUTO)) {
 
 		// Save the new settings to the server
 		int state = (int)SendDlgItemMessage(hwnd, IDC_PORTNO_AUTO, BM_GETCHECK, 0, 0);
-		if (m_server)
-			m_server->SetAutoPortSelect(state == BST_CHECKED);
 		settings->setAutoPortSelect(state == BST_CHECKED);
 	}
 
@@ -1423,49 +1169,33 @@ void PropertiesDialog::onTabsAPPLY(HWND hwnd)
 		if (!settings->getAutoPortSelect()) {
 			BOOL ok{};
 			UINT port_rfb = GetDlgItemInt(hwnd, IDC_PORTRFB, &ok, TRUE);
-			if (ok) {
-				if (m_server)
-					m_server->SetPort(port_rfb);
+			if (ok)
 				settings->setPortNumber(port_rfb);
-			}
 		}
 	}
 
 	if (GetDlgItem(hwnd, IDC_CONNECT_SOCK)) {
 		HWND hConnectSock = GetDlgItem(hwnd, IDC_CONNECT_SOCK);
-		if (m_server)
-			m_server->EnableConnections(SendMessage(hConnectSock, BM_GETCHECK, 0, 0) == BST_CHECKED);
 		settings->setEnableConnections(SendMessage(hConnectSock, BM_GETCHECK, 0, 0) == BST_CHECKED);
 	}
 
-	if (m_server)
-		InitPortSettings(hwnd);
-
 	if (GetDlgItem(hwnd, IDC_DISABLE_INPUTS)) {
 		HWND hEnableRemoteInputs = GetDlgItem(hwnd, IDC_DISABLE_INPUTS);
-		if (m_server)
-			m_server->EnableRemoteInputs(SendMessage(hEnableRemoteInputs, BM_GETCHECK, 0, 0) != BST_CHECKED);
 		settings->setEnableRemoteInputs(SendMessage(hEnableRemoteInputs, BM_GETCHECK, 0, 0) != BST_CHECKED);
 	}
 
 	if (GetDlgItem(hwnd, IDC_DISABLE_LOCAL_INPUTS)) {
 		HWND hDisableLocalInputs = GetDlgItem(hwnd, IDC_DISABLE_LOCAL_INPUTS);
 		settings->setDisableLocalInputs(SendMessage(hDisableLocalInputs, BM_GETCHECK, 0, 0) == BST_CHECKED);
-		if (m_server)
-			m_server->RefreshLocalInputBlock();
 	}
 
 	if (GetDlgItem(hwnd, IDC_JAP_INPUTS)) {
 		HWND hJapInputs = GetDlgItem(hwnd, IDC_JAP_INPUTS);
-		if (m_server)
-			m_server->EnableJapInput(SendMessage(hJapInputs, BM_GETCHECK, 0, 0) == BST_CHECKED);
 		settings->setEnableJapInput(SendMessage(hJapInputs, BM_GETCHECK, 0, 0) == BST_CHECKED);
 	}
 
 	if (GetDlgItem(hwnd, IDC_FORCE_SHAPE)) {
 		HWND hForceCursorShape = GetDlgItem(hwnd, IDC_FORCE_SHAPE);
-		if (m_server)
-			m_server->ForceCursorShape(SendMessage(hForceCursorShape, BM_GETCHECK, 0, 0) == BST_CHECKED);
 		settings->setForceCursorShape(SendMessage(hForceCursorShape, BM_GETCHECK, 0, 0) == BST_CHECKED);
 	}
 
@@ -1478,8 +1208,6 @@ void PropertiesDialog::onTabsAPPLY(HWND hwnd)
 			unicodeChecked = FALSE;
 			SendDlgItemMessage(hwnd, IDC_UNICODE_INPUTS, BM_SETCHECK, BST_UNCHECKED, 0);
 		}
-		if (m_server)
-			m_server->EnableUnicodeInput(unicodeChecked);
 		settings->setEnableUnicodeInput(unicodeChecked);
 	}
 
@@ -1497,15 +1225,6 @@ void PropertiesDialog::onTabsAPPLY(HWND hwnd)
 		}
 		else {
 			settings->setLockSettings(0);
-		}
-	}
-
-	if (GetDlgItem(hwnd, IDC_RADIONOTIFICATIONON) && GetDlgItem(hwnd, IDC_RADIONOTIFICATIONIFPROVIDED)) {
-		if (SendMessage(GetDlgItem(hwnd, IDC_RADIONOTIFICATIONON), BM_GETCHECK, 0, 0) == BST_CHECKED) {
-			settings->setNotificationSelection(0);
-		}
-		else if (SendMessage(GetDlgItem(hwnd, IDC_RADIONOTIFICATIONIFPROVIDED), BM_GETCHECK, 0, 0) == BST_CHECKED) {
-			settings->setNotificationSelection(1);
 		}
 	}
 
@@ -1535,17 +1254,17 @@ void PropertiesDialog::onTabsAPPLY(HWND hwnd)
 
 	if (GetDlgItem(hwnd, IDC_IDLETIME)) {
 		char timeout[256];
-		GetDlgItemText(hwnd, IDC_IDLETIME, (LPSTR)&timeout, 600);
+		GetDlgItemText(hwnd, IDC_IDLETIME, timeout, sizeof(timeout));
 		settings->setIdleTimeout(atoi(timeout));
 	}
 	if (GetDlgItem(hwnd, IDC_IDLETIMEINPUT)) {
 		char timeout[256];
-		GetDlgItemText(hwnd, IDC_IDLETIMEINPUT, (LPSTR)&timeout, 600);
+		GetDlgItemText(hwnd, IDC_IDLETIMEINPUT, timeout, sizeof(timeout));
 		settings->setIdleInputTimeout(atoi(timeout));
 	}
 	if (GetDlgItem(hwnd, IDC_KINTERVAL)) {
 		char timeout[256];
-		GetDlgItemText(hwnd, IDC_KINTERVAL, (LPSTR)&timeout, 600);
+		GetDlgItemText(hwnd, IDC_KINTERVAL, timeout, sizeof(timeout));
 		settings->setkeepAliveInterval(atoi(timeout));
 	}
 
@@ -1570,11 +1289,6 @@ void PropertiesDialog::onTabsAPPLY(HWND hwnd)
 	if (GetDlgItem(hwnd, IDC_FRAME)) {
 		HWND hwndDlg = GetDlgItem(hwnd, IDC_FRAME);
 		settings->setFrame(SendMessage(hwndDlg, BM_GETCHECK, 0, 0) == BST_CHECKED);
-	}
-
-	if (GetDlgItem(hwnd, IDC_NOTIFOCATION)) {
-		HWND hwndDlg = GetDlgItem(hwnd, IDC_NOTIFOCATION);
-		settings->setNotification(SendMessage(hwndDlg, BM_GETCHECK, 0, 0) == BST_CHECKED);
 	}
 
 	if (GetDlgItem(hwnd, IDC_OSD)) {
@@ -1624,42 +1338,23 @@ void PropertiesDialog::onTabsAPPLY(HWND hwnd)
 		settings->setIPV6(IsDlgButtonChecked(hwnd, IDC_IPV6));
 
 	if (GetDlgItem(hwnd, IDC_LOOPBACKONLY)) {
-		if (m_server)
-			m_server->SetLoopbackOnly(IsDlgButtonChecked(hwnd, IDC_LOOPBACKONLY));
 		settings->setLoopbackOnly(IsDlgButtonChecked(hwnd, IDC_LOOPBACKONLY));
 	}
-
-	if (GetDlgItem(hwnd, IDC_DISABLETRAY))
-		settings->setDisableTrayIcon(IsDlgButtonChecked(hwnd, IDC_DISABLETRAY));
 
 	if (GetDlgItem(hwnd, IDC_RDPMODE))
 		settings->setRdpmode(IsDlgButtonChecked(hwnd, IDC_RDPMODE));
 
 	if (GetDlgItem(hwnd, IDC_NOSCREENSAVER)) {
 		settings->setNoScreensaver(IsDlgButtonChecked(hwnd, IDC_NOSCREENSAVER));
-		if (m_server)
-			m_server->SetNoScreensaver(IsDlgButtonChecked(hwnd, IDC_NOSCREENSAVER));
 	}
-
-	if (GetDlgItem(hwnd, IDC_ALLOWSHUTDOWN)) {
-		settings->setAllowShutdown(!IsDlgButtonChecked(hwnd, IDC_ALLOWSHUTDOWN));
-		vncMenu::updateMenu();
-	}
-
-	if (GetDlgItem(hwnd, IDC_ALLOWEDITCLIENTS)) {
-		settings->setAllowEditClients(!IsDlgButtonChecked(hwnd, IDC_ALLOWEDITCLIENTS));
-		vncMenu::updateMenu();
-	}
-
-
 
 	if (GetDlgItem(hwnd, IDC_LOG)) {
 		if (IsDlgButtonChecked(hwnd, IDC_LOG)) {
-			vnclog.SetMode(2);
-			vnclog.SetLevel(10);
+			settings->setDebugMode(2);
+			settings->setDebugLevel(10);
 		}
 		else
-			vnclog.SetMode(0);
+			settings->setDebugMode(0);
 	}
 
 	if (GetDlgItem(hwnd, IDC_REVERSEAUTH)) {
@@ -1710,202 +1405,4 @@ void PropertiesDialog::onTabsAPPLY(HWND hwnd)
 
 	if (GetDlgItem(hwnd, IDC_AUTHREQUIRED))
 		settings->setAuthRequired(SendMessage(GetDlgItem(hwnd, IDC_AUTHREQUIRED), BM_GETCHECK, 0, 0) == BST_CHECKED);
-
-	settings->setAuthhosts(rulesListView->getAuthHost());
-
-	if (GetDlgItem(hwnd, IDC_ALLOWUSERSSETTINGS)) {
-		settings->setAllowUserSettingsWithPassword(SendMessage(GetDlgItem(hwnd, IDC_ALLOWUSERSSETTINGS), BM_GETCHECK, 0, 0) == BST_CHECKED);
-	}
 }
-void PropertiesDialog::onTabsOK(HWND hwnd)
-{
-	EndDialog(hwnd, IDOK);
-	m_dlgvisible = FALSE;
-}
-
-void PropertiesDialog::InitPortSettings(HWND hwnd)
-{
-	BOOL bConnectSock = m_server ? m_server->SockConnected() : false;
-	BOOL bAutoPort = settings->getAutoPortSelect();
-	UINT port_rfb = settings->getPortNumber();
-
-	if (GetDlgItem(hwnd, IDC_PORTNO_AUTO)) {
-		CheckDlgButton(hwnd, IDC_PORTNO_AUTO,
-			(bAutoPort) ? BST_CHECKED : BST_UNCHECKED);
-		EnableWindow(GetDlgItem(hwnd, IDC_PORTNO_AUTO), bConnectSock);
-	}
-
-	if (GetDlgItem(hwnd, IDC_PORTRFB)) {
-		SetDlgItemInt(hwnd, IDC_PORTRFB, port_rfb, FALSE);
-		EnableWindow(GetDlgItem(hwnd, IDC_PORTRFB), bConnectSock && !bAutoPort);
-	}
-}
-
-void PropertiesDialog::onApply(HWND hwnd)
-{
-	SendMessage(hTabAuthentication, WM_COMMAND, IDC_APPLY, 0);
-	SendMessage(hTabIncoming, WM_COMMAND, IDC_APPLY, 0);
-	SendMessage(hTabInput, WM_COMMAND, IDC_APPLY, 0);
-	SendMessage(hTabMisc, WM_COMMAND, IDC_APPLY, 0);
-	SendMessage(hTabNotifications, WM_COMMAND, IDC_APPLY, 0);
-	SendMessage(hTabNetwork, WM_COMMAND, IDC_APPLY, 0);
-	SendMessage(hTabRules, WM_COMMAND, IDC_APPLY, 0);
-	SendMessage(hTabLog, WM_COMMAND, IDC_APPLY, 0);
-	SendMessage(hTabAdministration, WM_COMMAND, IDC_APPLY, 0);
-	SendMessage(hTabService, WM_COMMAND, IDC_APPLY, 0);
-	settings->save();
-}
-void PropertiesDialog::onOK(HWND hwnd)
-	{
-	SendMessage(hTabAuthentication, WM_COMMAND, IDOK, 0);
-	SendMessage(hTabIncoming, WM_COMMAND, IDOK, 0);
-	SendMessage(hTabInput, WM_COMMAND, IDOK, 0);
-	SendMessage(hTabMisc, WM_COMMAND, IDOK, 0);
-	SendMessage(hTabNotifications, WM_COMMAND, IDOK, 0);
-	SendMessage(hTabNetwork, WM_COMMAND, IDOK, 0);
-	SendMessage(hTabRules, WM_COMMAND, IDOK, 0);
-	SendMessage(hTabLog, WM_COMMAND, IDOK, 0);
-	SendMessage(hTabAdministration, WM_COMMAND, IDOK, 0);
-	SendMessage(hTabService, WM_COMMAND, IDOK, 0);
-
-	settings->save();
-
-	DestroyWindow(hTabAuthentication);
-	DestroyWindow(hTabIncoming);
-	DestroyWindow(hTabInput);
-	DestroyWindow(hTabMisc);
-	DestroyWindow(hTabNotifications);
-	DestroyWindow(hTabNetwork);
-	DestroyWindow(hTabRules);
-	DestroyWindow(hTabLog);
-	DestroyWindow(hTabAdministration);
-	DestroyWindow(hTabService);
-	EndDialog(hwnd, TRUE);
-}
-void PropertiesDialog::onCancel(HWND hwnd)
-{
-	SendMessage(hTabAuthentication, WM_COMMAND, IDCANCEL, 0);
-	SendMessage(hTabIncoming, WM_COMMAND, IDCANCEL, 0);
-	SendMessage(hTabInput, WM_COMMAND, IDCANCEL, 0);
-	SendMessage(hTabMisc, WM_COMMAND, IDCANCEL, 0);
-	SendMessage(hTabNotifications, WM_COMMAND, IDCANCEL, 0);
-	SendMessage(hTabNetwork, WM_COMMAND, IDCANCEL, 0);
-	SendMessage(hTabRules, WM_COMMAND, IDCANCEL, 0);
-	SendMessage(hTabLog, WM_COMMAND, IDCANCEL, 0);
-	SendMessage(hTabAdministration, WM_COMMAND, IDCANCEL, 0);
-	SendMessage(hTabService, WM_COMMAND, IDCANCEL, 0);
-	DestroyWindow(hTabAuthentication);
-	DestroyWindow(hTabIncoming);
-	DestroyWindow(hTabInput);
-	DestroyWindow(hTabMisc);
-	DestroyWindow(hTabNotifications);
-	DestroyWindow(hTabNetwork);
-	DestroyWindow(hTabRules);
-	DestroyWindow(hTabLog);
-	DestroyWindow(hTabAdministration);
-	DestroyWindow(hTabService);
-	EndDialog(hwnd, FALSE);
-}
-
-const int MAX_LINES = 100;
-void PropertiesDialog::LogToEdit(const std::string & message) 
-{
-	if (hEditLog == NULL || !IsWindow(hEditLog))
-	{
-		// Convert buffer to a string
-		std::string content(buffer);
-
-		// Split the content into lines
-		std::vector<std::string> lines;
-		std::istringstream iss(content);
-		std::string line;
-		while (std::getline(iss, line)) {
-			lines.push_back(line);
-		}
-
-		// Add the new message
-		lines.insert(lines.begin(), message);
-
-		// Remove excess lines if necessary
-		while (lines.size() > MAX_LINES) {
-			lines.pop_back();
-		}
-
-		std::ostringstream oss;
-		for (const auto& ln : lines) {
-			oss << ln << '\n'; // Add newline between lines
-		}
-		std::string updatedContent = oss.str();
-
-		// Copy the updated content back to the buffer
-		if (updatedContent.size() < 65536) {
-			std::strcpy(buffer, updatedContent.c_str());
-		}
-		return;
-	}
-	// Get the current content of the edit control		
-	std::string content(buffer);
-
-	// Split the content into lines
-	std::vector<std::string> lines;
-	std::istringstream iss(content);
-	std::string line;
-	while (std::getline(iss, line)) {
-		lines.push_back(line);
-	}
-
-	// Add the new message
-	lines.insert(lines.begin(), message);
-
-	// Remove excess lines if necessary
-	while (lines.size() > MAX_LINES) {
-		lines.pop_back();
-	}
-
-	// Rebuild the content
-	std::ostringstream oss;
-	for (const auto& l : lines) {
-		oss << l << "\r\n";
-	}
-
-	// Set the new content and scroll to the end
-	SetWindowText(hEditLog, oss.str().c_str());
-	SendMessage(hEditLog, EM_SETSEL, -1, -1);  // Move the caret to the end
-	SendMessage(hEditLog, EM_SCROLLCARET, 0, 0);  // Ensure the last line is visible
-	GetWindowText(hEditLog, buffer, sizeof(buffer));
-}
-
-void PropertiesDialog::setServiceStatusText(HWND hwnd)
-{
-	if (GetDlgItem(hwnd, IDC_SERVICE_STATUS)) {
-		bool installed = processHelper::IsServiceInstalled();
-		bool running = processHelper::IsServiceRunning();
-		if (!installed) {
-			SetWindowText(GetDlgItem(hwnd, IDC_SERVICE_STATUS), "Service is not installed");
-			EnableWindow(GetDlgItem(hwnd, IDC_INSTALL_SERVICE), 1);
-			EnableWindow(GetDlgItem(hwnd, IDC_UNINSTALL_SERVICE), 0);
-			EnableWindow(GetDlgItem(hwnd, IDC_START_SERVICE), 0);
-			EnableWindow(GetDlgItem(hwnd, IDC_STOP_SERVICE), 0);
-		}
-		if (installed && running) {
-			SetWindowText(GetDlgItem(hwnd, IDC_SERVICE_STATUS), "Service installed and running");
-			EnableWindow(GetDlgItem(hwnd, IDC_INSTALL_SERVICE), 0);
-			EnableWindow(GetDlgItem(hwnd, IDC_UNINSTALL_SERVICE), 0);
-			EnableWindow(GetDlgItem(hwnd, IDC_START_SERVICE), 0);
-			EnableWindow(GetDlgItem(hwnd, IDC_STOP_SERVICE), 1);
-		}
-
-		if (installed && !running) {
-			SetWindowText(GetDlgItem(hwnd, IDC_SERVICE_STATUS), "Service installed and not running");
-			EnableWindow(GetDlgItem(hwnd, IDC_INSTALL_SERVICE), 0);
-			EnableWindow(GetDlgItem(hwnd, IDC_UNINSTALL_SERVICE), 1);
-			EnableWindow(GetDlgItem(hwnd, IDC_START_SERVICE), 1);
-			EnableWindow(GetDlgItem(hwnd, IDC_STOP_SERVICE), 0);
-		}
-
-
-		
-	}
-}
-
-

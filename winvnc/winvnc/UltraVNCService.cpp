@@ -26,6 +26,8 @@
 #include "Localization.h"
 #include "SettingsManager.h"
 #include "ConfigPaths.h"
+#include <atomic>
+#include <mutex>
 
 
 
@@ -36,10 +38,20 @@ char UltraVNCService::service_name[256] = NXVNC_SERVICE_NAME;
 char UltraVNCService::app_path[APP_PATH_SIZE]{};
 int UltraVNCService::kickrdp = 0;
 PROCESS_INFORMATION  UltraVNCService::ProcessInfo{};
-bool UltraVNCService::IsShutdown = false;
-HANDLE UltraVNCService::hEndSessionEvent = NULL;
-HANDLE UltraVNCService::hEvent = NULL;
-int UltraVNCService::clear_console = 0;
+// The dispatcher and the service thread share status and the wake handle.
+// Only the service thread owns the worker and the per-session handles.
+static std::mutex statusLock;
+static HANDLE serviceWake = NULL;
+static std::atomic<bool> stopRequested{false};
+static std::atomic<bool> applyPending{false};
+static std::atomic<bool> clearConsole{false};
+static std::atomic<bool> disconnectPending{false};
+
+static bool restartOrStop()
+{
+	return stopRequested || applyPending;
+}
+
 char* UltraVNCService::app_name = NXVNC_PRODUCT_NAME;
 char  UltraVNCService::cmdtext[256]{};
 char UltraVNCService::configfilename[MAX_PATH] = "";
@@ -79,14 +91,14 @@ void WINAPI UltraVNCService::service_main(DWORD argc, LPTSTR* argv) {
         }
     }
     /* initialise service status */
-    serviceStatus.dwServiceType=SERVICE_WIN32;
+    serviceStatus.dwServiceType=SERVICE_WIN32_OWN_PROCESS;
     serviceStatus.dwCurrentState=SERVICE_STOPPED;
     serviceStatus.dwControlsAccepted=0;
     serviceStatus.dwWin32ExitCode=NO_ERROR;
     serviceStatus.dwServiceSpecificExitCode=NO_ERROR;
     serviceStatus.dwCheckPoint=0;
     serviceStatus.dwWaitHint=0;
-	if (strcmp(argv[0], service_name) == NULL) {
+	if (strcmp(argv[0], service_name) == 0) {
 		strcpy_s(configfilename, INIFILE_NAME);
 	}
 	else
@@ -109,42 +121,50 @@ void WINAPI UltraVNCService::service_main(DWORD argc, LPTSTR* argv) {
     else 
       serviceStatusHandle = RegisterServiceCtrlHandler(service_name, control_handler);
 
-    if (serviceStatusHandle && configError != NO_ERROR) {
-        serviceStatus.dwWin32ExitCode = configError;
-        SetServiceStatus(serviceStatusHandle, &serviceStatus);
-        return;
-    }
+	if (!serviceStatusHandle)
+		return;
 
-    if(serviceStatusHandle) {
-        /* service is starting */
-        serviceStatus.dwCurrentState=SERVICE_START_PENDING;
-        SetServiceStatus(serviceStatusHandle, &serviceStatus);
-
-        /* running */
-        serviceStatus.dwControlsAccepted |= (SERVICE_ACCEPT_STOP | SERVICE_ACCEPT_SHUTDOWN);
-        serviceStatus.dwControlsAccepted |= SERVICE_ACCEPT_SESSIONCHANGE | SERVICE_CONTROL_PRESHUTDOWN;
-
-        serviceStatus.dwCurrentState=SERVICE_RUNNING;
-        SetServiceStatus(serviceStatusHandle, &serviceStatus);
-
-		Restore_after_reboot();
-		
-		while (serviceStatus.dwCurrentState == SERVICE_RUNNING) {
-			monitorSessions();
-			Sleep(3000);
+	{
+		std::lock_guard<std::mutex> lock(statusLock);
+		serviceStatus.dwCurrentState = SERVICE_START_PENDING;
+		SetServiceStatus(serviceStatusHandle, &serviceStatus);
+		stopRequested = false;
+		applyPending = false;
+		disconnectPending = false;
+		serviceWake = CreateEvent(NULL, FALSE, FALSE, NULL);
+		if (!serviceWake || configError != NO_ERROR) {
+			serviceStatus.dwWin32ExitCode = configError ? configError : GetLastError();
+			if (serviceWake)
+				CloseHandle(serviceWake);
+			serviceWake = NULL;
+			serviceStatus.dwCurrentState = SERVICE_STOPPED;
+			SetServiceStatus(serviceStatusHandle, &serviceStatus);
+			return;
 		}
+		serviceStatus.dwControlsAccepted = SERVICE_ACCEPT_STOP | SERVICE_ACCEPT_SHUTDOWN |
+			SERVICE_ACCEPT_SESSIONCHANGE | SERVICE_ACCEPT_PRESHUTDOWN;
+		serviceStatus.dwCurrentState = SERVICE_RUNNING;
+		SetServiceStatus(serviceStatusHandle, &serviceStatus);
+	}
 
+	Restore_after_reboot();
+	bool coldStart = true;
+	DWORD error = NO_ERROR;
+	while (!stopRequested) {
+		error = monitorSessions(coldStart);
+		if (error != NO_ERROR)
+			break;
+		coldStart = false;
+	}
 
-        /* service was stopped */
-        serviceStatus.dwCurrentState=SERVICE_STOP_PENDING;
-        SetServiceStatus(serviceStatusHandle, &serviceStatus);
-
-        /* service is now stopped */
-        serviceStatus.dwControlsAccepted&=
-            ~(SERVICE_ACCEPT_STOP | SERVICE_ACCEPT_SHUTDOWN);
-        serviceStatus.dwCurrentState=SERVICE_STOPPED;
-        SetServiceStatus(serviceStatusHandle, &serviceStatus);
-    }
+	std::lock_guard<std::mutex> lock(statusLock);
+	CloseHandle(serviceWake);
+	serviceWake = NULL;
+	serviceStatus.dwControlsAccepted = 0;
+	serviceStatus.dwWaitHint = 0;
+	serviceStatus.dwWin32ExitCode = error;
+	serviceStatus.dwCurrentState = SERVICE_STOPPED;
+	SetServiceStatus(serviceStatusHandle, &serviceStatus);
 }
 ////////////////////////////////////////////////////////////////////////////////
 void WINAPI UltraVNCService::control_handler(DWORD controlCode)
@@ -152,43 +172,36 @@ void WINAPI UltraVNCService::control_handler(DWORD controlCode)
   control_handler_ex(controlCode, 0, 0, 0);
 }
 DWORD WINAPI UltraVNCService::control_handler_ex(DWORD controlCode, DWORD dwEventType, LPVOID lpEventData, LPVOID lpContext) {
-    switch (controlCode) {
-    case SERVICE_CONTROL_INTERROGATE:
-        break;
+	std::lock_guard<std::mutex> lock(statusLock);
+	if (controlCode == SERVICE_CONTROL_INTERROGATE)
+		return NO_ERROR;
+	if (serviceStatus.dwCurrentState != SERVICE_RUNNING)
+		return ERROR_SERVICE_CANNOT_ACCEPT_CTRL;
 
+	switch (controlCode) {
 	case SERVICE_CONTROL_PRESHUTDOWN:
-    case SERVICE_CONTROL_SHUTDOWN:
-    case SERVICE_CONTROL_STOP:
-        serviceStatus.dwCurrentState=SERVICE_STOP_PENDING;
-        SetServiceStatus(serviceStatusHandle, &serviceStatus);
-        SetEvent(hEndSessionEvent);
-		SetEvent(hEvent);
-        return NO_ERROR;
-
-    case SERVICE_CONTROL_PAUSE:
-        break;
-
-    case SERVICE_CONTROL_CONTINUE:
-        break;
-
-    case SERVICE_CONTROL_SESSIONCHANGE:
-        {
-            if (dwEventType == WTS_REMOTE_DISCONNECT)
-            {
-                // disconnect rdp, and reconnect to the console
-                if ( clear_console) disconnect_remote_sessions();
-            }
-        }
-        break;
-
-    default:
-        if(controlCode >= 128 && controlCode <= 255)
-            break; 
-        else
-            break;
-    }
-    SetServiceStatus(serviceStatusHandle, &serviceStatus);
-    return NO_ERROR;
+	case SERVICE_CONTROL_SHUTDOWN:
+	case SERVICE_CONTROL_STOP:
+		stopRequested = true;
+		serviceStatus.dwCurrentState = SERVICE_STOP_PENDING;
+		serviceStatus.dwControlsAccepted = 0;
+		serviceStatus.dwWaitHint = 30000;
+		SetServiceStatus(serviceStatusHandle, &serviceStatus);
+		break;
+	case NXVNC_CONTROL_APPLY:
+		applyPending = true;
+		break;
+	case SERVICE_CONTROL_SESSIONCHANGE:
+		if (dwEventType != WTS_REMOTE_DISCONNECT || !clearConsole)
+			return NO_ERROR;
+		// Keep the console reconnect delay off the SCM dispatcher thread.
+		disconnectPending = true;
+		break;
+	default:
+		return ERROR_CALL_NOT_IMPLEMENTED;
+	}
+	SetEvent(serviceWake);
+	return NO_ERROR;
 }
 ////////////////////////////////////////////////////////////////////////////////
 int UltraVNCService::start_service(char *cmd) {
@@ -255,31 +268,37 @@ int UltraVNCService::install_service(void) {
                           SERVICE_WIN32_OWN_PROCESS,
                           SERVICE_AUTO_START, SERVICE_ERROR_NORMAL, service_path,
         NULL, NULL, VNCDEPENDENCIES, NULL, NULL);
-    if(!service) {
-		DWORD myerror=GetLastError();
-		if (myerror==ERROR_ACCESS_DENIED)
-		{
-			MessageBoxSecure(NULL, sz_ID_FAILED_PERMISSION_DENIED,
-            app_name, MB_ICONERROR);
-			CloseServiceHandle(scm);
-			return 1;
-		}
-		if (myerror==ERROR_SERVICE_EXISTS)
-		{
-			CloseServiceHandle(scm);
-			return 1;
-		}
+	if (service) {
+		set_service_description();
+	} else if (GetLastError() == ERROR_SERVICE_EXISTS) {
+		// Setup preserves the registration on upgrade.
+		service = OpenService(scm, service_name, SERVICE_CHANGE_CONFIG | SERVICE_START);
+	}
+	if (!service) {
+		MessageBoxSecure(NULL, GetLastError() == ERROR_ACCESS_DENIED ?
+			sz_ID_FAILED_PERMISSION_DENIED : sz_ID_FAILED_CREATE_SVC, app_name, MB_ICONERROR);
+		CloseServiceHandle(scm);
+		return 1;
+	}
 
-        MessageBoxSecure(NULL, sz_ID_FAILED_CREATE_SVC,
-            app_name, MB_ICONERROR);
-        CloseServiceHandle(scm);
-        return 1;
-    }
-    else
-        set_service_description();
-    CloseServiceHandle(service);
-    CloseServiceHandle(scm);
-    return 0;
+	SC_ACTION actions[] = {
+		{ SC_ACTION_RESTART, 5000 },
+		{ SC_ACTION_RESTART, 5000 },
+		{ SC_ACTION_RESTART, 30000 }
+	};
+	SERVICE_FAILURE_ACTIONS recovery{};
+	recovery.dwResetPeriod = 24 * 60 * 60;
+	recovery.cActions = ARRAYSIZE(actions);
+	recovery.lpsaActions = actions;
+	BOOL configured = ChangeServiceConfig2(service, SERVICE_CONFIG_FAILURE_ACTIONS, &recovery);
+	if (!configured) {
+		char message[160];
+		sprintf_s(message, "Failed to configure service recovery (Windows error %lu).", GetLastError());
+		MessageBoxSecure(NULL, message, app_name, MB_ICONERROR);
+	}
+	CloseServiceHandle(service);
+	CloseServiceHandle(scm);
+	return configured ? 0 : 1;
 }
 ////////////////////////////////////////////////////////////////////////////////
 int UltraVNCService::uninstall_service(void) {
@@ -762,12 +781,11 @@ void UltraVNCService::Restore_after_reboot()
 void UltraVNCService::disconnect_remote_sessions()
 {
 	typedef BOOLEAN(WINAPI* pWinStationConnect) (HANDLE, ULONG, ULONG, PCWSTR, ULONG);
-	HMODULE  hlibwinsta = LoadLibraryEx("winsta.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
-	pWinStationConnect WinStationConnectF = NULL;
-
 	// don't kick rdp off if there's still an active session
 	if (IsAnyRDPSessionActive())
 		return;
+	HMODULE hlibwinsta = LoadLibraryEx("winsta.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+	pWinStationConnect WinStationConnectF = NULL;
 	if (hlibwinsta)
 		WinStationConnectF = (pWinStationConnect)GetProcAddress(hlibwinsta, "WinStationConnectW");
 	if (WinStationConnectF != NULL) {
@@ -775,14 +793,21 @@ void UltraVNCService::disconnect_remote_sessions()
 		WinStationConnectF(0, 0, ID, L"", 0);
 		// sleep to allow the system to finish the connect/disconnect process. If we don't
 		// then the workstation won't get locked every time.
-		Sleep(3000);
+		ULONGLONG deadline = GetTickCount64() + 3000;
+		while (!stopRequested) {
+			ULONGLONG now = GetTickCount64();
+			if (now >= deadline)
+				break;
+			WaitForSingleObject(serviceWake, static_cast<DWORD>(deadline - now));
+		}
 		if (!LockWorkStation()) {
 			char msg[1024];
 			sprintf_s(msg, "LockWorkstation failed with error 0x%0lX", GetLastError());
 			::OutputDebugString(msg);
 		}
 	}
-	Sleep(3000);
+	if (!restartOrStop())
+		WaitForSingleObject(serviceWake, 3000);
 	if (hlibwinsta)
 		FreeLibrary(hlibwinsta);
 }
@@ -818,8 +843,6 @@ bool UltraVNCService::IsAnyRDPSessionActive()
 int UltraVNCService::createWinvncExeCall(bool preconnect, bool rdpselect)
 {
 	char cmdline[SERVICE_COMMANDLINE_SIZE]{};
-	kickrdp = iniFileService.ReadInt("admin", "kickrdp", kickrdp);
-	clear_console = iniFileService.ReadInt("admin", "clearconsole", clear_console);
 	iniFileService.ReadString("admin", "service_commandline", cmdline, sizeof(cmdline));
 	char exe_file_name[MAX_PATH];
 	DWORD len = GetModuleFileName(0, exe_file_name, MAX_PATH);
@@ -835,91 +858,112 @@ int UltraVNCService::createWinvncExeCall(bool preconnect, bool rdpselect)
 }
 
 
-void UltraVNCService::monitorSessions() {
-	BOOL  RDPMODE = false;
-	RDPMODE = iniFileService.ReadInt("admin", "rdpmode", 0);
-	createWinvncExeCall(false, false);
-	DWORD requestedSessionID = 0;
-	DWORD dwSessionId = 0;
-	DWORD OlddwSessionId = 99;
-	ProcessInfo.hProcess = 0;
-	HANDLE testevent3[3];
-	HANDLE testevent2[2];
-	IsShutdown = false;
-	bool preconnect_start = false;
-	HANDLE hEvent = NULL;
-	HANDLE hEventcad = NULL;
-	HANDLE hEventPreConnect = NULL;
-	HANDLE hMapFile = NULL;
-	LPVOID data = NULL;
+static void reportWorkerError(const char* message, DWORD pid)
+{
+	HANDLE source = RegisterEventSource(NULL, NXVNC_SERVICE_NAME);
+	if (source) {
+		char detail[256];
+		sprintf_s(detail, "%s (worker PID %lu).", message, pid);
+		const char* strings[] = { detail };
+		ReportEvent(source, EVENTLOG_ERROR_TYPE, 0, 1, NULL, 1, 0, strings, NULL);
+		DeregisterEventSource(source);
+	}
+}
 
-	//We use this event to notify the program that the session has changed
-	//The program need to end so the service can restart the program in the correct session
-	wait_for_existing_process();
-	hEvent = CreateEvent(NULL, FALSE, FALSE, NXVNC_EVENT_SESSION);
-	hEventcad = CreateEvent(NULL, FALSE, FALSE, NXVNC_EVENT_CAD);
-	hEventPreConnect = CreateEvent(NULL, FALSE, FALSE, NXVNC_EVENT_PRECONNECT);
-	hEndSessionEvent = CreateEvent(NULL, FALSE, FALSE, NXVNC_EVENT_END_SESSION);
-	hMapFile = CreateFileMapping(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, sizeof(int), NXVNC_MAPPING_PRECONNECT);
-	if (hMapFile)data = MapViewOfFile(hMapFile, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, 0);
-	Sleep(3000);
-	int* a = (int*)data;
-	testevent3[0] = hEndSessionEvent;
-	testevent3[1] = hEventcad;
-	testevent3[2] = hEventPreConnect;
-	testevent2[0] = hEndSessionEvent;
-	testevent2[1] = hEventcad;
-
-	//IsAnyRDPSessionActive()
-	while (!IsShutdown && serviceStatus.dwCurrentState == SERVICE_RUNNING) {
-		DWORD dwEvent;
-		if (RDPMODE)
-			dwEvent = WaitForMultipleObjects(3, testevent3, FALSE, 1000);
-		else
-			dwEvent = WaitForMultipleObjects(2, testevent2, FALSE, 1000);
-
-		switch (dwEvent) {
-
-			// We get some preconnect session selection input
-		case WAIT_OBJECT_0 + 2:
-		{
-			//Tell UltraVNC Server to stop
-			SetEvent(hEvent);
-			requestedSessionID = *a;
-			//We always have a process handle, else we could not get the signal from it.
-			DWORD dwCode = STILL_ACTIVE;
-			while (dwCode == STILL_ACTIVE && ProcessInfo.hProcess != NULL && !IsShutdown) {
-				GetExitCodeProcess(ProcessInfo.hProcess, &dwCode);
-				if (dwCode != STILL_ACTIVE) {
-					WaitForSingleObject(ProcessInfo.hProcess, 15000);
-					if (ProcessInfo.hProcess) CloseHandle(ProcessInfo.hProcess);
-					if (ProcessInfo.hThread) CloseHandle(ProcessInfo.hThread);
-				}
-				else
-					Sleep(1000);
-			}
-
-			dwSessionId = 0xFFFFFFFF;
-			int sessidcounter = 0;
-			while (dwSessionId == 0xFFFFFFFF && !IsShutdown) {
-				dwSessionId = WTSGetActiveConsoleSessionId();
-				Sleep(1000);
-				sessidcounter++;
-				if (sessidcounter > 10) break;
-			}
-			LaunchProcessWin(requestedSessionID, false, true);
-			OlddwSessionId = requestedSessionID;
-			preconnect_start = true;
+void UltraVNCService::endWorker(HANDLE workerEvent)
+{
+	HANDLE process = ProcessInfo.hProcess;
+	if (process && WaitForSingleObject(process, 0) != WAIT_OBJECT_0) {
+		SetEvent(workerEvent);
+		DWORD result = WaitForSingleObject(process, 15000);
+		if (result == WAIT_TIMEOUT) {
+			if (TerminateProcess(process, ERROR_PROCESS_ABORTED))
+				reportWorkerError("Worker did not respond to shutdown and was forcibly terminated", ProcessInfo.dwProcessId);
+			// TerminateProcess is asynchronous. A failed call can also race a normal exit.
+			result = WaitForSingleObject(process, 5000);
 		}
-		break;
+		if (result != WAIT_OBJECT_0) {
+			// Never launch a second worker or tell SCM we stopped with a live worker.
+			// Fail the own-process service so SCM can recover it via the cold start path.
+			reportWorkerError("Could not confirm worker exit", ProcessInfo.dwProcessId);
+			ExitProcess(ERROR_PROCESS_ABORTED);
+		}
+	}
+	if (process)
+		CloseHandle(process);
+	if (ProcessInfo.hThread)
+		CloseHandle(ProcessInfo.hThread);
+	ProcessInfo = {};
+}
 
-		//stopServiceEvent, exit while loop
-		case WAIT_OBJECT_0 + 0:
-			IsShutdown = true;
+DWORD UltraVNCService::monitorSessions(bool coldStart)
+{
+	if (coldStart)
+		wait_for_existing_process();
+	if (stopRequested)
+		return NO_ERROR;
+
+	// An apply during teardown is covered by these reads. One arriving during
+	// or after the reads must cause another pass, even if its wake is consumed.
+	applyPending = false;
+	bool rdpMode = iniFileService.ReadInt("admin", "rdpmode", 0) != 0;
+	kickrdp = iniFileService.ReadInt("admin", "kickrdp", 0);
+	clearConsole = iniFileService.ReadInt("admin", "clearconsole", 0) != 0;
+	int retries = 0;
+	DWORD workerSession = 0;
+	bool selected = false;
+
+	HANDLE workerEvent = CreateEvent(NULL, FALSE, FALSE, NXVNC_EVENT_SESSION);
+	HANDLE hEndSessionEvent = CreateEvent(NULL, FALSE, FALSE, NXVNC_EVENT_END_SESSION);
+	HANDLE cad = CreateEvent(NULL, FALSE, FALSE, NXVNC_EVENT_CAD);
+	HANDLE preconnect = CreateEvent(NULL, FALSE, FALSE, NXVNC_EVENT_PRECONNECT);
+	HANDLE mapping = CreateFileMapping(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, sizeof(int), NXVNC_MAPPING_PRECONNECT);
+	int* selection = mapping ? static_cast<int*>(MapViewOfFile(mapping, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, 0)) : nullptr;
+	HANDLE events[] = { serviceWake, hEndSessionEvent, cad, preconnect };
+	DWORD error = NO_ERROR;
+	if (!workerEvent || !hEndSessionEvent || !cad || (rdpMode && (!preconnect || !selection)))
+		error = ERROR_INVALID_HANDLE;
+
+	if (coldStart && !restartOrStop() && error == NO_ERROR)
+		WaitForSingleObject(serviceWake, 3000);
+
+	while (error == NO_ERROR && !restartOrStop()) {
+		if (disconnectPending.exchange(false)) {
+			disconnect_remote_sessions();
+			continue;
+		}
+		DWORD event = WaitForMultipleObjects(rdpMode ? 4 : 3, events, FALSE, 1000);
+		if (event == WAIT_FAILED) {
+			error = GetLastError();
+			break;
+		}
+		if (event == WAIT_OBJECT_0 + 1 || restartOrStop())
 			break;
 
-			//cad request
-		case WAIT_OBJECT_0 + 1:
+		switch (event) {
+		case WAIT_OBJECT_0:
+			// Auto-reset wake. Only the flags determine what is pending.
+			break;
+
+		case WAIT_OBJECT_0 + 3:
+		{
+			DWORD requestedSession = *selection;
+			endWorker(workerEvent);
+			// Keep the one-second settling delay even when the console is already available.
+			for (int i = 0; i < 11 && !restartOrStop(); ++i) {
+				DWORD consoleSession = WTSGetActiveConsoleSessionId();
+				WaitForSingleObject(serviceWake, 1000);
+				if (consoleSession != 0xFFFFFFFF)
+					break;
+			}
+			if (!restartOrStop() && LaunchProcessWin(requestedSession, false, true, workerEvent, retries)) {
+				workerSession = requestedSession;
+				selected = true;
+			}
+			break;
+		}
+
+		case WAIT_OBJECT_0 + 2:
 		{
 			typedef VOID(WINAPI* SendSas)(BOOL asUser);
 			HINSTANCE Inst = LoadLibraryEx("sas.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
@@ -927,284 +971,115 @@ void UltraVNCService::monitorSessions() {
 			if (sendSas)
 				sendSas(FALSE);
 			else {
-				char WORKDIR[MAX_PATH];
-				char mycommand[MAX_PATH];
-				if (GetModuleFileName(NULL, WORKDIR, MAX_PATH)) {
-					char* p = strrchr(WORKDIR, '\\');
-					if (p == NULL) return;
-					*p = '\0';
-				}
-				strcpy_s(mycommand, "");
-				strcat_s(mycommand, WORKDIR);//set the directory
-				strcat_s(mycommand, "\\");
-				strcat_s(mycommand, "cad.exe");
-				(void)ShellExecute(GetDesktopWindow(), "open", mycommand, "", 0, SW_SHOWNORMAL);
+				char path[MAX_PATH];
+				DWORD length = GetModuleFileName(NULL, path, MAX_PATH);
+				char* name = length && length < MAX_PATH ? strrchr(path, '\\') : nullptr;
+				if (name && strcpy_s(name + 1, MAX_PATH - (name + 1 - path), "cad.exe") == 0)
+					(void)ShellExecute(GetDesktopWindow(), "open", path, "", 0, SW_SHOWNORMAL);
 			}
 			if (Inst)
 				FreeLibrary(Inst);
+			break;
 		}
-		break;
 
 		case WAIT_TIMEOUT:
-			if (RDPMODE && IsAnyRDPSessionActive()) {
-				//First RUN	
-				if (ProcessInfo.hProcess == NULL) {
-					if (IsAnyRDPSessionActive()) {
-						LaunchProcessWin(0, true, false);
-						OlddwSessionId = 0;
-						preconnect_start = false;
-						goto whileloop;
-					}
-					else {
-						dwSessionId = 0xFFFFFFFF;
-						int sessidcounter = 0;
-						while (dwSessionId == 0xFFFFFFFF && !IsShutdown) {
-							dwSessionId = WTSGetActiveConsoleSessionId();
-							Sleep(1000);
-							sessidcounter++;
-							if (sessidcounter > 10) break;
-						}
-						LaunchProcessWin(dwSessionId, false, false);
-						OlddwSessionId = dwSessionId;
-						preconnect_start = false;
-						goto whileloop;
-					}
-				}
-
-				if (preconnect_start == true)
-					if (!IsSessionStillActive(OlddwSessionId)) SetEvent(hEvent);
-
-				// Monitor process
-				DWORD dwCode = 0;
-				bool returnvalue = GetExitCodeProcess(ProcessInfo.hProcess, &dwCode);
-				if (!returnvalue) {
-					//bad handle, thread already terminated
-					if (ProcessInfo.hProcess) CloseHandle(ProcessInfo.hProcess);
-					if (ProcessInfo.hThread) CloseHandle(ProcessInfo.hThread);
-					ProcessInfo.hProcess = NULL;
-					ProcessInfo.hThread = NULL;
-					RDPMODE = iniFileService.ReadInt("admin", "rdpmode", 0);
-					Sleep(1000);
-					goto whileloop;
-				}
-
-				if (dwCode == STILL_ACTIVE)
-					goto whileloop;
-				if (ProcessInfo.hProcess)
-					WaitForSingleObject(ProcessInfo.hProcess, 15000);
-				if (ProcessInfo.hProcess)
-					CloseHandle(ProcessInfo.hProcess);
-				if (ProcessInfo.hThread)
-					CloseHandle(ProcessInfo.hThread);
-				ProcessInfo.hProcess = NULL;
-				ProcessInfo.hThread = NULL;
-				RDPMODE = iniFileService.ReadInt("admin", "rdpmode", 0);
-				Sleep(1000);
-				goto whileloop;
-			}//timeout
-			else
-			{
-					dwSessionId = WTSGetActiveConsoleSessionId();
-				if (OlddwSessionId != dwSessionId)
-					SetEvent(hEvent);
-				if (dwSessionId != 0xFFFFFFFF) {
-					DWORD dwCode = 0;
-					if (ProcessInfo.hProcess == NULL) {
-						//First RUNf
-						LaunchProcessWin(dwSessionId, false, false);
-						OlddwSessionId = dwSessionId;
-					}
-					else if (GetExitCodeProcess(ProcessInfo.hProcess, &dwCode)) {
-						if (dwCode != STILL_ACTIVE) {
-							WaitForSingleObject(ProcessInfo.hProcess, 15000);
-							if (ProcessInfo.hProcess) CloseHandle(ProcessInfo.hProcess);
-							if (ProcessInfo.hThread) CloseHandle(ProcessInfo.hThread);
-							ProcessInfo.hProcess = NULL;
-							ProcessInfo.hThread = NULL;
-							int sessidcounter = 0;
-							while (dwSessionId == 0xFFFFFFFF && !IsShutdown) {
-								Sleep(1000);
-								dwSessionId = WTSGetActiveConsoleSessionId();
-								sessidcounter++;
-								if (sessidcounter > 10) break;
-							}
-							RDPMODE = iniFileService.ReadInt("admin", "rdpmode", 0);
-							goto whileloop;
-						}
-					}
-					else {
-						if (ProcessInfo.hProcess)
-							CloseHandle(ProcessInfo.hProcess);
-						if (ProcessInfo.hThread)
-							CloseHandle(ProcessInfo.hThread);
-						ProcessInfo.hProcess = NULL;
-						ProcessInfo.hThread = NULL;
-						int sessidcounter = 0;
-
-						while (dwSessionId == 0xFFFFFFFF && !IsShutdown) {
-							Sleep(1000);
-							dwSessionId = WTSGetActiveConsoleSessionId();
-							sessidcounter++;
-							if (sessidcounter > 10)
-								break;
-						}
-
-						RDPMODE = iniFileService.ReadInt("admin", "rdpmode", 0);
-						goto whileloop;
-					}
+		{
+			bool useRdp = rdpMode && IsAnyRDPSessionActive();
+			DWORD session = useRdp ? 0 : WTSGetActiveConsoleSessionId();
+			if (ProcessInfo.hProcess) {
+				bool changed = useRdp ? (selected && !IsSessionStillActive(workerSession)) : (workerSession != session);
+				if (changed || WaitForSingleObject(ProcessInfo.hProcess, 0) != WAIT_TIMEOUT)
+					goto finished; // Re-read settings for the next worker.
+			} else if (session != 0xFFFFFFFF && !restartOrStop()) {
+				if (LaunchProcessWin(session, useRdp, false, workerEvent, retries)) {
+					workerSession = session;
+					selected = false;
 				}
 			}
-
-
-		}//switch
-
-	whileloop:
-		;
-	}//while
-
-	if (hEvent)
-		SetEvent(hEvent);
-	if (ProcessInfo.hProcess) {
-		WaitForSingleObject(ProcessInfo.hProcess, 15000);
-		if (ProcessInfo.hProcess)
-			CloseHandle(ProcessInfo.hProcess);
-		if (ProcessInfo.hThread)
-			CloseHandle(ProcessInfo.hThread);
-		ProcessInfo.hProcess = NULL;
-		ProcessInfo.hThread = NULL;
+			break;
+		}
+		}
 	}
-	if (hEvent)
-		CloseHandle(hEvent);
-	if (hEventcad)
-		CloseHandle(hEventcad);
-	if (hEventPreConnect)
-		CloseHandle(hEventPreConnect);
+
+finished:
+	endWorker(workerEvent);
+	if (workerEvent)
+		CloseHandle(workerEvent);
+	if (cad)
+		CloseHandle(cad);
+	if (preconnect)
+		CloseHandle(preconnect);
 	if (hEndSessionEvent)
 		CloseHandle(hEndSessionEvent);
-	if (data)
-		UnmapViewOfFile(data);
-	if (hMapFile != NULL)
-		CloseHandle(hMapFile);
+	if (selection)
+		UnmapViewOfFile(selection);
+	if (mapping)
+		CloseHandle(mapping);
+	return error;
 }
 
-BOOL UltraVNCService::LaunchProcessWin(DWORD dwSessionId, bool preconnect, bool rdpselect) {
-	if (IsShutdown)
-		return false;
-	BOOL                 bReturn = FALSE;
-	HANDLE               hToken = NULL;
-	STARTUPINFO          StartUPInfo;
-	PVOID                lpEnvironment = NULL;
-	static int counter = 0;
-
-	ZeroMemory(&StartUPInfo, sizeof(STARTUPINFO));
-	ZeroMemory(&ProcessInfo, sizeof(PROCESS_INFORMATION));
-	StartUPInfo.wShowWindow = SW_SHOW;
-	//StartUPInfo.lpDesktop = "Winsta0\\Winlogon";
-	StartUPInfo.lpDesktop = "Winsta0\\Default";
-	StartUPInfo.cb = sizeof(STARTUPINFO);
-	SetTBCPrivileges();
-	if (createWinvncExeCall(preconnect, rdpselect) != 0)
+BOOL UltraVNCService::LaunchProcessWin(DWORD dwSessionId, bool preconnect, bool rdpselect, HANDLE workerEvent, int& counter)
+{
+	if (restartOrStop() || createWinvncExeCall(preconnect, rdpselect) != 0)
 		return FALSE;
 
-	if (GetSessionUserTokenWin(&hToken, dwSessionId)) {
-		if (CreateEnvironmentBlock(&lpEnvironment, hToken, FALSE)) {
-			SetLastError(0);
-			if (IsShutdown)
-				return false;
-			if (CreateProcessAsUser(hToken, NULL, app_path, NULL, NULL, FALSE, CREATE_UNICODE_ENVIRONMENT | DETACHED_PROCESS, lpEnvironment, NULL, &StartUPInfo, &ProcessInfo)) {
-				counter = 0;
-				bReturn = TRUE;
-				DWORD error = GetLastError();
-#ifdef _DEBUG
-				char			szText[256];
-				sprintf_s(szText, " ++++++ CreateProcessAsUser winlogon %d\n", error);
-				OutputDebugString(szText);
-#endif
-			}
-			else
-			{
-				DWORD error = GetLastError();
-#ifdef _DEBUG
-				char			szText[256];
-				sprintf_s(szText, " ++++++ CreateProcessAsUser failed %d %d %d\n", error, kickrdp, counter);
-				OutputDebugString(szText);
-#endif
-				if (error == 233 && kickrdp == 1) {
-					counter++;
-					if (counter > 3) {
-						typedef BOOLEAN(WINAPI* pWinStationConnect) (HANDLE, ULONG, ULONG, PCWSTR, ULONG);
-						HMODULE  hlibwinsta = LoadLibraryEx("winsta.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
-						pWinStationConnect WinStationConnectF = NULL;
-						if (hlibwinsta)
-							WinStationConnectF = (pWinStationConnect)GetProcAddress(hlibwinsta, "WinStationConnectW");
-						if (WinStationConnectF != NULL) {
-							DWORD ID = WTSGetActiveConsoleSessionId();
-							WinStationConnectF(0, 0, ID, L"", 0);
+	char desktop[] = "Winsta0\\Default";
+	STARTUPINFO startup{};
+	startup.wShowWindow = SW_SHOW;
+	startup.lpDesktop = desktop;
+	startup.cb = sizeof(startup);
+	SetTBCPrivileges();
+	HANDLE token = NULL;
+	if (!GetSessionUserTokenWin(&token, dwSessionId))
+		return FALSE;
+
+	PVOID environment = NULL;
+	DWORD flags = DETACHED_PROCESS;
+	if (CreateEnvironmentBlock(&environment, token, FALSE))
+		flags |= CREATE_UNICODE_ENVIRONMENT;
+
+	PROCESS_INFORMATION worker{};
+	BOOL launched = FALSE;
+	if (ResetEvent(workerEvent) && !restartOrStop()) {
+		launched = CreateProcessAsUser(token, NULL, app_path, NULL, NULL, FALSE, flags,
+			environment, NULL, &startup, &worker);
+		if (launched) {
+			counter = 0;
+		} else if (GetLastError() == ERROR_PIPE_NOT_CONNECTED && !restartOrStop()) {
+			if (kickrdp == 1) {
+				if (++counter > 3) {
+					typedef BOOLEAN(WINAPI* pWinStationConnect) (HANDLE, ULONG, ULONG, PCWSTR, ULONG);
+					HMODULE hlibwinsta = LoadLibraryEx("winsta.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+					if (hlibwinsta) {
+						auto connect = (pWinStationConnect)GetProcAddress(hlibwinsta, "WinStationConnectW");
+						if (connect) {
+							connect(0, 0, WTSGetActiveConsoleSessionId(), L"", 0);
 							LockWorkStation();
 						}
-						Sleep(3000);
+						FreeLibrary(hlibwinsta);
 					}
+					if (!restartOrStop())
+						WaitForSingleObject(serviceWake, 3000);
 				}
-				else if (error == 233) {
-					bReturn = CreateRemoteSessionProcess(dwSessionId, true, hToken, NULL, app_path, NULL, NULL, FALSE, CREATE_UNICODE_ENVIRONMENT | DETACHED_PROCESS, lpEnvironment, NULL, &StartUPInfo, &ProcessInfo);
-					counter = 0;
-				}
-			}
-
-			if (lpEnvironment)
-				DestroyEnvironmentBlock(lpEnvironment);
-		}//createenv
-		else {
-			SetLastError(0);
-			if (IsShutdown)
-				return false;
-			if (CreateProcessAsUser(hToken, NULL, app_path, NULL, NULL, FALSE, DETACHED_PROCESS, NULL, NULL, &StartUPInfo, &ProcessInfo)) {
+			} else if (ResetEvent(workerEvent) && !restartOrStop()) {
+				worker = {};
+				launched = CreateRemoteSessionProcess(dwSessionId, true, token, NULL, app_path,
+					NULL, NULL, FALSE, flags, environment, NULL, &startup, &worker);
 				counter = 0;
-				bReturn = TRUE;
-				DWORD error = GetLastError();
-#ifdef _DEBUG
-				char			szText[256];
-				sprintf_s(szText, " ++++++ CreateProcessAsUser winlogon %d\n", error);
-				OutputDebugString(szText);
-#endif
 			}
-			else {
-				DWORD error = GetLastError();
-#ifdef _DEBUG
-				char			szText[256];
-				sprintf_s(szText, " ++++++ CreateProcessAsUser no env failed %d\n", error);
-				OutputDebugString(szText);
-#endif
-				//Little trick needed, FUS sometimes has an unreachable logon session.
-				 //Switch to USER B, logout user B
-				 //The logon session is then unreachable
-				 //We force the logon session on the console
-				if (error == 233 && kickrdp == 1) {
-					counter++;
-					if (counter > 3) {
-						typedef BOOLEAN(WINAPI* pWinStationConnect) (HANDLE, ULONG, ULONG, PCWSTR, ULONG);
-						HMODULE  hlibwinsta = LoadLibraryEx("winsta.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
-						pWinStationConnect WinStationConnectF = NULL;
-						if (hlibwinsta)
-							WinStationConnectF = (pWinStationConnect)GetProcAddress(hlibwinsta, "WinStationConnectW");
-
-						if (WinStationConnectF != NULL) {
-							DWORD ID = WTSGetActiveConsoleSessionId();
-							WinStationConnectF(0, 0, ID, L"", 0);
-							LockWorkStation();
-						}
-						Sleep(3000);
-					}
-				}
-				else if (error == 233) {
-					bReturn = CreateRemoteSessionProcess(dwSessionId, true, hToken, NULL, app_path, NULL, NULL, FALSE, DETACHED_PROCESS, NULL, NULL, &StartUPInfo, &ProcessInfo);
-					counter = 0;
-				}
-			}
-		}  //getsession
-		CloseHandle(hToken);
+		}
 	}
-	return bReturn;
+	if (environment)
+		DestroyEnvironmentBlock(environment);
+	CloseHandle(token);
+	if (launched) {
+		if (!worker.hProcess) {
+			reportWorkerError("No process handle returned for launched worker", worker.dwProcessId);
+			ExitProcess(ERROR_INVALID_HANDLE);
+		}
+		ProcessInfo = worker;
+	}
+	return launched;
 }
 
 BOOL UltraVNCService::CreateRemoteSessionProcess(
@@ -1222,7 +1097,7 @@ BOOL UltraVNCService::CreateRemoteSessionProcess(
 	IN LPSTARTUPINFO A_lpStartupInfo,
 	OUT LPPROCESS_INFORMATION lpProcessInformation)
 {
-	if (IsShutdown)
+	if (restartOrStop())
 		return false;
 	WCHAR       lpCommandLine[APP_PATH_SIZE];
 	STARTUPINFOW StartupInfo;
@@ -1264,7 +1139,7 @@ BOOL UltraVNCService::CreateRemoteSessionProcess(
 		hNamedPipe = CreateFileW(szNamedPipeName, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, 0);
 		if (hNamedPipe == INVALID_HANDLE_VALUE) {
 			if (GetLastError() == ERROR_PIPE_BUSY) {
-				if (!WaitNamedPipeW(szNamedPipeName, 30000))
+				if (restartOrStop() || !WaitNamedPipeW(szNamedPipeName, 1000))
 					return FALSE;
 			}
 			else
@@ -1330,30 +1205,20 @@ BOOL UltraVNCService::CreateRemoteSessionProcess(
 		cpauData.lpEnvironment = NULL;
 	cpauData.cbSize = dwUsedBytes;
 
-	HANDLE hProcess = NULL;
-	if (WriteFile(hNamedPipe, &cpauData, cpauData.cbSize, &cbWriteBytes, NULL)) {
-		Sleep(250);
-		if (ReadFile(hNamedPipe, &cpauRetData, sizeof(cpauRetData), &cbReadBytes, NULL)) {
-			hProcess = OpenProcess(PROCESS_ALL_ACCESS, FALSE, cpauRetData.ProcInfo.dwProcessId);
-#ifdef _DEBUG
-			char			szText[256];
-			sprintf_s(szText, " ++++++cpau  %i  %p %i %i %p %p\n", cpauRetData.bRetValue, cpauRetData.ProcInfo.hProcess, cpauRetData.ProcInfo.dwProcessId, cpauRetData.ProcInfo.dwThreadId, cpauRetData.ProcInfo.hThread, hProcess);
-			OutputDebugString(szText);
-#endif
+	if (!restartOrStop() && WriteFile(hNamedPipe, &cpauData, cpauData.cbSize, &cbWriteBytes, NULL)) {
+		WaitForSingleObject(serviceWake, 250);
+		if (ReadFile(hNamedPipe, &cpauRetData, sizeof(cpauRetData), &cbReadBytes, NULL) && cbReadBytes == sizeof(cpauRetData)) {
 			bRet = cpauRetData.bRetValue;
-			if (bRet)
+			if (bRet) {
 				*lpProcessInformation = cpauRetData.ProcInfo;
-			else
+				if (!lpProcessInformation->hProcess)
+					lpProcessInformation->hProcess = OpenProcess(SYNCHRONIZE | PROCESS_TERMINATE, FALSE, lpProcessInformation->dwProcessId);
+			} else
 				SetLastError(cpauRetData.dwLastErr);
 		}
 	}
-	else
-		bRet = FALSE;
-	// function sometimes fail, the use processid to get hprocess... bug MS
-	if (lpProcessInformation->hProcess == 0) lpProcessInformation->hProcess = hProcess;
-	//this should never happen, looping connections
-	if (lpProcessInformation->hProcess == 0)
-		Sleep(5000);
+	if (!bRet && !restartOrStop())
+		WaitForSingleObject(serviceWake, 5000);
 	CloseHandle(hNamedPipe);
 	return bRet;
 }
@@ -1425,7 +1290,7 @@ DWORD UltraVNCService::GetwinlogonPid()
 		if (_stricmp(procEntry.szExeFile, "winlogon.exe") == 0)
 			dwExplorerLogonPid = procEntry.th32ProcessID;
 
-	} while (!IsShutdown && Process32Next(hSnap, &procEntry));
+	} while (!restartOrStop() && Process32Next(hSnap, &procEntry));
 	CloseHandle(hSnap);
 	return dwExplorerLogonPid;
 }
@@ -1498,10 +1363,14 @@ BOOL UltraVNCService::SetTBCPrivileges(VOID) {
 
 void UltraVNCService::wait_for_existing_process()
 {
-	while (!IsShutdown && (hEvent = OpenEvent(EVENT_ALL_ACCESS, FALSE, NXVNC_EVENT_SESSION)) != NULL) {
-		SetEvent(hEvent); // signal tray icon to shut down 
-		CloseHandle(hEvent);
-		Sleep(1000);
+	// A worker can outlive a service crash. Never overlap it on recovery.
+	while (!stopRequested) {
+		HANDLE previous = OpenEvent(EVENT_MODIFY_STATE, FALSE, NXVNC_EVENT_SESSION);
+		if (!previous)
+			break;
+		SetEvent(previous);
+		CloseHandle(previous);
+		WaitForSingleObject(serviceWake, 1000);
 	}
 }
 

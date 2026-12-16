@@ -11,6 +11,7 @@
 
 #pragma once
 #include "stdhdrs.h"
+#include <string>
 
 class RulesListView
 {
@@ -30,15 +31,16 @@ public:
 	RulesListView();
 	~RulesListView();
 	void init(HWND hListView);
-	void removeSelectedItem();
-	void moveUp();
-	void moveDown();
+	// Each returns true when the list changed.
+	bool removeSelectedItem();
+	bool moveUp();
+	bool moveDown();
 	void updateItem(int index, char* caption);
-	void add();
-	void edit();
+	bool add(HWND owner);
+	bool edit(HWND owner);
 	bool onInitDialog(HWND hwnd);
 	bool onCommand(HWND hwnd, UINT cID, UINT nID);
 	void onOkButtonClick(HWND hwnd);
-	char* getAuthHost();
+	std::string getAuthHost();
 };
 

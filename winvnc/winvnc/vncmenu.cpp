@@ -14,7 +14,6 @@
 #pragma warning(disable: 4995)
 // vncMenu
 
-// Implementation of a system Tray icon & menu for UltraVNC Server
 
 #include "stdhdrs.h"
 #include "common/branding.h"
@@ -31,10 +30,8 @@
 #include "HideDesktop.h"
 #include "common/win32_helpers.h"
 #include "vncOSVersion.h"
-#include "UltraVNCService.h"
 #include "SettingsManager.h"
 #include "dwmapi.h"
-#include "credentials.h"
 #include "Localization.h"
 
 #ifndef __GNUC__
@@ -44,10 +41,6 @@
 #include <WtsApi32.h>
 #pragma comment(lib, "Dwmapi.lib")
 
-// adzm 2009-07-05 - Tray icon balloon tips
-// adzm 2010-02-10 - Changed this window message (added 2) to prevent receiving the same message from older UltraVNC builds
-// which will send this message between processes with process-local pointers to strings as the wParam and lParam
-
 BOOL g_restore_ActiveDesktop = FALSE;
 // [v1.0.2-jp1 fix] Load resouce from dll
 extern HINSTANCE	hInstResDLL;
@@ -56,14 +49,8 @@ extern bool	fShutdownOrdered;
 
 static BOOL AeroWasEnabled = FALSE;
 
-static unsigned int WM_TASKBARCREATED = 0;
-
 //HACK to use name in autoreconnect from service with dyn dns
 extern char dnsname[255];
-
-HMENU vncMenu::m_hmenu = NULL;
-char vncMenu::exe_file_name[MAX_PATH]="";
-vncServer* vncMenu::s_server = NULL;
 
 BOOL pfnDwmEnableCompositiond = FALSE;
 static inline VOID DisableAero(VOID)
@@ -140,63 +127,27 @@ static void RestoreFontSmoothing()
 // Implementation
 
 vncMenu::vncMenu(vncServer* server)
-{	
-	GetModuleFileName(0, exe_file_name, MAX_PATH);
+{
 	vnclog.Print(LL_INTERR, VNCLOG("vncmenu(server)\n"));
-	ports_set = false;
-	CoInitialize(0);
-	IsIconSet = false;
-	IconFaultCounter = 0;
 
 	ChangeWindowMessageFilter(postHelper::MENU_AUTO_RECONNECT_MSG, MSGFLT_ADD);
 	ChangeWindowMessageFilter(postHelper::MENU_STOP_RECONNECT_MSG, MSGFLT_ADD);
 	ChangeWindowMessageFilter(postHelper::MENU_STOP_ALL_RECONNECT_MSG, MSGFLT_ADD);
 	ChangeWindowMessageFilter(postHelper::MENU_REPEATER_ID_MSG, MSGFLT_ADD);
-	ChangeWindowMessageFilter(postHelper::MENU_TRAYICON_BALLOON_MSG, MSGFLT_ADD);
 
-	// adzm 2009-07-05 - Tray icon balloon tips
-	m_BalloonInfo = NULL;
-	m_BalloonTitle = NULL;
-
-	// Save the server pointer
 	m_server = server;
-	s_server = server;
-
-	// Set the initial user name to something sensible...
 	processHelper::CurrentUser((char*)&m_username, sizeof(m_username));
 
-	//if (strcmp(m_username, "") == 0)
-	//	strcpy_s((char *)&m_username, "SYSTEM");
-	//vnclog.Print(LL_INTERR, VNCLOG("########### vncMenu::vncMenu - UserName = %s\n"), m_username);
-
-	// Create a dummy window to handle Tray icon messages
 	WNDCLASSEX wndclass{};
-
 	wndclass.cbSize = sizeof(wndclass);
-	wndclass.style = 0;
 	wndclass.lpfnWndProc = vncMenu::WndProc;
-	wndclass.cbClsExtra = 0;
-	wndclass.cbWndExtra = 0;
 	wndclass.hInstance = hAppInstance;
-	wndclass.hIcon = LoadIcon(NULL, IDI_APPLICATION);
-	wndclass.hCursor = LoadCursor(NULL, IDC_ARROW);
-	wndclass.hbrBackground = (HBRUSH)GetStockObject(WHITE_BRUSH);
-	wndclass.lpszMenuName = (const char*)NULL;
 	wndclass.lpszClassName = MENU_CLASS_NAME;
-	wndclass.hIconSm = LoadIcon(NULL, IDI_APPLICATION);
-
 	RegisterClassEx(&wndclass);
 
-	m_hwnd = CreateWindow(MENU_CLASS_NAME,
-		MENU_CLASS_NAME,
-		WS_OVERLAPPEDWINDOW,
-		CW_USEDEFAULT,
-		CW_USEDEFAULT,
-		200, 200,
-		NULL,
-		NULL,
-		hAppInstance,
-		NULL);
+	// Top-level, not HWND_MESSAGE: FindWindow and the end-session broadcasts must reach it.
+	m_hwnd = CreateWindow(MENU_CLASS_NAME, MENU_CLASS_NAME, WS_OVERLAPPEDWINDOW,
+		CW_USEDEFAULT, CW_USEDEFAULT, 200, 200, NULL, NULL, hAppInstance, NULL);
 	G_MENU_HWND = m_hwnd;
 	if (m_hwnd == NULL)
 	{
@@ -204,18 +155,11 @@ vncMenu::vncMenu(vncServer* server)
 		return;
 	}
 
-	// record which client created this window
 	helper::SafeSetWindowUserData(m_hwnd, (LONG_PTR)this);
 
-	// Ask the server object to notify us of stuff
+	// Subscribe before listening: the client handlers react to these notifications.
 	server->AddNotify(m_hwnd);
-
-	// Initialise the properties dialog object
-	if (!m_properties.Init(m_server))
-	{
-		PostQuitMessage(0);
-		return;
-	}
+	server->ApplyStartupSettings();
 
 	if (settings->getAllowInjection()) {
 		ChangeWindowMessageFilter(postHelper::MENU_ADD_CLIENT_MSG, MSGFLT_ADD);
@@ -225,35 +169,6 @@ vncMenu::vncMenu(vncServer* server)
 	}
 
 	SetTimer(m_hwnd, 1, 5000, NULL);
-
-	// sf@2002
-	if (!m_ListDlg.Init(m_server))
-	{
-		PostQuitMessage(0);
-		return;
-	}	
-
-	// Load the icons for the tray
-//	m_winvnc_icon = LoadIcon(hAppInstance, MAKEINTRESOURCE(IDI_WINVNC));
-//	m_flash_icon = LoadIcon(hAppInstance, MAKEINTRESOURCE(IDI_FLASH));
-	{
-		m_winvnc_icon = (HICON)LoadImage(hInstResDLL, MAKEINTRESOURCE(IDI_WINVNC), IMAGE_ICON,
-			GetSystemMetrics(SM_CXSMICON),
-			GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR);
-		m_flash_icon = (HICON)LoadImage(hInstResDLL, MAKEINTRESOURCE(IDI_FLASH), IMAGE_ICON,
-			GetSystemMetrics(SM_CXSMICON),
-			GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR);
-	}
-
-	// Load the popup menu
-	// [v1.0.2-jp1 fix]
-
-	m_hmenu = LoadMenu(hInstResDLL, MAKEINTRESOURCE(IDR_TRAYMENU));
-
-	// Install the Tray icon!
-	AddTrayIcon();
-	CoUninitialize();
-
 }
 
 vncMenu::~vncMenu()
@@ -261,31 +176,9 @@ vncMenu::~vncMenu()
 	KillTimer(m_hwnd, 1);
 	vnclog.Print(LL_INTERR, VNCLOG("vncmenu killed\n"));
 
-	// adzm 2009-07-05 - Tray icon balloon tips
-	if (m_BalloonInfo) {
-		free(m_BalloonInfo);
-		m_BalloonInfo = NULL;
-	}
-	if (m_BalloonTitle) {
-		free(m_BalloonTitle);
-		m_BalloonTitle = NULL;
-	}
-
-	if (m_winvnc_icon)
-		DestroyIcon(m_winvnc_icon);
-	if (m_flash_icon)
-		DestroyIcon(m_flash_icon);
-
-	// Remove the Tray icon
-	DelTrayIcon();
-
-	// Destroy the loaded menu
-	if (m_hmenu != NULL)
-		DestroyMenu(m_hmenu);
-
-	// Tell the server to stop notifying us!
-	if (m_server != NULL)
-		m_server->RemNotify(m_hwnd);
+	m_server->RemNotify(m_hwnd);
+	if (G_MENU_HWND == m_hwnd)
+		G_MENU_HWND = NULL;
 
 	if (settings->getRemoveWallpaper())
 		RestoreWallpaper();
@@ -296,330 +189,6 @@ vncMenu::~vncMenu()
 		RestoreFontSmoothing();
 	if (settings->getRemoveWallpaper())
 		ResetAero();
-	CoUninitialize();
-}
-
-BOOL
-vncMenu::AddTrayIcon()
-{
-	if (IsIconSet == true)
-		return true;
-	memset(&m_nid, 0, sizeof(m_nid));
-	// Create the Tray icon message
-	m_nid.hWnd = m_hwnd;
-	m_nid.cbSize = sizeof(m_nid);
-	m_nid.uID = IDI_WINVNC;			// never changes after construction
-	m_nid.hIcon = settings->getDisableTrayIcon() ? NULL : m_winvnc_icon;
-
-	m_nid.uFlags = settings->getDisableTrayIcon()
-		? NIF_MESSAGE | NIF_STATE | NIF_TIP | NIF_SHOWTIP
-		: NIF_ICON | NIF_MESSAGE | NIF_STATE | NIF_TIP | NIF_SHOWTIP;
-	m_nid.uTimeout = 29000;
-	m_nid.uCallbackMessage = WM_TRAYNOTIFY;
-	if (settings->getDisableTrayIcon()) {
-		m_nid.dwState = NIS_HIDDEN;
-		m_nid.dwStateMask = NIS_HIDDEN;
-	}
-	else {
-		m_nid.dwState = 0;
-		m_nid.dwStateMask = NIS_HIDDEN;
-	}
-
-	if (Shell_NotifyIconW(NIM_ADD, &m_nid)) {
-		m_nid.uVersion = NOTIFYICON_VERSION_4;
-		Shell_NotifyIconW(NIM_SETVERSION, &m_nid);
-		IsIconSet = true;
-		IconFaultCounter = 0;
-		if (!settings->getDisableTrayIcon())
-			addMenus();
-		return true;
-	}
-	if (!settings->RunningFromExternalService()) {
-		// The Tray icon couldn't be created, so use the Properties dialog
-		// as the main program window
-		// sf@2007 - Do not display Properties pages when running in Application0 mode
-		if (!settings->RunningFromExternalService()) {
-			if (processHelper::GetExplorerLogonPid() == 0) {
-				// No explorer shell available (for example WinPE). Keep server running headless.
-				vnclog.Print(LL_INTINFO, VNCLOG("Tray icon unavailable and no shell detected; running headless\n"));
-			}
-			else {
-				m_properties.ShowDialog();
-				// On normal desktop sessions, keep existing behavior: close when dialog closes.
-				fShutdownOrdered = TRUE;
-				PostQuitMessage(0);
-			}
-		}
-	}
-	else {
-		IsIconSet = false;
-		IconFaultCounter++;
-		m_server->TriggerUpdate();
-		vnclog.Print(LL_INTINFO, VNCLOG("Failed IsIconSet \n"));
-	}
-	return false;
-}
-
-void vncMenu::addMenus()
-{
-	EnableMenuItem(m_hmenu, ID_ADMIN_PROPERTIES,
-		(settings->getAllowProperties() && settings->getShowSettings()) ? MF_ENABLED : MF_GRAYED);
-	EnableMenuItem(m_hmenu, ID_CLOSE,
-		settings->getAllowShutdown() ? MF_ENABLED : MF_GRAYED);
-
-	if (settings->RunningFromExternalService())
-		ModifyMenu(m_hmenu, ID_CLOSE, MF_BYCOMMAND | MF_STRING, ID_CLOSE, "Restart NetXMS VNC Server");
-	else
-		ModifyMenu(m_hmenu, ID_CLOSE, MF_BYCOMMAND | MF_STRING, ID_CLOSE, "Shutdown NetXMS VNC Server");
-	EnableMenuItem(m_hmenu, ID_KILLCLIENTS,
-		settings->getAllowEditClients() ? MF_ENABLED : MF_GRAYED);
-	EnableMenuItem(m_hmenu, ID_OUTGOING_CONN,
-		settings->getAllowEditClients() ? MF_ENABLED : MF_GRAYED);
-	EnableMenuItem(m_hmenu, ID_CLOSE_SERVICE, (settings->RunningFromExternalService() && settings->getAllowShutdown()) ? MF_ENABLED : MF_GRAYED);
-	EnableMenuItem(m_hmenu, ID_START_SERVICE, (processHelper::IsServiceInstalled() && !settings->RunningFromExternalService() && settings->getAllowShutdown()) ? MF_ENABLED : MF_GRAYED);
-	EnableMenuItem(m_hmenu, ID_RUNASSERVICE, (!processHelper::IsServiceInstalled() && !settings->RunningFromExternalService() && settings->getAllowShutdown()) ? MF_ENABLED : MF_GRAYED);
-	EnableMenuItem(m_hmenu, ID_UNINSTALL_SERVICE, (processHelper::IsServiceInstalled() && settings->getAllowShutdown()) ? MF_ENABLED : MF_GRAYED);
-	EnableMenuItem(m_hmenu, ID_REBOOTSAFEMODE, (settings->RunningFromExternalService() && settings->getAllowShutdown()) ? MF_ENABLED : MF_GRAYED);
-	EnableMenuItem(m_hmenu, ID_REBOOT_FORCE, (settings->RunningFromExternalService() && settings->getAllowShutdown()) ? MF_ENABLED : MF_GRAYED);
-	// adzm 2009-07-05
-	if (settings->getScPrompt()) {
-		RemoveMenu(m_hmenu, ID_ADMIN_PROPERTIES, MF_BYCOMMAND);
-		RemoveMenu(m_hmenu, ID_CLOSE_SERVICE, MF_BYCOMMAND);
-		RemoveMenu(m_hmenu, ID_START_SERVICE, MF_BYCOMMAND);
-		RemoveMenu(m_hmenu, ID_RUNASSERVICE, MF_BYCOMMAND);
-		RemoveMenu(m_hmenu, ID_UNINSTALL_SERVICE, MF_BYCOMMAND);
-		RemoveMenu(m_hmenu, ID_REBOOTSAFEMODE, MF_BYCOMMAND);
-		RemoveMenu(m_hmenu, ID_REBOOT_FORCE, MF_BYCOMMAND);
-	}
-}
-
-BOOL vncMenu::DeleteNotificationIcon()
-{
-	IsIconSet = false;
-	IconFaultCounter = 0;
-	return Shell_NotifyIconW(NIM_DELETE, &m_nid);
-}
-
-void vncMenu::setToolTip()
-{
-	LoadStringW(hInstResDLL, IDI_WINVNC, m_tooltip, _countof(m_tooltip));
-	wcsncat_s(m_tooltip, L" - ", _TRUNCATE);
-	if (m_server->SockConnected()) {
-		char ipstring[100];
-		wchar_t wipstring[100];
-		GetIPAddrString(ipstring, 100);
-		mbstowcs(wipstring, ipstring, 100);
-		wcsncat_s(m_tooltip, wipstring, _TRUNCATE);
-	}
-	else
-		wcsncat_s(m_tooltip, L"Not listening", _TRUNCATE);
-	wchar_t namebufw[256]{};
-	char namebuf[256]{};
-
-	if (gethostname(namebuf, 256) == 0) {
-		mbstowcs(namebufw, namebuf, strlen(namebuf));
-		wcsncat_s(m_tooltip, L" - ", _TRUNCATE);
-		wcsncat_s(m_tooltip, namebufw, _TRUNCATE);
-	}
-
-
-	if (settings->RunningFromExternalService())
-		wcsncat_s(m_tooltip, L" - service", _TRUNCATE);
-	else
-		wcsncat_s(m_tooltip, L" - application", _TRUNCATE);
-}
-
-void vncMenu::RestoreTooltip()
-{
-	m_nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_STATE | NIF_TIP | NIF_SHOWTIP;
-	if (settings->getDisableTrayIcon()) {
-		m_nid.dwState = NIS_HIDDEN;
-		m_nid.dwStateMask = NIS_HIDDEN;
-	}
-	else {
-		m_nid.dwState = 0;
-		m_nid.dwStateMask = NIS_HIDDEN;
-	}
-	Shell_NotifyIconW(NIM_MODIFY, &m_nid);
-	balloonset = false;
-}
-
-void vncMenu::setBalloonInfo()
-{
-	m_nid.uTimeout = 29000; // minimum
-	if (settings->getDisableTrayIcon()) {
-		m_nid.dwState = 0;
-		m_nid.dwStateMask = NIS_HIDDEN;
-	}
-	if (m_BalloonInfo && (wcslen(m_BalloonInfo) > 0)) {
-		m_nid.uFlags = settings->getDisableTrayIcon()
-			? NIF_MESSAGE | NIF_STATE | NIF_TIP | NIF_INFO
-			: NIF_ICON | NIF_MESSAGE | NIF_STATE | NIF_TIP | NIF_INFO;
-		wcsncpy_s(m_nid.szInfo, m_BalloonInfo, 255);
-		m_nid.szInfo[255] = '\0';
-		wcscpy_s(m_nid.szInfoTitle, L"NetXMS VNC Server Connection...");
-		m_nid.dwInfoFlags = NIIF_INFO;
-		balloonset = true;
-	}
-
-	if (m_BalloonTitle && (wcslen(m_BalloonTitle) > 0)) {
-		wcsncpy_s(m_nid.szInfoTitle, m_BalloonTitle, 63);
-		m_nid.szInfoTitle[63] = '\0';
-	}
-
-	if (m_BalloonInfo) {
-		free(m_BalloonInfo);
-		m_BalloonInfo = NULL;
-	}
-	if (m_BalloonTitle) {
-		free(m_BalloonTitle);
-		m_BalloonTitle = NULL;
-	}
-}
-
-void
-vncMenu::SendTrayMsg(DWORD msg, bool balloon, BOOL flash)
-{
-	if (!IsIconSet) //We only need to continue if we have an TryIcon
-		return;
-	omni_mutex_lock sync(m_mutexTrayIcon, 69);
-
-	if (msg == NIM_DELETE) {
-		DeleteNotificationIcon();
-		return;
-	}
-
-	if (!balloonset && balloon) {
-		setBalloonInfo();
-		Shell_NotifyIconW(NIM_MODIFY, &m_nid);
-	}
-	else if (balloonset && !flash && msg == NIM_MODIFY)
-		RestoreTooltip();
-	else {
-		setToolTip();
-		if (!balloonset && msg == NIM_MODIFY && (m_nid.hIcon != (settings->getDisableTrayIcon() ? NULL : flash ? m_flash_icon : m_winvnc_icon)
-			|| wcscmp(m_nid.szTip, m_tooltip) != 0)) { //balloonset = 1 , ballon is showing, don't update icon and tip
-			m_nid.hIcon = settings->getDisableTrayIcon() ? NULL : flash ? m_flash_icon : m_winvnc_icon;
-			wcscpy_s(m_nid.szTip, m_tooltip);
-			Shell_NotifyIconW(NIM_MODIFY, &m_nid);
-		}
-	}
-}
-
-void
-vncMenu::DelTrayIcon()
-{
-	//vnclog.Print(LL_INTERR, VNCLOG("########### vncMenu::DelTrayIcon - DEL Tray icon call\n"));
-	SendTrayMsg(NIM_DELETE, false, FALSE);
-}
-
-void
-vncMenu::FlashTrayIcon(BOOL flash)
-{
-	//vnclog.Print(LL_INTERR, VNCLOG("########### vncMenu::FlashTrayIcon - FLASH Tray icon call\n"));
-	SendTrayMsg(NIM_MODIFY, false, flash);
-}
-
-// Get the local ip addresses as a human-readable string.
-// If more than one, then with \n between them.
-// If not available, then gets a message to that effect.
-// The ip address is not likely to change while running
-// this function is an overhead, each time calculating the ip
-// the ip is just used in the tray tip
-char old_buffer[512];
-char old_buflen = 0;
-int dns_counter = 0; // elimate to many dns requests once every 250s is ok
-void
-vncMenu::GetIPAddrString(char* buffer, int buflen) {
-	if (old_buflen != 0 && dns_counter < 12)
-	{
-		dns_counter++;
-		strcpy_s(buffer, buflen, old_buffer);
-		return;
-	}
-	dns_counter = 0;
-	char namebuf[256];
-
-	if (gethostname(namebuf, 256) != 0) {
-		strncpy_s(buffer, buflen, "Host name unavailable", buflen);
-		return;
-	};
-
-	if (settings->getIPV6()) {
-		*buffer = '\0';
-
-		LPSOCKADDR sockaddr_ip;
-		struct addrinfo hint;
-		struct addrinfo* serverinfo = 0;
-		memset(&hint, 0, sizeof(hint));
-		hint.ai_family = AF_UNSPEC;
-		hint.ai_socktype = SOCK_STREAM;
-		hint.ai_protocol = IPPROTO_TCP;
-		struct sockaddr_in6* pIpv6Addr;
-		struct sockaddr_in6 Ipv6Addr;
-		memset(&Ipv6Addr, 0, sizeof(Ipv6Addr));
-
-		//make sure the buffer is not overwritten
-
-		if (getaddrinfo(namebuf, 0, &hint, &serverinfo) == 0)
-		{
-			struct addrinfo* p;
-			p = serverinfo;
-			for (p = serverinfo; p != NULL; p = p->ai_next) {
-				switch (p->ai_family) {
-				case AF_INET:
-				{
-					break;
-				}
-				case AF_INET6:
-				{
-					char ipstringbuffer[46];
-					DWORD ipbufferlength = 46;
-					ipbufferlength = 46;
-					memset(ipstringbuffer, 0, 46);
-					pIpv6Addr = (struct sockaddr_in6*)p->ai_addr;
-					memcpy(&Ipv6Addr, pIpv6Addr, sizeof(Ipv6Addr));
-					Ipv6Addr.sin6_family = AF_INET6;
-					sockaddr_ip = (LPSOCKADDR)p->ai_addr;
-					WSAAddressToString(sockaddr_ip, (DWORD)p->ai_addrlen, NULL, ipstringbuffer, &ipbufferlength);
-					char szText[256];
-					memset(szText, 0, 256);
-					strncpy_s(szText, ipstringbuffer, ipbufferlength - 4);
-					strcat_s(szText, "-");
-					int len = strlen(buffer);
-					int len2 = strlen(szText);
-					if (len + len2 < buflen)strcat_s(buffer, buflen, szText);
-					break;
-				}
-				default:
-					break;
-				}
-			}
-
-		}
-		freeaddrinfo(serverinfo);
-	}
-	else {
-		HOSTENT* ph = gethostbyname(namebuf);
-		if (!ph) {
-			strncpy_s(buffer, buflen, "IP address unavailable", buflen);
-			return;
-		};
-
-		*buffer = '\0';
-		char digtxt[5];
-		for (int i = 0; ph->h_addr_list[i]; i++) {
-			for (int j = 0; j < ph->h_length; j++) {
-				sprintf_s(digtxt, "%d.", (unsigned char)ph->h_addr_list[i][j]);
-				strncat_s(buffer, buflen, digtxt, (buflen - 1) - strlen(buffer));
-			}
-			buffer[strlen(buffer) - 1] = '\0';
-			if (ph->h_addr_list[i + 1] != 0)
-				strncat_s(buffer, buflen, ", ", (buflen - 1) - strlen(buffer));
-		}
-	}
-	strcpy_s(old_buffer, buffer);
-	old_buflen = 1;
 }
 
 // sf@2007
@@ -641,30 +210,15 @@ LRESULT CALLBACK vncMenu::WndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lP
 	//	Beep(100,10);
 	//	vnclog.Print(LL_INTINFO, VNCLOG("iMsg 0x%x \n"),iMsg);
 
-	if (iMsg == WM_TASKBARCREATED && settings->RunningFromExternalService()) {
-		Sleep(1000);
-		vnclog.Print(LL_INTINFO, VNCLOG("WM_TASKBARCREATED \n"));
-		// User has changed!
-		strcpy_s(_this->m_username, newuser);
-		// Order impersonation thread killing
-		KillTimer(hwnd, 1);
-		PostQuitMessage(0);
-	}
-
 	switch (iMsg) {
-		// Every five seconds, a timer message causes the icon to update
 	case WM_TIMER:
 		if (wParam == 1) {
-			if (ClientTimerReconnect == true && _this->IsIconSet == true) { // ClientTimerReconnect==true --> reconnect
+			if (ClientTimerReconnect == true) {
 				vnclog.Print(LL_INTERR, VNCLOG("Add client reconnect from timer\n"));
 				ClientTimerReconnect = false;
 				PostMessage(hwnd, postHelper::MENU_ADD_CLIENT_MSG, 1111, 1111);
 			}
 			_this->updateUser(hwnd);
-			if (_this->authClientCount != _this->m_server->AuthClientCount()) {
-				_this->FlashTrayIcon(_this->m_server->AuthClientCount() != 0);
-				_this->authClientCount = _this->m_server->AuthClientCount();
-			}
 		}
 		else if (wParam == 2) {
 			if (settings->RunningFromExternalService() && settings->getRdpmode()) {
@@ -679,9 +233,6 @@ LRESULT CALLBACK vncMenu::WndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lP
 		// DEAL WITH NOTIFICATIONS FROM THE SERVER:
 	case WM_SRV_CLIENT_AUTHENTICATED:
 	case WM_SRV_CLIENT_DISCONNECT:
-		// Adjust the icon accordingly
-		_this->FlashTrayIcon(_this->m_server->AuthClientCount() != 0);
-
 		if (_this->m_server->AuthClientCount() != 0) {
 			// adzm - 2010-07 - Disable more effects or font smoothing
 			if (IsUserDesktop()) {
@@ -715,416 +266,17 @@ LRESULT CALLBACK vncMenu::WndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lP
 		}
 		return 0;
 
-		// STANDARD MESSAGE HANDLING
-	case WM_CREATE:
-		WM_TASKBARCREATED = RegisterWindowMessage("TaskbarCreated");
-		return 0;
-
 	case WM_COMMAND:
-		// User has clicked an item on the tray menu
 		switch (LOWORD(wParam)) {
-		case ID_ADMIN_PROPERTIES:
-			// Show the properties dialog, unless it is already displayed
-			vnclog.Print(LL_INTINFO, VNCLOG("show user properties requested\n"));
-			_this->m_properties.ShowDialog();
-			_this->FlashTrayIcon(_this->m_server->AuthClientCount() != 0);
-			break;
-
-		case ID_OUTGOING_CONN:
-			// Connect out to a listening VNC Viewer
-		{
-			auto newconn = std::make_unique<vncConnDialog>(_this->m_server);
-			if (newconn)
-			{
-				newconn->DoDialog();
-				// delete newconn; // NO ! Already done in vncConnDialog.
-			}
-		}
-		break;
-
-		case ID_KILLCLIENTS: {
-			if (!MessageBoxSecure(NULL, sz_ID_KILL_VIEWERS_QUESTION, "", MB_YESNO))
-				return 0;
-			// Disconnect all currently connected clients
-			vnclog.Print(LL_INTINFO, VNCLOG("KillAuthClients() ID_KILLCLIENTS \n"));
-			_this->m_server->KillAuthClients(); 
-		}
-			break;
-
-			// sf@2002
-		case ID_LISTCLIENTS:
-			_this->m_ListDlg.Display();
-			break;
-
-		case ID_ABOUT:
-			// Show the About box
-			_this->m_about.Show(TRUE);
-			break;
-
-		case ID_CLOSE: {
-			if (settings->RunningFromExternalService()) {
-				if (!MessageBoxSecure(NULL, sz_ID_RESTART_SERVER_QUESTION, "", MB_YESNO))
-					return 0;
-			}
-			else if (!settings->getScExit()) {
-				if (!MessageBoxSecure(NULL, sz_ID_CLOSE_SERVER_QUESTION, "", MB_YESNO))
-					return 0;
-			}
+		case ID_CLOSE:
 		case ID_CLOSE_SILENT:
-			// User selected Close from the tray menu
 			fShutdownOrdered = TRUE;
-			//Sleep(1000);
-			vnclog.Print(LL_INTINFO, VNCLOG("KillAuthClients() ID_CLOSE \n"));
-			_this->m_server->KillAuthClients();
-			PostMessage(hwnd, WM_CLOSE, 0, 0);
-		}
-			break;
-		case ID_REBOOTSAFEMODE:
-		{
-			if (!MessageBoxSecure(NULL, sz_ID_REBOOT_SYSTEM_QUESTION, sz_ID_SYSTEM_CAPTION, MB_YESNO))
-				return 0;
-			HANDLE hPToken = DesktopUsersToken::getInstance()->getDesktopUsersToken();
-			if (!hPToken) {
-				UltraVNCService::Reboot_in_safemode_elevated();
-				break;
-			}
-
-			char dir[MAX_PATH + 32];			
-			sprintf_s(dir, "\"%s\" -rebootsafemodehelper", exe_file_name);
-
-			STARTUPINFO          StartUPInfo{};
-			PROCESS_INFORMATION  ProcessInfo{};
-			ZeroMemory(&StartUPInfo, sizeof(STARTUPINFO));
-			ZeroMemory(&ProcessInfo, sizeof(PROCESS_INFORMATION));
-			StartUPInfo.wShowWindow = SW_SHOW;
-			StartUPInfo.lpDesktop = "Winsta0\\Default";
-			StartUPInfo.cb = sizeof(STARTUPINFO);
-
-			CreateProcessAsUser(hPToken, NULL, dir, NULL, NULL, FALSE, DETACHED_PROCESS, NULL, NULL, &StartUPInfo, &ProcessInfo);
-			DWORD errorcode = GetLastError();
-			if (ProcessInfo.hProcess)
-				CloseHandle(ProcessInfo.hProcess);
-			if (ProcessInfo.hThread)
-				CloseHandle(ProcessInfo.hThread);
-			if (errorcode == 1314)
-				UltraVNCService::Reboot_in_safemode_elevated();
-			break;
-		}
-
-		case ID_REBOOT_FORCE:
-		{
-			if (!MessageBoxSecure(NULL, sz_ID_FORCE_REBOOT_QUESTION, sz_ID_SYSTEM_CAPTION, MB_YESNO))
-				return 0;
-			HANDLE hPToken = DesktopUsersToken::getInstance()->getDesktopUsersToken();
-			if (!hPToken) {
-				UltraVNCService::Reboot_with_force_reboot_elevated();
-				break;
-			}
-
-			char dir[MAX_PATH + 32];
-			sprintf_s(dir, "\"%s\" -rebootforcedehelper", exe_file_name);
-
-			STARTUPINFO          StartUPInfo{};
-			PROCESS_INFORMATION  ProcessInfo{};
-			ZeroMemory(&StartUPInfo, sizeof(STARTUPINFO));
-			ZeroMemory(&ProcessInfo, sizeof(PROCESS_INFORMATION));
-			StartUPInfo.wShowWindow = SW_SHOW;
-			StartUPInfo.lpDesktop = "Winsta0\\Default";
-			StartUPInfo.cb = sizeof(STARTUPINFO);
-
-			CreateProcessAsUser(hPToken, NULL, dir, NULL, NULL, FALSE, DETACHED_PROCESS, NULL, NULL, &StartUPInfo, &ProcessInfo);
-			DWORD errorcode = GetLastError();
-			if (ProcessInfo.hProcess)
-				CloseHandle(ProcessInfo.hProcess);
-			if (ProcessInfo.hThread)
-				CloseHandle(ProcessInfo.hThread);
-			if (errorcode == 1314)
-				UltraVNCService::Reboot_with_force_reboot_elevated();
-			break;
-		}
-		break;
-
-		case ID_UNINSTALL_SERVICE:
-		{
-			if (!MessageBoxSecure(NULL, sz_ID_UNINSTALL_SERVICE_QUESTION, sz_ID_SERVICE_CAPTION, MB_YESNO))
-				return 0;
-			HWND hwnd = postHelper::FindWinVNCWindow(true);
-			if (hwnd) SendMessage(hwnd, WM_COMMAND, ID_CLOSE_SILENT, 0);
-			HANDLE hPToken = DesktopUsersToken::getInstance()->getDesktopUsersToken();
-			if (!hPToken) {
-				serviceHelpers::Set_uninstall_service_as_admin();
-				break;
-			}
-			char dir[MAX_PATH + 32];
-			sprintf_s(dir, "\"%s\" -uninstallhelper", exe_file_name);
-
-			STARTUPINFO          StartUPInfo{};
-			PROCESS_INFORMATION  ProcessInfo{};
-			ZeroMemory(&StartUPInfo, sizeof(STARTUPINFO));
-			ZeroMemory(&ProcessInfo, sizeof(PROCESS_INFORMATION));
-			StartUPInfo.wShowWindow = SW_SHOW;
-			StartUPInfo.lpDesktop = "Winsta0\\Default";
-			StartUPInfo.cb = sizeof(STARTUPINFO);
-
-			CreateProcessAsUser(hPToken, NULL, dir, NULL, NULL, FALSE, DETACHED_PROCESS, NULL, NULL, &StartUPInfo, &ProcessInfo);
-			DWORD errorcode = GetLastError();
-			if (ProcessInfo.hProcess)
-				CloseHandle(ProcessInfo.hProcess);
-			if (ProcessInfo.hThread)
-				CloseHandle(ProcessInfo.hThread);
-			if (errorcode == 1314)
-				serviceHelpers::Set_uninstall_service_as_admin();
-		}
-		break;
-
-		case ID_RUNASSERVICE:
-		{
-			if (!MessageBoxSecure(NULL, sz_ID_INSTALL_SERVICE_QUESTION, sz_ID_SERVICE_CAPTION, MB_YESNO))
-				return 0;
-			DWORD errorcode = 0;
-			HANDLE hPToken = DesktopUsersToken::getInstance()->getDesktopUsersToken();
-			if (!hPToken)
-				goto error6;
-
-			char dir[MAX_PATH + 32];
-			sprintf_s(dir, "\"%s\" -installhelper", exe_file_name);
-
-			STARTUPINFO          StartUPInfo;
-			PROCESS_INFORMATION  ProcessInfo;
-			ZeroMemory(&StartUPInfo, sizeof(STARTUPINFO));
-			ZeroMemory(&ProcessInfo, sizeof(PROCESS_INFORMATION));
-			StartUPInfo.wShowWindow = SW_SHOW;
-			StartUPInfo.lpDesktop = "Winsta0\\Default";
-			StartUPInfo.cb = sizeof(STARTUPINFO);
-
-			CreateProcessAsUser(hPToken, NULL, dir, NULL, NULL, FALSE, DETACHED_PROCESS, NULL, NULL, &StartUPInfo, &ProcessInfo);
-			errorcode = GetLastError();
-			if (ProcessInfo.hProcess)
-				CloseHandle(ProcessInfo.hProcess);
-			if (ProcessInfo.hThread)
-				CloseHandle(ProcessInfo.hThread);
-			if (errorcode == 1314)
-				goto error6;
-
-			fShutdownOrdered = TRUE;
-			Sleep(1000);
 			vnclog.Print(LL_INTINFO, VNCLOG("KillAuthClients() ID_CLOSE \n"));
 			_this->m_server->KillAuthClients();
 			PostMessage(hwnd, WM_CLOSE, 0, 0);
 			break;
-		error6:
-			serviceHelpers::Set_install_service_as_admin();
-			fShutdownOrdered = TRUE;
-			Sleep(1000);
-			vnclog.Print(LL_INTINFO, VNCLOG("KillAuthClients() ID_CLOSE \n"));
-			_this->m_server->KillAuthClients();
-			PostMessage(hwnd, WM_CLOSE, 0, 0);
-		}
-		break;
-		case ID_CLOSE_SERVICE:
-		{
-			HANDLE hProcess, hPToken;
-			DWORD id = processHelper::GetExplorerLogonPid();
-			if (id != 0)
-			{
-				if (!MessageBoxSecure(NULL, sz_ID_STOP_SERVICE_QUESTION, sz_ID_SERVICE_CAPTION, MB_YESNO))
-					return 0;
-				DWORD errorcode = 0;
-				STARTUPINFO          StartUPInfo;
-				PROCESS_INFORMATION  ProcessInfo;
-				HANDLE Token = NULL;
-				HANDLE process = NULL;
-				ZeroMemory(&StartUPInfo, sizeof(STARTUPINFO));
-				ZeroMemory(&ProcessInfo, sizeof(PROCESS_INFORMATION));
-
-				hProcess = OpenProcess(MAXIMUM_ALLOWED, FALSE, id);
-				if (!hProcess) goto error7;
-				if (!OpenProcessToken(hProcess, TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY
-					| TOKEN_DUPLICATE | TOKEN_ASSIGN_PRIMARY | TOKEN_ADJUST_SESSIONID
-					| TOKEN_READ | TOKEN_WRITE, &hPToken))
-				{
-					CloseHandle(hProcess);
-					goto error7;
-				}
-
-				char dir[MAX_PATH + 32];
-				sprintf_s(dir, "\"%s\" -stopservicehelper", exe_file_name);
-
-				StartUPInfo.wShowWindow = SW_SHOW;
-				StartUPInfo.lpDesktop = "Winsta0\\Default";
-				StartUPInfo.cb = sizeof(STARTUPINFO);
-
-				CreateProcessAsUser(hPToken, NULL, dir, NULL, NULL, FALSE, DETACHED_PROCESS, NULL, NULL, &StartUPInfo, &ProcessInfo);
-				errorcode = GetLastError();
-				if (process) CloseHandle(process);
-				if (Token) CloseHandle(Token);
-				if (hProcess) CloseHandle(hProcess);
-				if (ProcessInfo.hProcess) CloseHandle(ProcessInfo.hProcess);
-				if (ProcessInfo.hThread) CloseHandle(ProcessInfo.hThread);
-				if (errorcode == 1314) goto error7;
-				break;
-			error7:
-				serviceHelpers::Set_stop_service_as_admin();
-			}
-		}
-		break;
-		case ID_START_SERVICE:
-		{
-			if (!MessageBoxSecure(NULL, sz_ID_START_SERVICE_QUESTION, sz_ID_SERVICE_CAPTION, MB_YESNO))
-				return 0;
-			HANDLE hProcess{}, hPToken{};
-			const DWORD id = processHelper::GetExplorerLogonPid();
-			if (id != 0)
-			{
-				DWORD errorcode = 0;
-				hProcess = OpenProcess(MAXIMUM_ALLOWED, FALSE, id);
-				if (!hProcess) {
-					serviceHelpers::Set_start_service_as_admin();
-					fShutdownOrdered = TRUE;
-					Sleep(1000);
-					vnclog.Print(LL_INTINFO, VNCLOG("KillAuthClients() ID_CLOSE \n"));
-					_this->m_server->KillAuthClients();
-					PostMessage(hwnd, WM_CLOSE, 0, 0);
-					break;
-				}
-				if (!OpenProcessToken(hProcess, TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY
-					| TOKEN_DUPLICATE | TOKEN_ASSIGN_PRIMARY | TOKEN_ADJUST_SESSIONID
-					| TOKEN_READ | TOKEN_WRITE, &hPToken))
-				{
-					CloseHandle(hProcess);
-					serviceHelpers::Set_start_service_as_admin();
-					fShutdownOrdered = TRUE;
-					Sleep(1000);
-					vnclog.Print(LL_INTINFO, VNCLOG("KillAuthClients() ID_CLOSE \n"));
-					_this->m_server->KillAuthClients();
-					PostMessage(hwnd, WM_CLOSE, 0, 0);
-					break;
-				}
-
-				char dir[MAX_PATH + 32];
-				sprintf_s(dir, "\"%s\" -startservicehelper", exe_file_name);
-
-				STARTUPINFO          StartUPInfo{};
-				PROCESS_INFORMATION  ProcessInfo{};
-				HANDLE Token = NULL;
-				HANDLE process = NULL;
-				ZeroMemory(&StartUPInfo, sizeof(STARTUPINFO));
-				ZeroMemory(&ProcessInfo, sizeof(PROCESS_INFORMATION));
-				StartUPInfo.wShowWindow = SW_SHOW;
-				StartUPInfo.lpDesktop = "Winsta0\\Default";
-				StartUPInfo.cb = sizeof(STARTUPINFO);
-
-				CreateProcessAsUser(hPToken, NULL, dir, NULL, NULL, FALSE, DETACHED_PROCESS, NULL, NULL, &StartUPInfo, &ProcessInfo);
-				errorcode = GetLastError();
-				if (hPToken) CloseHandle(hPToken);
-				if (process) CloseHandle(process);
-				if (Token) CloseHandle(Token);
-				if (hProcess) CloseHandle(hProcess);
-				if (ProcessInfo.hProcess) CloseHandle(ProcessInfo.hProcess);
-				if (ProcessInfo.hThread) CloseHandle(ProcessInfo.hThread);
-				if (errorcode == 1314)
-					serviceHelpers::Set_start_service_as_admin();
-				fShutdownOrdered = TRUE;
-				Sleep(1000);
-				vnclog.Print(LL_INTINFO, VNCLOG("KillAuthClients() ID_CLOSE \n"));
-				_this->m_server->KillAuthClients();
-				PostMessage(hwnd, WM_CLOSE, 0, 0);
-				break;
-			}
-		}
-		break;
 		}
 		return 0;
-
-	case WM_TRAYNOTIFY:
-		// User has clicked on the Tray icon or the menu
-	{
-		// Get the submenu to use as a pop-up menu
-		HMENU submenu = GetSubMenu(_this->m_hmenu, 0);
-
-		switch (LOWORD(lParam))
-		{
-			// for NOTIFYICON_VERSION_4 clients, NIN_SELECT is prerable to listening to mouse clicks and key presses
-			// directly.
-		case NIN_SELECT:
-			break;
-
-		case NIN_BALLOONTIMEOUT:
-			_this->RestoreTooltip();
-			break;
-
-		case NIN_BALLOONUSERCLICK:
-			_this->RestoreTooltip();
-			break;
-
-		case WM_CONTEXTMENU:
-		{
-			POINT const pt = { LOWORD(wParam), HIWORD(wParam) };
-			if (submenu)
-			{
-				SetMenuDefaultItem(submenu, 0, TRUE);
-				SetForegroundWindow(hwnd);
-				// respect menu drop alignment
-				UINT uFlags = TPM_RIGHTBUTTON;
-				if (GetSystemMetrics(SM_MENUDROPALIGNMENT) != 0)
-				{
-					uFlags |= TPM_RIGHTALIGN;
-				}
-				else
-				{
-					uFlags |= TPM_LEFTALIGN;
-				}
-
-				TrackPopupMenuEx(submenu, uFlags, pt.x, pt.y, hwnd, NULL);
-			}
-		}
-		}
-		break;
-
-		// What event are we responding to, RMB click?
-		if (lParam == WM_RBUTTONUP)
-		{
-			if (submenu == NULL)
-			{
-				vnclog.Print(LL_INTERR, VNCLOG("no submenu available\n"));
-				return 0;
-			}
-
-			// Make the first menu item the default (bold font)
-			SetMenuDefaultItem(submenu, 0, TRUE);
-
-			// Get the current cursor position, to display the menu at
-			POINT mouse;
-			GetCursorPos(&mouse);
-
-			// There's a "bug"
-			// (Microsoft calls it a feature) in Windows 95 that requires calling
-			// SetForegroundWindow. To find out more, search for Q135788 in MSDN.
-			//
-			SetForegroundWindow(_this->m_nid.hWnd);
-
-			// Display the menu at the desired position
-			TrackPopupMenu(submenu,
-				0, mouse.x, mouse.y, 0,
-				_this->m_nid.hWnd, NULL);
-
-			PostMessage(hwnd, WM_NULL, 0, 0);
-
-			return 0;
-		}
-
-		// Or was there a LMB double click?
-		if (lParam == WM_LBUTTONDBLCLK)
-		{
-			// double click: execute first menu item
-			SendMessage(_this->m_nid.hWnd,
-				WM_COMMAND,
-				GetMenuItemID(submenu, 0),
-				0);
-		}
-
-		return 0;
-	}
 
 	case WM_CLOSE:
 		// tnatsni Wallpaper fix
@@ -1144,8 +296,6 @@ LRESULT CALLBACK vncMenu::WndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lP
 		break;
 
 	case WM_DESTROY:
-		// The user wants UltraVNC Server to quit cleanly...
-		_this->DeleteNotificationIcon();
 		vnclog.Print(LL_INTINFO, VNCLOG("quitting from WM_DESTROY\n"));
 		PostQuitMessage(0);
 		return 0;
@@ -1160,7 +310,6 @@ LRESULT CALLBACK vncMenu::WndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lP
 			vnclog.Print(LL_INTINFO, VNCLOG("KillAuthClients() ID_CLOSE \n"));
 			_this->m_server->OS_Shutdown = true;
 			_this->m_server->KillAuthClients();
-			_this->DelTrayIcon();
 			HANDLE hEndSessionEvent = OpenEvent(EVENT_MODIFY_STATE, FALSE, NXVNC_EVENT_END_SESSION);
 			if (hEndSessionEvent != NULL) {
 				SetEvent(hEndSessionEvent);
@@ -1174,44 +323,6 @@ LRESULT CALLBACK vncMenu::WndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lP
 		fShutdownOrdered = TRUE;
 		vnclog.Print(LL_INTERR, VNCLOG("WM_ENDSESSION\n"));
 		DestroyWindow(hwnd);
-		return 0;
-
-	case WM_USERCHANGED:
-		// The current user may have changed.
-	{
-		strcpy_s(newuser, "");
-		if (processHelper::CurrentUser((char*)&newuser, sizeof(newuser)))
-		{
-			//vnclog.Print(LL_INTINFO,
-			//	VNCLOG("############### Usernames change: old=\"%s\", new=\"%s\"\n"),
-			//	_this->m_username, newuser);
-
-			// Check whether the user name has changed!
-			if (_stricmp(newuser, _this->m_username) != 0)
-			{
-				vnclog.Print(LL_INTINFO,
-					VNCLOG("user name has changed\n"));
-
-				// User has changed!
-				strcpy_s(_this->m_username, newuser);
-
-				// Redraw the Tray icon and set it's state
-				_this->DelTrayIcon();
-				_this->AddTrayIcon();
-				_this->FlashTrayIcon(_this->m_server->AuthClientCount() != 0);
-				// We should load in the prefs for the new user
-
-				_this->m_properties.UpdateServer();
-
-			}
-		}
-	}
-	return 0;
-
-	// [v1.0.2-jp1 fix] Don't show IME toolbar on right click menu.
-	case WM_INITMENU:
-	case WM_INITMENUPOPUP:
-		SendMessage(ImmGetDefaultIMEWnd(hwnd), WM_IME_CONTROL, IMC_CLOSESTATUSWINDOW, 0);
 		return 0;
 
 	default:
@@ -1757,74 +868,10 @@ LRESULT CALLBACK vncMenu::WndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lP
 			if (_this->m_server->IsClient(pClient)) pClient->SendFileChunk();
 		}
 
-		// adzm 2009-07-05 - Tray icon balloon tips
-		if (iMsg == postHelper::MENU_TRAYICON_BALLOON_MSG && _this->IsIconSet) {
-			try {
-				omni_mutex_lock sync(_this->m_mutexTrayIcon, 70);
-
-				wchar_t* szTitle = (wchar_t*)lParam;
-				wchar_t* szInfo = (wchar_t*)wParam;
-
-				if (szInfo && (wcslen(szInfo) > 0))
-					_this->m_BalloonInfo = _wcsdup(szInfo);
-				if (szTitle && (wcslen(szTitle) > 0))
-					_this->m_BalloonTitle = _wcsdup(szTitle);
-
-				if (szInfo)
-					free(szInfo);
-				if (szTitle)
-					free(szTitle);
-
-				if (_this->IsIconSet)
-					_this->SendTrayMsg(NIM_MODIFY, true, _this->m_nid.hIcon == _this->m_winvnc_icon ? FALSE : TRUE);
-			}
-			catch (...) {
-				// just in case
-				vnclog.Print(LL_INTWARN,
-					VNCLOG("Warning: exception handling balloon message\n"));
-			}
-		}
 	}
 
 	// Message not recognised
 	return DefWindowProc(hwnd, iMsg, wParam, lParam);
-}
-
-// adzm 2009-07-05 - Tray icon balloon tips
-void  vncMenu::NotifyBalloon(wchar_t* szInfo, wchar_t* szTitle)
-{
-	wchar_t* szInfoCopy = _wcsdup(szInfo);
-	wchar_t* szTitleCopy = _wcsdup(szTitle);
-	if (!postHelper::PostToThisWinVNC(postHelper::MENU_TRAYICON_BALLOON_MSG, (WPARAM)szInfoCopy, (LPARAM)szTitleCopy)) {
-		if (szInfoCopy)
-			free(szInfoCopy);
-		if (szTitleCopy)
-			free(szTitleCopy);
-	}
-}
-
-extern HWND listDlgHwnd;
-void vncMenu::updateList() {
-	PostMessage(listDlgHwnd, WM_UPDATEVIEWERS, 0, 0);
-}
-
-void vncMenu::updateMenu()
-{
-	EnableMenuItem(m_hmenu, ID_ADMIN_PROPERTIES,
-		(settings->getAllowProperties() && settings->getShowSettings()) ? MF_ENABLED : MF_GRAYED);
-	EnableMenuItem(m_hmenu, ID_CLOSE,
-		settings->getAllowShutdown() ? MF_ENABLED : MF_GRAYED);
-	
-	EnableMenuItem(m_hmenu, ID_KILLCLIENTS,
-		settings->getAllowEditClients() ? MF_ENABLED : MF_GRAYED);
-	EnableMenuItem(m_hmenu, ID_OUTGOING_CONN,
-		settings->getAllowEditClients() ? MF_ENABLED : MF_GRAYED);
-	EnableMenuItem(m_hmenu, ID_CLOSE_SERVICE, (settings->RunningFromExternalService() && settings->getAllowShutdown()) ? MF_ENABLED : MF_GRAYED);
-	EnableMenuItem(m_hmenu, ID_START_SERVICE, (processHelper::IsServiceInstalled() && !settings->RunningFromExternalService() && settings->getAllowShutdown()) ? MF_ENABLED : MF_GRAYED);
-	EnableMenuItem(m_hmenu, ID_RUNASSERVICE, (!processHelper::IsServiceInstalled() && !settings->RunningFromExternalService() && settings->getAllowShutdown()) ? MF_ENABLED : MF_GRAYED);
-	EnableMenuItem(m_hmenu, ID_UNINSTALL_SERVICE, (processHelper::IsServiceInstalled() && settings->getAllowShutdown()) ? MF_ENABLED : MF_GRAYED);
-	EnableMenuItem(m_hmenu, ID_REBOOTSAFEMODE, (settings->RunningFromExternalService() && settings->getAllowShutdown()) ? MF_ENABLED : MF_GRAYED);
-	EnableMenuItem(m_hmenu, ID_REBOOT_FORCE, (settings->RunningFromExternalService() && settings->getAllowShutdown()) ? MF_ENABLED : MF_GRAYED);
 }
 
 void vncMenu::updateUser(HWND hwnd)
@@ -1833,18 +880,14 @@ void vncMenu::updateUser(HWND hwnd)
 		strcpy_s(newuser, "");
 		if (processHelper::CurrentUser((char*)&newuser, sizeof(newuser))) {
 			// Check whether the user name has changed!
-			if (_stricmp(newuser, m_username) != 0 || (IconFaultCounter > 2)) {
+			if (_stricmp(newuser, m_username) != 0) {
 				Sleep(1000);
 				vnclog.Print(LL_INTINFO, VNCLOG("user name has changed\n"));
 				// User has changed!
 				strcpy_s(m_username, newuser);
 				// Order impersonation thread killing
 				PostQuitMessage(0);
-				return;
 			}
 		}
-		AddTrayIcon();
-		PostMessage(hwnd, WM_USERCHANGED, 0, 0);
-		FlashTrayIcon(m_server->AuthClientCount() != 0);
 	}
 }

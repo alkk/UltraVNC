@@ -50,6 +50,7 @@
 
 [Setup]
 AppId=NetXMS-VNC-Server
+AppMutex=Global\nxvnc_settings
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 VersionInfoVersion={#MyAppVersion}
@@ -76,7 +77,11 @@ SignTool=signtool
 Source: "{#BundleDir}\nxvnc.ini"; DestDir: "{#ConfigDir}"; Flags: onlyifdoesntexist uninsneveruninstall skipifsourcedoesntexist
 Source: "{#BundleDir}\logo.png"; DestDir: "{#ConfigDir}"; Flags: onlyifdoesntexist uninsneveruninstall skipifsourcedoesntexist
 Source: "{#BundleDir}\blank.txt"; DestDir: "{#ConfigDir}"; Flags: onlyifdoesntexist uninsneveruninstall skipifsourcedoesntexist
+Source: "{#BinDir}\nxvnc-settings.exe"; DestDir: "{app}"; Flags: ignoreversion {#SignFlag}
 Source: "{#BinDir}\nxvnc.exe"; DestDir: "{app}"; Flags: ignoreversion {#SignFlag}; AfterInstall: SetRequestedPassword
+
+[Icons]
+Name: "{autoprograms}\NetXMS VNC Server Settings"; Filename: "{app}\nxvnc-settings.exe"
 
 [Run]
 Filename: "{app}\nxvnc.exe"; Parameters: "-softwarecad"; Flags: runhidden; StatusMsg: "Enabling software Ctrl+Alt+Del..."

@@ -18,7 +18,6 @@
 #include <io.h>
 #include "vnclog.h"
 #include "common/inifile.h"
-#include "PropertiesDialog.h"
 #include <ctime>
 #include "winvnc.h"
 
@@ -31,32 +30,10 @@ const int VNCLog::ToFile    =  2;
 const int VNCLog::ToConsole =  4;
 
 static const int LINE_BUFFER_SIZE = 1024;
-#include "SettingsManager.h"
-
-char* removeNewlineAndCopy(const char* str) {
-    size_t len = strlen(str); // Get the length of the string
-    bool hasNewline = (len > 0 && str[len - 1] == '\n');
-    size_t newLen = hasNewline ? len - 1 : len; // Adjust length if there's a newline
-
-    // Allocate a new char array for the result
-    char* result = new char[newLen + 1]; // +1 for null terminator
-    strncpy(result, str, newLen); // Copy up to newLen characters
-    result[newLen] = '\0'; // Add null terminator
-
-    return result; // Return the new char array
-}
-
 
 void VNCLog::Print(int level, const char* format, ...) {
-    if (level == -1 || (settings && settings->getShowAllLogs())) {
-        va_list ap;
-        va_start(ap, format);
-        char* cleaned = removeNewlineAndCopy(format);
-        ReallyPrintScreen(cleaned, ap);
-        delete[] cleaned;
-        va_end(ap);
-        return;
-    }
+    // LL_LOGSCREEN lines were shown only in the settings dialog's log view.
+    if (level == LL_LOGSCREEN) return;
     if (level > m_level) return;
     if (!m_todebug && !m_toconsole && !m_tofile) return;
     va_list ap;
@@ -232,20 +209,6 @@ void VNCLog::ReallyPrint(const char* format, va_list ap)
 	strcat_s(line,szErrorMsg);
     }
 	ReallyPrintLine(line);
-}
-
-void VNCLog::ReallyPrintScreen(const char* format, va_list ap)
-{
-    time_t current = time(0);
-    char isoTime[20]; // Buffer for ISO 8601 format: "YYYY-MM-DDTHH:MM:SS"
-    std::strftime(isoTime, sizeof(isoTime), "%Y-%m-%d %H:%M:%S", std::localtime(&current));
-    TCHAR line[(LINE_BUFFER_SIZE * 2) + 1];
-    TCHAR line2[(LINE_BUFFER_SIZE * 2) + 1];
-    _vsnprintf(line, LINE_BUFFER_SIZE, format, ap);
-    strcpy_s(line2, isoTime);
-    strcat_s(line2, " ");
-    strcat_s(line2, line);
-    PropertiesDialog::LogToEdit(line2);
 }
 
 VNCLog::~VNCLog()

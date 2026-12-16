@@ -11,48 +11,48 @@
 
 #pragma once
 #include "stdhdrs.h"
+#include "vncauth.h"
+#include <string>
 
-#define DIALOG_MAKEINTRESOURCE MAKEINTRESOURCE
-class vncServer;
+// FormatMessage text without its trailing period and line break, with the code.
+std::string ErrorText(DWORD error);
+
 class RulesListView;
 
 class PropertiesDialog
 {
 private:
 	HWND hTabControl, hTabAuthentication, hTabIncoming, hTabInput, hTabMisc, hTabNotifications,
-		hTabNetwork, hTabRules, hTabLog, hTabAdministration, hTabService;
-	BOOL		m_dlgvisible;
-	BOOL bConnectSock = true;
+		hTabNetwork, hTabRules, hTabLog;
 	RulesListView *rulesListView;
-	vncServer* m_server = NULL;
-	void onTabsOK(HWND hwnd);
-	void onTabsAPPLY(HWND hwnd);
-	void InitPortSettings(HWND hwnd);
-
-	
-	void ShowImpersonateDialog();	
-	bool showAdminPanel = false;
-	bool standalone = false;
-	void setServiceStatusText(HWND hwnd);
+	// Set and clear wait for the commit. Plain text, encrypted with the Secure
+	// mode the commit writes.
+	struct StagedPassword {
+		bool changed = false;
+		char plain[MAXPWLEN + 1] = {};
+	};
+	StagedPassword stagedPasswd, stagedViewOnly;
+	bool rulesEdited = false;
+	void collectTab(HWND hwnd);
+	void collect();
+	bool commit(char* error, size_t errorSize);
+	bool applying = false;
+	void setBusy(HWND hwnd, bool busy);
+	bool passwordSet(bool viewOnly);
+	void stagePassword(HWND hwnd, bool viewOnly, const char* plain);
 
 public:
 	PropertiesDialog();
 	~PropertiesDialog();
 
 	HWND PropertiesDialogHwnd = NULL;
-	BOOL Init(vncServer* server);
-	int ShowDialog(bool standalone = false);
-	void UpdateServer();
+	int ShowDialog();
 	int HandleNotify(HWND hwndDlg, WPARAM wParam, LPARAM lParam);
 	bool InitDialog(HWND hwnd);
-	void onOK(HWND hwnd);
-	void onApply(HWND hwnd);
-	void onCancel(HWND hwnd);
 	bool DlgInitDialog(HWND hwnd);
 	bool onCommand(int command, HWND hwnd, int subcommand);
-
-	static void LogToEdit(const std::string& message);
-	static char buffer[65536];
-	static HWND hEditLog;
+	void onSave(HWND hwnd);
+	void onApply(HWND hwnd);
+	void onApplyDone(HWND hwnd, bool applied, char* reason);
+	bool isApplying() const { return applying; }
 };
-

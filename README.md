@@ -1,6 +1,6 @@
 # NetXMS VNC Server
 
-NetXMS VNC Server is a VNC server for Windows 10 and Windows 11 (x64). It is based on [UltraVNC](https://github.com/ultravnc/UltraVNC) and contains only the server. Connect to it with an RFB-compatible VNC viewer. The default RFB port is TCP 5900.
+NetXMS VNC Server runs as a Windows service on Windows 10 and Windows 11 (x64). It is based on [UltraVNC](https://github.com/ultravnc/UltraVNC) and includes a separate settings app. Connect with an RFB-compatible VNC viewer. The default RFB port is TCP 5900.
 
 ## Build and test
 
@@ -10,8 +10,8 @@ Build from the repository root with GNU Make and MinGW-w64. On macOS, install th
 pacman -S make git mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-nasm
 ```
 
-- `make` downloads and builds the static dependencies and produces `nxvnc.exe` in `build/mingw64/`.
-- `make test` builds and runs the capture geometry tests with the build host's C++17 compiler.
+- `make` downloads and builds the static dependencies and produces `nxvnc.exe` and `nxvnc-settings.exe` in `build/mingw64/`.
+- `make test` builds and runs the capture geometry and host rule tests with the build host's C++17 compiler.
 - `make clipboard-test` builds `tests/clipboard.exe`. Run it on Windows to check the extended clipboard wire format.
 
 ## Build the installer
@@ -20,7 +20,7 @@ On Windows, run `make installer` from the MSYS2 UCRT64 shell with Inno Setup 6 i
 
 Uninstall any earlier UltraVNC or Raden VNC Server build before installing NetXMS VNC Server so the old service releases TCP port 5900.
 
-Setup installs the `nxvnc` service in `%ProgramFiles%\NetXMS\VNC Server` and keeps shared settings in `%ProgramData%\NetXMS\VNC Server`. Optional site files go in `installer/bundle/`. Use `make installer BUNDLE='C:\path with spaces\site'` to use a different [bundle folder](installer/bundle/README.md).
+Setup installs the `nxvnc` service and the settings app in `%ProgramFiles%\NetXMS\VNC Server` and adds a Start menu shortcut for the app. Close the settings app in all Windows sessions before upgrading. Optional site files go in `installer/bundle/`. Use `make installer BUNDLE='C:\path with spaces\site'` to use a different [bundle folder](installer/bundle/README.md).
 
 For unattended installation, run the setup executable with `/VERYSILENT /SUPPRESSMSGBOXES`. Use `/setpasswd=<password>` to supply a full-access password of 1–8 printable ASCII characters. A password cannot start with a hyphen, contain a double quote, or end with a backslash. With `/setpasswd` omitted or empty, a clean install has no password. Existing passwords and passwords in a bundled INI are kept.
 
@@ -28,11 +28,17 @@ Setup copies the bundled settings before running `nxvnc.exe -setpasswd` when a p
 
 ## Configuration
 
-`nxvnc.exe` selects its settings file in this order:
+Open **NetXMS VNC Server Settings** from the Start menu and approve the User Account Control (UAC) prompt. Standard users need administrator credentials. The app edits `%ProgramData%\NetXMS\VNC Server\nxvnc.ini` for the `nxvnc` service. The server uses this file by default. The worker uses the first `-config "<file>"` argument. The `nxvnc` service supplies the ProgramData INI first.
 
-1. The file given with `-config <file>`.
-2. For a user without administrator rights, `%LOCALAPPDATA%\NetXMS\VNC Server\nxvnc.ini` when it is readable.
-3. `%ProgramData%\NetXMS\VNC Server\nxvnc.ini`. The service and administrators use this file. Setup can copy a bundled INI or create one when writing a requested password. An administrator can change settings in the Properties dialog. Other users can only read it, and the Properties item in the tray menu is greyed out for them.
+- **Save** writes the INI and leaves current connections open. A saved change takes effect when the worker process starts next, for example after a service restart or a session switch. Changing users within the same session keeps the existing worker and its settings.
+- **Save & apply** writes the INI and asks the running service to replace its worker. **This disconnects all viewers.** If the server is configured to lock the workstation or log off the user when the last viewer disconnects, that action still runs. If the service is stopped, the app starts it unless it is disabled.
+- **Cancel** discards unsaved edits, including password changes.
+
+For a running service, the dialog closes when the service accepts the request. The new worker may still be starting. If applying fails, the settings remain saved and the dialog stays open. Choose **Save & apply** again to retry without making another edit.
+
+Setup configures Windows to restart the service after a crash, on both new installs and upgrades. Windows waits 5 seconds after each of the first two failures and 30 seconds after each subsequent failure. The failure count resets after a day without a failure.
+
+### Defaults
 
 These `[admin]` values apply to a clean install and to any keys missing from an existing INI.
 

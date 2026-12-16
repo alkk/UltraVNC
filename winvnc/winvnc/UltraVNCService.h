@@ -68,16 +68,13 @@ private:
 	static char* app_name;
 	static char cmdtext[256];
 	static char app_path[APP_PATH_SIZE];
-	static void monitorSessions();
+	static DWORD monitorSessions(bool coldStart);
+	static void endWorker(HANDLE workerEvent);
 	static int kickrdp;
-	static bool IsShutdown;
 	static PROCESS_INFORMATION  ProcessInfo;
-	static HANDLE hEndSessionEvent;
-	static HANDLE hEvent;
-	static int clear_console;
 
 	static int createWinvncExeCall(bool preconnect, bool rdpselect);
-	static BOOL LaunchProcessWin(DWORD dwSessionId, bool preconnect, bool rdpselect);
+	static BOOL LaunchProcessWin(DWORD dwSessionId, bool preconnect, bool rdpselect, HANDLE workerEvent, int& counter);
 	static BOOL CreateRemoteSessionProcess(
 			IN DWORD        dwSessionId, IN BOOL         bUseDefaultToken,IN HANDLE       hToken,IN LPCWSTR      lpApplicationName,
 			IN LPSTR       A_lpCommandLine,IN LPSECURITY_ATTRIBUTES lpProcessAttributes,IN LPSECURITY_ATTRIBUTES lpThreadAttributes,

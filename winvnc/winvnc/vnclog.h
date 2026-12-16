@@ -77,7 +77,6 @@ public:
 private:
 	void ReallyPrintLine(const char* line);
 	void ReallyPrint(const char* format, va_list ap);
-	void ReallyPrintScreen(const char* format, va_list ap);
 	void OpenFile();
 	void CloseFile();
 	bool m_tofile, m_todebug, m_toconsole;
