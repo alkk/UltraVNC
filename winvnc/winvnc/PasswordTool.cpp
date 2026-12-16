@@ -2,7 +2,6 @@
 
 #include <winsock2.h>
 #include <windows.h>
-#include <bcrypt.h>
 #include <intrin.h>
 #include <shlobj.h>
 #include <stdio.h>
@@ -44,9 +43,11 @@ void vncSetMachineKey()
 	vncSetDynKey(key);
 }
 
-// Same rule as the installer's /setpasswd check.
+// Same rule as the installer's /setpasswd check for a supplied password.
 static bool IsValidPassword(const char* password)
 {
+	if (password == NULL || password[0] == '-')
+		return false;
 	size_t len = strlen(password);
 	if (len < 1 || len > MAXPWLEN || password[len - 1] == '\\')
 		return false;
@@ -57,57 +58,9 @@ static bool IsValidPassword(const char* password)
 	return true;
 }
 
-static bool GenerateRandomPassword(char* password)
-{
-	static const char alphanum[] =
-		"0123456789"
-		"ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-		"abcdefghijklmnopqrstuvwxyz";
-	const unsigned int nAlpha = (unsigned int)(sizeof(alphanum) - 1);
-	// Reject bytes past the last whole multiple of 62 to avoid modulo bias.
-	const unsigned int limit = (256 / nAlpha) * nAlpha;
-
-	for (int i = 0; i < MAXPWLEN; i++) {
-		unsigned char b;
-		do {
-			if (BCryptGenRandom(NULL, &b, 1, BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0)
-				return false;
-		} while (b >= limit);
-		password[i] = alphanum[b % nAlpha];
-	}
-	password[MAXPWLEN] = '\0';
-	return true;
-}
-
-static bool IsValidRecord(const char* record)
-{
-	for (int i = 0; i < MAXPWLEN; i++) {
-		if (record[i] != 0)
-			return true;
-	}
-	return false;
-}
-
-typedef bool (IniFile::*ReadRecord)(char*, int);
-typedef bool (IniFile::*WriteRecord)(const char*);
-
-static bool FillMissingSlot(IniFile& ini, ReadRecord read, WriteRecord write, bool secure)
-{
-	char record[MAXPWLEN] = {};
-	if ((ini.*read)(record, MAXPWLEN) && IsValidRecord(record))
-		return true;
-	char password[MAXPWLEN + 1];
-	if (!GenerateRandomPassword(password))
-		return false;
-	vncEncryptPasswd(password, record, secure);
-	SecureZeroMemory(password, sizeof(password));
-	return (ini.*write)(record);
-}
-
 int RunSetPasswd(const char* password)
 {
-	bool random = password == NULL || password[0] == '\0' || strcmp(password, "-random") == 0;
-	if (!random && !IsValidPassword(password))
+	if (!IsValidPassword(password))
 		return 1;
 
 	ConfigLocation shared = GetConfigLocation(CSIDL_COMMON_APPDATA);
@@ -121,11 +74,6 @@ int RunSetPasswd(const char* password)
 	bool secure = ini.ReadInt("admin", "Secure", 0) != 0;
 	if (secure)
 		vncSetMachineKey();
-
-	if (random) {
-		return FillMissingSlot(ini, &IniFile::ReadPassword, &IniFile::WritePassword, secure)
-			&& FillMissingSlot(ini, &IniFile::ReadPasswordViewOnly, &IniFile::WritePasswordViewOnly, secure) ? 0 : 1;
-	}
 
 	char record[MAXPWLEN];
 	vncEncryptPasswd((char*)password, record, secure);

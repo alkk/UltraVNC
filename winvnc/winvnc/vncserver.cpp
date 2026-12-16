@@ -1821,7 +1821,7 @@ void vncServer::actualRetryThread()
 	vnclog.Print(LL_INTINFO, VNCLOG("leaving reconnectThread....\n"));
 }
 
-void vncServer::NotifyClients_StateChange(CARD32 state, CARD32 value)
+void vncServer::NotifyClients_InputStateChange()
 {
 	omni_mutex_lock l(m_clientsLock, 42);
 	vncClient* client = NULL;
@@ -1830,14 +1830,14 @@ void vncServer::NotifyClients_StateChange(CARD32 state, CARD32 value)
 		client = GetClient(*i);
 		if (!client)
 			continue;
-		client->Record_SendServerStateUpdate(state, value);
+		client->RequestInputStateUpdate();
 	}
 	for (i = m_authClients.begin(); i != m_authClients.end(); i++) {
 		// Is this the right client?
 		client = GetClient(*i);
 		if (!client)
 			continue;
-		client->Record_SendServerStateUpdate(state, value);
+		client->RequestInputStateUpdate();
 	}
 }
 

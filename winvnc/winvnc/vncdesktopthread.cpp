@@ -13,6 +13,7 @@
 #include "common/branding.h"
 #include "vncOSVersion.h"
 #include "SettingsManager.h"
+#include "LayeredWindows.h"
 #include <algorithm>
 
 bool g_DesktopThread_running;
@@ -166,16 +167,15 @@ bool vncDesktopThread::handle_display_change(rfb::Region2D& rgncache, rfb::Simpl
 						vnclog.Print(LL_INTERR, VNCLOG("m_desktop->Shutdown"));
 						if (monitor_changed)
 							m_desktop->m_selection = requested;
+						// The exit path closes block acquisition, then kills the clients.
 						if (!m_desktop->Shutdown()) {
-							vnclog.Print(LL_INTERR, VNCLOG("Shutdown KillAuthClients\n"));
-							m_server->KillAuthClients();
+							vnclog.Print(LL_INTERR, VNCLOG("Shutdown failed\n"));
 							return false;
 						}					
                         Sleep(1000);
 						vnclog.Print(LL_INTERR, VNCLOG("m_desktop->Startup"));
 						if (m_desktop->Startup() != 0) {
-							vnclog.Print(LL_INTERR, VNCLOG("Startup KillAuthClients\n"));
-							m_server->KillAuthClients();
+							vnclog.Print(LL_INTERR, VNCLOG("Startup failed\n"));
 							SetEvent(m_desktop->restart_event);
 							return false;
 						}
@@ -660,6 +660,7 @@ vncDesktopThread::run_undetached(void *arg)
 
 	}//while
 	looping = false;
+	const bool blockOwned = m_desktop->CloseBlockAcquisition();
 	m_server->KillAuthClients();
 
 	if (ThreadHandleCheckCursorUpdates)
@@ -671,8 +672,9 @@ vncDesktopThread::run_undetached(void *arg)
 	
 	m_desktop->SetClipboardActive(FALSE);
 	
-	// Release the client-requested input block.
-    m_desktop->SetBlockInputState(false);
+	// A client that holds the block releases it in its own cleanup.
+	if (!blockOwned)
+		m_desktop->SetBlockInputState(false);
 	m_desktop->PreventScreensaver(false);
 	
 	// Clear the shift modifier keys, now that there are no remote clients
@@ -680,9 +682,7 @@ vncDesktopThread::run_undetached(void *arg)
 	
 	// Switch back into our home desktop, under NT (no effect under 9x)
 	//TAG14
-	HWND mywin=FindWindow(NXVNC_BLACKSCREEN_CLASS,NULL);
-	if (mywin)
-		SendMessage(mywin,WM_CLOSE, 0, 0);
+	LayeredWindows::CloseBlackWindow();
 	g_DesktopThread_running=false;
 	m_desktop->Shutdown();
 	return NULL;

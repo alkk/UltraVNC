@@ -219,7 +219,7 @@ bool extractConfig(char* szCmdLine)
 				if (IsReadableFile(shared.ini))
 					vnclog.Print(LL_LOGSCREEN, "Using shared config: %s (read-only)", shared.ini);
 				else
-					vnclog.Print(LL_LOGSCREEN, "No config found in ProgramData - an administrator must run nxvnc first");
+					vnclog.Print(LL_LOGSCREEN, "No readable shared config found in ProgramData");
 				strcpy_s(configFile, shared.ini);
 				showSettings = false;
 			}

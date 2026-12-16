@@ -10,10 +10,10 @@
 ; To sign the binaries, the setup and the uninstaller, define Sign and a sign tool:
 ;   ISCC.exe /DSign "/Ssigntool=signtool.exe sign /fd sha256 /tr http://timestamp.digicert.com /td sha256 /a $f" installer\nxvnc.iss
 ;
-; Silent install, with or without a password (random when none is set):
+; Silent install. Omit /setpasswd for no password on a clean install.
 ;   nxvnc-<version>-x64-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /setpasswd=secret
 ; The password is 1-8 printable ASCII characters (the VNC limit), without " or
-; a trailing \, and not -random.
+; a trailing \, and cannot begin with -.
 ; It is visible in the process list and in deployment logs while setup runs.
 ;
 ; The settings in ProgramData\NetXMS\VNC Server are kept on uninstall.
@@ -73,18 +73,17 @@ SignTool=signtool
 #endif
 
 [Files]
-Source: "{#BinDir}\nxvnc.exe"; DestDir: "{app}"; Flags: ignoreversion {#SignFlag}
 Source: "{#BundleDir}\nxvnc.ini"; DestDir: "{#ConfigDir}"; Flags: onlyifdoesntexist uninsneveruninstall skipifsourcedoesntexist
 Source: "{#BundleDir}\logo.png"; DestDir: "{#ConfigDir}"; Flags: onlyifdoesntexist uninsneveruninstall skipifsourcedoesntexist
 Source: "{#BundleDir}\blank.txt"; DestDir: "{#ConfigDir}"; Flags: onlyifdoesntexist uninsneveruninstall skipifsourcedoesntexist
+Source: "{#BinDir}\nxvnc.exe"; DestDir: "{app}"; Flags: ignoreversion {#SignFlag}; AfterInstall: SetRequestedPassword
 
 [Run]
 Filename: "{app}\nxvnc.exe"; Parameters: "-softwarecad"; Flags: runhidden; StatusMsg: "Enabling software Ctrl+Alt+Del..."
-Filename: "{app}\nxvnc.exe"; Parameters: "-setpasswd ""{param:setpasswd|}"""; Flags: runhidden; StatusMsg: "Setting password..."
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""{#FirewallRule}"""; Flags: runhidden
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""{#FirewallRule}"" dir=in action=allow program=""{app}\nxvnc.exe"" protocol=TCP profile={#FirewallProfile} remoteip={#FirewallRemoteIP} enable=yes"; Flags: runhidden; StatusMsg: "Adding firewall rule..."
-Filename: "{app}\nxvnc.exe"; Parameters: "-install"; Flags: runhidden; StatusMsg: "Installing and starting service..."
-Filename: "{sys}\sc.exe"; Parameters: "config {#ServiceName} start= auto"; Flags: runhidden
+Filename: "{sys}\sc.exe"; Parameters: "config {#ServiceName} start= auto"; Flags: runhidden; Check: PasswordNotRequested
+Filename: "{app}\nxvnc.exe"; Parameters: "-install"; Flags: runhidden; StatusMsg: "Installing and starting service..."; Check: CanInstallService
 
 [UninstallRun]
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""{#FirewallRule}"""; Flags: runhidden; RunOnceId: "DeleteFirewallRule"
@@ -212,6 +211,12 @@ end;
 
 const
   ServerOK = 0;
+  ServiceDoesNotExist = 1060;
+  PasswordSetupError = 10;
+
+var
+  RequestedPassword: String;
+  DisabledExistingService, PasswordSetupSucceeded: Boolean;
 
 // Stop the service and the nxvnc.exe processes from this install. Remove mode
 // also deletes the service and waits for it to disappear.
@@ -254,7 +259,12 @@ function IsValidPassword(const P: String): Boolean;
 var
   I: Integer;
 begin
-  Result := (Length(P) <= 8) and (P <> '-random') and ((P = '') or (P[Length(P)] <> '\'));
+  if P = '' then
+  begin
+    Result := True;
+    Exit;
+  end;
+  Result := (Length(P) <= 8) and (P[1] <> '-') and (P[Length(P)] <> '\');
   for I := 1 to Length(P) do
     if (Ord(P[I]) < 32) or (Ord(P[I]) > 126) or (P[I] = '"') then
       Result := False;
@@ -262,16 +272,86 @@ end;
 
 function InitializeSetup: Boolean;
 begin
-  Result := IsValidPassword(ExpandConstant('{param:setpasswd|}'));
+  RequestedPassword := ExpandConstant('{param:setpasswd|}');
+  Result := IsValidPassword(RequestedPassword);
   if not Result then
-    SuppressibleMsgBox('/setpasswd must be empty (random password) or 1-8 printable ASCII characters, without " or a trailing \, and not -random.', mbError, MB_OK, IDOK);
+    SuppressibleMsgBox('Leave /setpasswd empty for no password on a clean install, or enter 1-8 printable ASCII characters. A password cannot contain ", end with \, or begin with -.', mbError, MB_OK, IDOK);
+end;
+
+function SetServiceStartup(const Mode: String; var Code: Integer): Boolean;
+begin
+  Result := Exec(ExpandConstant('{sys}\sc.exe'), 'config {#ServiceName} start= ' + Mode,
+    '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Log('Setting {#ServiceName} startup to ' + Mode + ' returned ' + IntToStr(Code));
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Code: Integer;
 begin
   Result := SecureSharedConfigDir;
-  if (Result = '') and (ControlServer('stop') <> ServerOK) then
+  if Result <> '' then
+    Exit;
+  // Stop first: a failed stop aborts setup and must leave the start type as it was.
+  if ControlServer('stop') <> ServerOK then
+  begin
     Result := 'Could not stop the running {#MyAppName}.';
+    Exit;
+  end;
+  if RequestedPassword <> '' then
+  begin
+    // On upgrade, the automatic service already points at the exe we replace.
+    if not SetServiceStartup('disabled', Code) or ((Code <> ServerOK) and (Code <> ServiceDoesNotExist)) then
+    begin
+      Result := 'Could not disable the existing {#ServiceName} service.';
+      Exit;
+    end;
+    DisabledExistingService := Code = ServerOK;
+  end;
+end;
+
+procedure SetRequestedPassword;
+var
+  Code: Integer;
+  Failure: String;
+begin
+  if RequestedPassword = '' then
+    Exit;
+
+  // The bundled INI is already in place. Log errors without the command line.
+  Failure := '';
+  if not Exec(ExpandConstant('{app}\nxvnc.exe'), '-setpasswd ' + AddQuotes(RequestedPassword),
+    '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> ServerOK) then
+    Failure := 'Could not write the requested password.'
+  else if DisabledExistingService then
+  begin
+    if not SetServiceStartup('auto', Code) or (Code <> ServerOK) then
+      Failure := 'Could not restore automatic startup for the {#ServiceName} service.';
+  end;
+
+  PasswordSetupSucceeded := Failure = '';
+  if not PasswordSetupSucceeded then
+  begin
+    Log(Failure + ' Error code ' + IntToStr(Code) + '.');
+    SuppressibleMsgBox(Failure + ' Setup will skip service installation and startup.', mbError, MB_OK, IDOK);
+  end;
+end;
+
+function PasswordNotRequested: Boolean;
+begin
+  Result := RequestedPassword = '';
+end;
+
+function CanInstallService: Boolean;
+begin
+  Result := PasswordNotRequested or PasswordSetupSucceeded;
+end;
+
+function GetCustomSetupExitCode: Integer;
+begin
+  Result := 0;
+  if not CanInstallService then
+    Result := PasswordSetupError;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

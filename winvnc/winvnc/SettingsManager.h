@@ -50,6 +50,7 @@ public:
 	void setSecondary(BOOL value) { m_pref_Secondary = value;};
 	BOOL getEnableBlankMonitor() { return m_pref_EnableBlankMonitor; };
 	BOOL getBlankInputsOnly() { return m_pref_BlankInputsOnly; };
+	BOOL getBlankOnConnect() { return m_pref_BlankOnConnect; };
 	const char* getBlankLogo() { return m_pref_BlankLogo; };
 	const wchar_t* getBlankText() { return m_pref_BlankText; };
 	bool getBlankTextFileSet() { return m_pref_BlankTextFileSet; };
@@ -159,6 +160,7 @@ public:
 
 	void setEnableBlankMonitor(BOOL value) { m_pref_EnableBlankMonitor = value; };
 	void setBlankInputsOnly(BOOL value) { m_pref_BlankInputsOnly = value; };
+	void setBlankOnConnect(BOOL value) { m_pref_BlankOnConnect = value; };
 
 	// An encrypted record is 8 binary bytes and may start with a zero byte.
 	void setPasswd(const char* record) { memcpy(m_pref_passwd, record, MAXPWLEN); }
@@ -266,6 +268,7 @@ private:
 	char m_pref_FileTransferRoot[MAX_PATH * 4];
 	BOOL m_pref_EnableBlankMonitor;
 	BOOL m_pref_BlankInputsOnly;
+	BOOL m_pref_BlankOnConnect;
 	char m_pref_BlankLogo[MAX_PATH * 4];
 	wchar_t m_pref_BlankText[kBlankTextCapacity];
 	bool m_pref_BlankTextFileSet;

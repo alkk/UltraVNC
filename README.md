@@ -22,7 +22,9 @@ Uninstall any earlier UltraVNC or Raden VNC Server build before installing NetXM
 
 Setup installs the `nxvnc` service in `%ProgramFiles%\NetXMS\VNC Server` and keeps shared settings in `%ProgramData%\NetXMS\VNC Server`. Optional site files go in `installer/bundle/`. Use `make installer BUNDLE='C:\path with spaces\site'` to use a different [bundle folder](installer/bundle/README.md).
 
-For unattended installation, run the setup executable with `/VERYSILENT /SUPPRESSMSGBOXES`. Use `/setpasswd=<password>` to supply a full-access password of 1–8 printable ASCII characters. Double quotes, a trailing backslash, and the reserved value `-random` are excluded. If omitted or empty, setup generates a password for each missing slot. Setup runs `nxvnc.exe -softwarecad`, `nxvnc.exe -setpasswd`, and `nxvnc.exe -install` in that order. The first two switches return an exit code when invoked directly.
+For unattended installation, run the setup executable with `/VERYSILENT /SUPPRESSMSGBOXES`. Use `/setpasswd=<password>` to supply a full-access password of 1–8 printable ASCII characters. A password cannot start with a hyphen, contain a double quote, or end with a backslash. With `/setpasswd` omitted or empty, a clean install has no password. Existing passwords and passwords in a bundled INI are kept.
+
+Setup copies the bundled settings before running `nxvnc.exe -setpasswd` when a password is supplied. It then runs `nxvnc.exe -softwarecad`, configures the firewall, and runs `nxvnc.exe -install`. If writing the requested password fails, setup returns a nonzero exit code and skips service installation and startup. On an upgrade, the existing service stays disabled after a failed password write.
 
 ## Configuration
 
@@ -30,7 +32,19 @@ For unattended installation, run the setup executable with `/VERYSILENT /SUPPRES
 
 1. The file given with `-config <file>`.
 2. For a user without administrator rights, `%LOCALAPPDATA%\NetXMS\VNC Server\nxvnc.ini` when it is readable.
-3. `%ProgramData%\NetXMS\VNC Server\nxvnc.ini`. The service and administrators use this file. Setup creates it with `-setpasswd`, and an administrator can change it in the settings dialog. Other users can only read it, and the Properties item in the tray menu is greyed out for them.
+3. `%ProgramData%\NetXMS\VNC Server\nxvnc.ini`. The service and administrators use this file. Setup can copy a bundled INI or create one when writing a requested password. An administrator can change settings in the Properties dialog. Other users can only read it, and the Properties item in the tray menu is greyed out for them.
+
+These `[admin]` values apply to a clean install and to any keys missing from an existing INI.
+
+| Default | INI keys |
+|---|---|
+| Listen on loopback only | `LoopbackOnly=1` |
+| Allow passwordless connections when no password is configured | `AuthRequired=0` |
+| Use TCP port 5900 | `AutoPortSelect=0`, `PortNumber=5900` |
+| Disable file transfer | `FileTransferEnabled=0` |
+| Request a five-minute idle-input timeout from compatible viewers | `IdleInputTimeout=300` |
+
+When a full-control viewer connects, the server blanks the screen and blocks local keyboard and mouse input until that viewer disconnects or re-enables local input (`BlankOnConnect=1` in `[admin]`). This takes effect only with `BlankMonitorEnabled=1`. With `BlankInputsOnly=1` it blocks local input and does not blank the screen. Set `BlankOnConnect=0` to keep the screen visible. A viewer can still blank it with its toolbar button.
 
 ## License
 

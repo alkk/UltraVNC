@@ -1164,7 +1164,6 @@ vncClientThread::FilterClients_Blacklist()
 BOOL vncClientThread::CheckEmptyPasswd()
 {
 	vncPasswd::ToText plain(settings->getPasswd(), settings->getSecure());
-	// By default we disallow passwordless workstations!
 	if ((strlen(plain) == 0) && settings->getAuthRequired())
 	{
 		vnclog.Print(LL_CONNERR, VNCLOG("no password specified for server - client rejected\n"));
@@ -1178,7 +1177,6 @@ BOOL vncClientThread::CheckEmptyPasswd()
 BOOL
 vncClientThread::CheckLoopBack()
 {
-	// By default we filter out local loop connections, because they're pointless
 	if (!settings->getAllowLoopback())
 	{
 		char* localname = _strdup(m_socket->GetSockName());
@@ -1502,9 +1500,12 @@ BOOL vncClientThread::AuthenticateClient(std::vector<CARD8>& current_auth)
 	// pretty much the same as another auth type we'll just move it into that code
 	// instead. So see the AuthSCPrompt function.
 
-	CARD32 auth_result_msg = Swap32IfLE(auth_result);
-	if (!m_socket->SendExactQueue((char*)&auth_result_msg, sizeof(auth_result_msg)))
-		return FALSE;
+	// RFB 3.7 proceeds directly to initialization after security type None.
+	if (m_minor != 7 || auth_accepted != rfbNoAuth) {
+		CARD32 auth_result_msg = Swap32IfLE(auth_result);
+		if (!m_socket->SendExactQueue((char*)&auth_result_msg, sizeof(auth_result_msg)))
+			return FALSE;
+	}
 
 	// Send a failure reason
 	if (!auth_success) {
@@ -2142,9 +2143,10 @@ vncClientThread::run(void* arg)
 	set_priority(omni_thread::PRIORITY_HIGH);
 
 	m_client->cl_connected = TRUE;
-	if (settings->getDisableLocalInputs() || m_client->m_encodemgr.m_buffer->m_desktop->GetBlockInputState())
-		m_client->Record_SendServerStateUpdate(rfbServerRemoteInputsState, FALSE);
+	if (m_client->m_encodemgr.m_buffer->m_desktop->InputBlockRequested())
+		m_client->RequestInputStateUpdate();
 	bool need_to_clear_keyboard = true;
+	bool need_blank_on_connect = true;
 	bool need_first_keepalive = false;
 	bool need_keepalive = false;
 	bool need_first_idletime = false;
@@ -2178,6 +2180,13 @@ vncClientThread::run(void* arg)
 			ClearKeyState(VK_SCROLL);
 			need_to_clear_keyboard = false;
 		}
+		if (need_blank_on_connect)
+		{
+			need_blank_on_connect = false;
+			if (settings->getBlankOnConnect() && settings->getEnableBlankMonitor() && m_client->m_keyboardenabled &&
+				m_client->m_encodemgr.m_buffer->m_desktop->TryAcquireBlock())
+				m_client->m_bClientHasBlockedInput = true;
+		}
 		// Reapply the native input block after Ctrl+Alt+Del.
 		m_client->m_encodemgr.m_buffer->m_desktop->UpdateNativeInputBlock(m_client->m_bClientHasBlockedInput);
 
@@ -2207,15 +2216,11 @@ vncClientThread::run(void* arg)
 			need_monitor_info = false;
 		}
 
-		if (m_client->m_want_update_state && m_client->m_Support_rfbSetServerInput)
+		if (m_client->m_wants_ServerStateUpdates && m_client->m_want_update_state.exchange(false))
 		{
-			m_client->m_want_update_state = false;
-			m_client->SendServerStateUpdate(m_client->m_state, m_client->m_value);
-#ifdef _DEBUG
-			char			szText[256];
-			sprintf_s(szText, "SendServerStateUpdate %i %i  \n", m_client->m_state, m_client->m_value);
-			OutputDebugString(szText);
-#endif
+			omni_mutex_lock l(m_client->GetUpdateLock(), 778);
+			m_client->SendServerStateUpdate(rfbServerRemoteInputsState,
+				!m_client->m_encodemgr.m_buffer->m_desktop->InputBlockRequested());
 		}
 		if (need_ft_version_msg)
 		{
@@ -2853,7 +2858,7 @@ vncClientThread::run(void* arg)
 				if (!m_client->m_GiiEnabled) {
 					vnclog.Print(LL_INTERR, VNCLOG("GIIExtension not supported in readonly mode\n"));
 					m_client->cl_connected = FALSE;
-					return;
+					break;
 				}
 				uint16_t clientVersion = 0;
 				//check length
@@ -3495,35 +3500,17 @@ vncClientThread::run(void* arg)
 				break;
 			}
 
-			m_client->m_Support_rfbSetServerInput = true;
-			if (m_client->m_keyboardenabled)
+			vnclog.Print(LL_INTINFO, VNCLOG("rfbSetServerInput: inputs %s\n"), (msg.sim.status == 1) ? "disabled" : "enabled");
+			// Only the client that holds the block can release it, also after its keyboard was disabled.
+			if (msg.sim.status == 1 && m_client->m_keyboardenabled && !m_client->m_bClientHasBlockedInput)
 			{
-				// added jeff
-				vnclog.Print(LL_INTINFO, VNCLOG("rfbSetServerInput: inputs %s\n"), (msg.sim.status == 1) ? "disabled" : "enabled");
-#ifdef _DEBUG
-				char szText[256];
-				sprintf_s(szText, "rfbSetServerInput  %i %i %i\n", msg.sim.status, m_server->GetDesktopPointer()->GetBlockInputState(), m_client->m_bClientHasBlockedInput);
-				OutputDebugString(szText);
-#endif
-				// only allow change if this is the client that originally changed the input state
-				/// fix by PGM (pgmoney)
-				if (!m_server->GetDesktopPointer()->GetBlockInputState() && msg.sim.status == 1)
-				{
-					m_client->m_encodemgr.m_buffer->m_desktop->SetBlockInputState(true);
-					m_client->m_bClientHasBlockedInput = (true);
-				}
-
-				else if (m_server->GetDesktopPointer()->GetBlockInputState() && m_client->m_bClientHasBlockedInput && msg.sim.status == 0)
-				{
-					m_client->m_encodemgr.m_buffer->m_desktop->SetBlockInputState(FALSE);
-					m_client->m_bClientHasBlockedInput = (FALSE);
-				}
-
-				else if (!m_server->GetDesktopPointer()->GetBlockInputState() && !m_client->m_bClientHasBlockedInput && msg.sim.status == 0)
-				{
-					m_client->m_encodemgr.m_buffer->m_desktop->SetBlockInputState(FALSE);
-					m_client->m_bClientHasBlockedInput = (FALSE);
-				}
+				if (m_client->m_encodemgr.m_buffer->m_desktop->TryAcquireBlock())
+					m_client->m_bClientHasBlockedInput = true;
+			}
+			else if (msg.sim.status == 0 && m_client->m_bClientHasBlockedInput)
+			{
+				m_client->m_bClientHasBlockedInput = false;
+				m_client->m_encodemgr.m_buffer->m_desktop->ReleaseBlock();
 			}
 			break;
 
@@ -3574,13 +3561,14 @@ vncClientThread::run(void* arg)
 		case rfbFileTransfer:
 		{
 			// sf@2004 - An unlogged user can't access to FT
-			bool fUserOk = true;
-			if (settings->getFTUserImpersonation())
+			bool fUserOk = settings->getEnableFileTransfer();
+			const bool impersonateUser = fUserOk && settings->getFTUserImpersonation();
+			if (impersonateUser)
 			{
 				fUserOk = m_client->DoFTUserImpersonation();
 			}
 
-			if (settings->RunningFromExternalService() && settings->getFTUserImpersonation() &&
+			if (impersonateUser && settings->RunningFromExternalService() &&
 				(!fUserOk || !CheckFTDesktop(NULL, true))) {
 				m_client->cl_connected = false;
 				break;
@@ -3596,10 +3584,9 @@ vncClientThread::run(void* arg)
 			{
 				switch (msg.ft.contentType)
 				{
-					// A new file is received from the client
-						// case rfbFileHeader:
 				case rfbFileTransferSessionStart:
-					m_client->m_fFileSessionOpen = true;
+					if (settings->getEnableFileTransfer())
+						m_client->m_fFileSessionOpen = true;
 					break;
 				case rfbFileTransferSessionEnd:
 					m_client->m_fFileSessionOpen = false;
@@ -3879,6 +3866,10 @@ vncClientThread::run(void* arg)
 					// Destination file (viewer side) is ready for reception (size > 0) or not (size = -1)
 				case rfbFileHeader:
 				{
+					// The viewer acknowledges a file the server already opened.
+					if (m_client->m_hSrcFile == INVALID_HANDLE_VALUE)
+						break;
+
 					// Check if the file has been created on client side
 					if (Swap32IfLE(msg.ft.size) == -1)
 					{
@@ -4614,8 +4605,8 @@ vncClientThread::run(void* arg)
 
 	if (m_client->m_bClientHasBlockedInput)
 	{
-		m_client->m_encodemgr.m_buffer->m_desktop->SetBlockInputState(false);
 		m_client->m_bClientHasBlockedInput = false;
+		m_client->m_encodemgr.m_buffer->m_desktop->ReleaseBlock();
 	}
 	m_client->m_encodemgr.m_buffer->m_desktop->UpdateNativeInputBlock(false);
 	// Move into the thread's original desktop after releasing input.
@@ -4766,7 +4757,6 @@ vncClient::vncClient() : m_clipboard(ClipboardSettings::defaultServerCaps), Send
 	initialCapture_done = false;
 	m_wants_ServerStateUpdates = false;
 	m_bClientHasBlockedInput = false;
-	m_Support_rfbSetServerInput = false;
 	m_wants_KeepAlive = false;
 	m_session_supported = false;
 	m_fFileSessionOpen = false;
@@ -4783,7 +4773,6 @@ vncClient::vncClient() : m_clipboard(ClipboardSettings::defaultServerCaps), Send
 	m_szRepeaterID = NULL; // as in, not using
 	m_szHost = NULL;
 	m_hostPort = 0;
-	m_want_update_state = false;
 	m_initial_update = false;
 	m_nScale_viewer = 1;
 	nr_incr_rgn_empty = 0;
@@ -6851,16 +6840,9 @@ void vncClient::UndoFTUserImpersonation()
 // 10 April 2008 jdp paquette@atnetsend.net
 // This can crash as we can not send middle in an update...
 
-void vncClient::Record_SendServerStateUpdate(CARD32 state, CARD32 value)
+void vncClient::RequestInputStateUpdate()
 {
-	m_state = state;
-	m_value = value;
 	m_want_update_state = true;
-#ifdef _DEBUG
-	char			szText[256];
-	sprintf_s(szText, "Record_SendServerStateUpdate %i %i  \n", m_state, m_value);
-	OutputDebugString(szText);
-#endif
 }
 
 void vncClient::SendServerStateUpdate(CARD32 state, CARD32 value)

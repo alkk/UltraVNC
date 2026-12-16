@@ -92,4 +92,4 @@ const char winvncKill[]						= "-kill";
 
 // Usage string
 const char winvncUsageText[]		= "nxvnc [-sc_prompt] [-sc_exit] [-id:????] [-stopreconnect][-autoreconnect[ ID:????]] [-connect host[:display]] [-connect host[::port]] [-repeater host[:port]][-run]\n"
-	"nxvnc -setpasswd [password|-random]\n";
+	"nxvnc -setpasswd <password>\n";

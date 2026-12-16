@@ -29,6 +29,7 @@
 #include "SettingsManager.h"
 #include <wincodec.h>
 #include <algorithm>
+#include <mutex>
 
 #pragma comment(lib, "windowscodecs.lib")
 
@@ -139,6 +140,12 @@ struct BlankLayout {
 };
 
 thread_local BlankLayout blankLayout;
+
+// A start that "off" has cancelled must not show its window, and "off" closes the window
+// that is shown, not one found by class name that may still be closing.
+std::mutex blackWindowLock;
+HWND blackWindow = NULL;
+unsigned int blackWindowStart = 0;
 
 INIT_ONCE blankLogoOnce = INIT_ONCE_STATIC_INIT;
 HBITMAP blankLogo = NULL;
@@ -512,10 +519,8 @@ HWND LayeredWindows::create_black_window(void)
 #else
         SetWindowLongPtr(hwnd, GWL_EXSTYLE, GetWindowLongPtr(hwnd, GWL_EXSTYLE) | WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST);
 #endif
-        ShowWindow(hwnd, SW_SHOWNORMAL);
-    }
-    if (pSetLayeredWindowAttributes != NULL)
         pSetLayeredWindowAttributes(hwnd, RGB(255, 255, 255), 255, LWA_ALPHA);
+    }
     cover_virtual_screen(hwnd);
     if (VNC_OSVersion::getInstance()->OS_WIN10_TRANS)
         SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
@@ -541,17 +546,41 @@ DWORD WINAPI LayeredWindows::BlackWindow(LPVOID lpParam)
         SetThreadDesktop(desktop);
     }
 
+    const unsigned int start = static_cast<unsigned int>(reinterpret_cast<uintptr_t>(lpParam));
     LoadBlankLayout();
     HWND window = create_black_window();
     if (window != NULL) {
-        if (LoadBlankLogo())
-            InvalidateRect(window, NULL, TRUE);
+        LoadBlankLogo();
+        bool cancelled;
+        HWND replaced = NULL;
+        {
+            std::lock_guard<std::mutex> lock(blackWindowLock);
+            cancelled = start != blackWindowStart;
+            if (!cancelled) {
+                replaced = blackWindow;
+                blackWindow = window;
+            }
+        }
+        if (replaced != NULL)
+            PostMessage(replaced, WM_CLOSE, 0, 0);
+        if (cancelled) {
+            DestroyWindow(window);
+            window = NULL;
+        }
+    }
+    if (window != NULL) {
+        // Outside the lock: activation can wait on another thread. A close posted
+        // from now on is handled by the loop below.
+        ShowWindow(window, SW_SHOWNORMAL);
         MSG msg;
         while (GetMessage(&msg, 0, 0, 0) != 0)
         {
             TranslateMessage(&msg);
             DispatchMessage(&msg);
         }
+        std::lock_guard<std::mutex> lock(blackWindowLock);
+        if (blackWindow == window)
+            blackWindow = NULL;
     }
     vnclog.Print(LL_INTERR, VNCLOG("end BlackWindow \n"));
     SetThreadDesktop(old_desktop);
@@ -712,9 +741,7 @@ bool LayeredWindows::SetBlankMonitor(bool enabled, bool blankMonitorEnabled, boo
                 Sleep(40);
                 mouse_event(MOUSEEVENTF_MOVE, 0, -1, 0, NULL);
                 //Just in case video driver state was changed
-                HWND Blackhnd = FindWindow((NXVNC_BLACKSCREEN_CLASS), 0);
-                if (Blackhnd)
-                    PostMessage(Blackhnd, WM_CLOSE, 0, 0);
+                CloseBlackWindow();
                 black_window_active = false;
                 VNC_OSVersion::getInstance()->ResetAero();
             }
@@ -725,17 +752,20 @@ bool LayeredWindows::SetBlankMonitor(bool enabled, bool blankMonitorEnabled, boo
                 if (VNC_OSVersion::getInstance()->OS_AERO_ON)
                     VNC_OSVersion::getInstance()->DisableAero();
 
+                unsigned int start;
+                {
+                    std::lock_guard<std::mutex> lock(blackWindowLock);
+                    start = ++blackWindowStart;
+                }
                 HANDLE ThreadHandle2 = NULL;
                 DWORD dwTId;
-                ThreadHandle2 = CreateThread(NULL, 0, BlackWindow, NULL, 0, &dwTId);
+                ThreadHandle2 = CreateThread(NULL, 0, BlackWindow, reinterpret_cast<LPVOID>(static_cast<uintptr_t>(start)), 0, &dwTId);
                 if (ThreadHandle2)
                     CloseHandle(ThreadHandle2);
                 black_window_active = true;
             }
             else {
-                HWND Blackhnd = FindWindow((NXVNC_BLACKSCREEN_CLASS), 0);
-                if (Blackhnd)
-                    PostMessage(Blackhnd, WM_CLOSE, 0, 0);
+                CloseBlackWindow();
                 black_window_active = false;
                 VNC_OSVersion::getInstance()->ResetAero();
             }
@@ -743,6 +773,19 @@ bool LayeredWindows::SetBlankMonitor(bool enabled, bool blankMonitorEnabled, boo
         }
     }
     return black_window_active;
+}
+
+void LayeredWindows::CloseBlackWindow()
+{
+    HWND window;
+    {
+        std::lock_guard<std::mutex> lock(blackWindowLock);
+        ++blackWindowStart;
+        window = blackWindow;
+        blackWindow = NULL;
+    }
+    if (window != NULL)
+        PostMessage(window, WM_CLOSE, 0, 0);
 }
 
 void LayeredWindows::SetBorderWindow(bool enabled, RECT rect, char* infoMsg, bool set_OSD)

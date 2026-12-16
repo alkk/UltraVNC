@@ -238,7 +238,7 @@ public:
 
 	bool IsClient(vncClient* pClient);
 
-    void NotifyClients_StateChange(CARD32 state, CARD32 value);
+    void NotifyClients_InputStateChange();
 
 	void TriggerUpdate();
 	void SetHasMouse();

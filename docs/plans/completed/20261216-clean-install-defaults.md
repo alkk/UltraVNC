@@ -50,16 +50,26 @@ Setup no longer generates a random password: without `/setpasswd` the server has
 
 No host-testable unit covers these paths (`make test` covers only `CaptureGeometry.h`). Each task is gated by `make -j8 server` building without new warnings; Task 5 also by `make installer` on Windows. Manual Windows cases are listed under Post-Completion.
 
+## Tandem
+
+| Task | Writer | Reviewer |
+|---|---|---|
+| 1 | codex | claude |
+| 2 | codex | claude |
+| 3 | claude | codex |
+| 4 | claude | codex |
+| 5 | codex | claude |
+
 ## Implementation Steps
 
 ### Task 1: Passwordless loopback defaults
 
 Server: settings, RFB handshake.
 
-- [ ] `setDefaults`: `LoopbackOnly=1`, `AuthRequired=0`, `AutoPortSelect=FALSE` (port stays `RFB_PORT_OFFSET`), `IdleInputTimeout=300`
-- [ ] `load`: `LoopbackOnly` forces `AllowLoopback`, as `setLoopbackOnly` does
-- [ ] `AuthenticateClient`: no SecurityResult for RFB 3.7 with `rfbNoAuth`; 3.7 with VNC auth and all of 3.8 unchanged
-- [ ] `make -j8 server` passes
+- [x] `setDefaults`: `LoopbackOnly=1`, `AuthRequired=0`, `AutoPortSelect=FALSE` (port stays `RFB_PORT_OFFSET`), `IdleInputTimeout=300`
+- [x] `load`: `LoopbackOnly` forces `AllowLoopback`, as `setLoopbackOnly` does
+- [x] `AuthenticateClient`: no SecurityResult for RFB 3.7 with `rfbNoAuth`; 3.7 with VNC auth and all of 3.8 unchanged
+- [x] `make -j8 server` passes
 
 ### Task 2: File transfer off by default
 
@@ -67,9 +77,9 @@ Server: settings, `rfbFileTransfer` handling.
 
 Keep message framing: the message body is still read; only the side effects are skipped and operations get the normal denial.
 
-- [ ] `setDefaults`: `EnableFileTransfer=FALSE`
-- [ ] With file transfer disabled: no user impersonation and no external-service disconnect guard; `rfbFileTransferSessionStart` ignored, `rfbFileTransferSessionEnd` still clears the session flag; `rfbFileHeader` does nothing unless a source file is open (the running flag is first set inside the header handler, so it cannot be the guard)
-- [ ] `make -j8 server` passes
+- [x] `setDefaults`: `EnableFileTransfer=FALSE`
+- [x] With file transfer disabled: no user impersonation and no external-service disconnect guard; `rfbFileTransferSessionStart` ignored, `rfbFileTransferSessionEnd` still clears the session flag; `rfbFileHeader` does nothing unless a source file is open (the running flag is first set inside the header handler, so it cannot be the guard)
+- [x] `make -j8 server` passes
 
 ### Task 3: Black window start/stop race
 
@@ -77,10 +87,13 @@ Server: `LayeredWindows` (layered-window branch only).
 
 The worker creates the window hidden, then under a lock checks that its start was not cancelled, records its HWND and shows it. "Off" cancels a pending start and closes the recorded HWND, not whatever `FindWindow` returns. Worker state outlives the `LayeredWindows` caller or the worker is joined before it is freed.
 
-- [ ] Off before the window exists leaves no black window; on/off/on ends with exactly one
-- [ ] The class-name `FindWindow` close in `vncDesktopThread::run_undetached` teardown goes through the same cancel/close path
-- [ ] Delete `docs/backlog/blank-window-start-stop-race.md`
-- [ ] `make -j8 server` passes
+- [x] Off before the window exists leaves no black window; on/off/on ends with exactly one
+- [x] The class-name `FindWindow` close in `vncDesktopThread::run_undetached` teardown goes through the same cancel/close path
+- [x] Delete `docs/backlog/blank-window-start-stop-race.md`
+- [x] `make -j8 server` passes
+- ⚠️ The worker records the HWND under the lock but shows the window after releasing it: `SW_SHOWNORMAL` activates the window and can wait on another thread that may be blocked on the lock in `CloseBlackWindow`. An "off" between the record and the show posts `WM_CLOSE`, which the worker's message loop handles, so the window can appear only for that moment. The logo loads while the window is still hidden, before the cancel check, so nothing slow runs between the show and the loop.
+- ➕ A worker that records its window closes a window recorded before it: before Task 4 two viewers can both start a blank.
+- ➕ The monitor-power branch's "just in case" class-name close also uses `CloseBlackWindow`. Worker state is file-scope, so it outlives the `LayeredWindows` instance.
 
 ### Task 4: Blank on connect
 
@@ -88,25 +101,30 @@ Server: settings, `vncDesktop`, client loop. Docs: README.
 
 `vncDesktop::TryAcquireBlock()` / release: a mutex guards only the ownership token, never the blank side effects (see Facts). Acquire takes the token then applies the blank; release removes the native block on the owner's thread, then the visual blank as it was applied, then returns the token.
 
-- [ ] `BlankOnConnect` in `SettingsManager`: default 1, load/save in `[admin]` next to `BlankMonitorEnabled`; README line for the key
-- [ ] One-shot in the client loop after successful input-desktop selection, before `UpdateNativeInputBlock`: when `BlankOnConnect && BlankMonitorEnabled && m_keyboardenabled` and `TryAcquireBlock()` succeeds, the client becomes owner
-- [ ] `rfbSetServerInput`: status=1 uses `TryAcquireBlock()`; owner status=0 and disconnect cleanup use the token release; the redundant non-owner status=0 branch is removed
-- [ ] `SetBlockInputState(false)` undoes the applied visual blank regardless of the current `BlankMonitorEnabled` / `BlankInputsOnly`
-- [ ] Desktop-thread teardown: under the token mutex, close acquisition before `KillAuthClients`. If a client holds the token, its own cleanup releases the native and visual blank (the native release only works on the owner's thread); the desktop-side forced release runs only when the token is free. Teardown never waits for a client thread
-- [ ] Server-state send: gate on `m_wants_ServerStateUpdates` instead of `m_Support_rfbSetServerInput`; the pending flag is atomic and the send samples the current desktop input state; the packet is sent under the client's update lock
-- [ ] `make -j8 server` passes
+- [x] `BlankOnConnect` in `SettingsManager`: default 1, load/save in `[admin]` next to `BlankMonitorEnabled`; README line for the key
+- [x] One-shot in the client loop after successful input-desktop selection, before `UpdateNativeInputBlock`: when `BlankOnConnect && BlankMonitorEnabled && m_keyboardenabled` and `TryAcquireBlock()` succeeds, the client becomes owner
+- [x] `rfbSetServerInput`: status=1 uses `TryAcquireBlock()`; owner status=0 and disconnect cleanup use the token release; the redundant non-owner status=0 branch is removed
+- [x] `SetBlockInputState(false)` undoes the applied visual blank regardless of the current `BlankMonitorEnabled` / `BlankInputsOnly`
+- [x] Desktop-thread teardown: under the token mutex, close acquisition before `KillAuthClients`. If a client holds the token, its own cleanup releases the native and visual blank (the native release only works on the owner's thread); the desktop-side forced release runs only when the token is free. Teardown never waits for a client thread
+- [x] Server-state send: gate on `m_wants_ServerStateUpdates` instead of `m_Support_rfbSetServerInput`; the pending flag is atomic and the send samples the current desktop input state; the packet is sent under the client's update lock
+- [x] `make -j8 server` passes
+- ➕ The pending server-state flag now carries only the remote-inputs state, which is the only state queued, so `m_state`/`m_value` and `m_Support_rfbSetServerInput` are gone and the send reads `InputBlockRequested()`. The flag stays pending until the viewer asks for ServerState updates in SetEncodings, so a blank on connect that comes before SetEncodings still reaches the viewer.
+- ➕ Every client exit goes through the common cleanup that releases the block: the GII-disabled disconnect returned from the client thread before it. The display-restart failure paths no longer kill clients before the teardown closes acquisition. Release needs status=0 and ownership only, so an owner whose keyboard was disabled can still release.
 
 ### Task 5: No random password in setup and `-setpasswd`
 
 Server CLI, installer, docs.
 
-- [ ] `RunSetPasswd`: remove random generation; empty argument or one starting with `-` is an error (exit 1). Update usage in `winvnc.h` and the `PasswordTool.h` comment
-- [ ] `nxvnc.iss`: `nxvnc.exe` becomes the last `[Files]` entry; its `AfterInstall` runs `-setpasswd` only for a non-empty `/setpasswd`, with `Exec` directly (no command line in the log). With a non-empty `/setpasswd` and an existing service, `PrepareToInstall` also sets that service to disabled (checked; a failure is a preparation error, before any file is replaced). On write failure: error message, service `[Run]` entries skipped via `Check:`, non-zero exit code (`GetCustomSetupExitCode`); the service stays disabled. On success an existing service is set back to automatic (checked) before `-install`: `-install` does not change an existing service's start type and cannot start a disabled one. A fresh install has no service to reconfigure; `install_service` creates it as automatic
-- [ ] `nxvnc.iss`: `IsValidPassword` accepts empty, still rejects a leading `-`; error text and header comment say "no password when not set"
-- [ ] `extractConfig`: the non-admin message for a missing shared INI no longer says an administrator must run nxvnc first
-- [ ] `README.md`: unattended install text (no generated password, new run order), the clean-install defaults with the keys to change them; Configuration item 3 no longer says setup always creates the INI
-- [ ] `docs/backlog/installer-unchecked-run-steps.md`: drop the `-setpasswd` part, keep what is left
-- [ ] `make -j8 server` passes; `make installer` builds on Windows
+- [x] `RunSetPasswd`: remove random generation; empty argument or one starting with `-` is an error (exit 1). Update usage in `winvnc.h` and the `PasswordTool.h` comment
+- [x] `nxvnc.iss`: `nxvnc.exe` becomes the last `[Files]` entry; its `AfterInstall` runs `-setpasswd` only for a non-empty `/setpasswd`, with `Exec` directly (no command line in the log). With a non-empty `/setpasswd` and an existing service, `PrepareToInstall` also sets that service to disabled (checked; a failure is a preparation error, before any file is replaced). On write failure: error message, service `[Run]` entries skipped via `Check:`, non-zero exit code (`GetCustomSetupExitCode`); the service stays disabled. On success an existing service is set back to automatic (checked) before `-install`: `-install` does not change an existing service's start type and cannot start a disabled one. A fresh install has no service to reconfigure; `install_service` creates it as automatic
+- [x] `nxvnc.iss`: `IsValidPassword` accepts empty, still rejects a leading `-`; error text and header comment say "no password when not set"
+- [x] `extractConfig`: the non-admin message for a missing shared INI no longer says an administrator must run nxvnc first
+- [x] `README.md`: unattended install text (no generated password, new run order), the clean-install defaults with the keys to change them; Configuration item 3 no longer says setup always creates the INI
+- [x] `docs/backlog/installer-unchecked-run-steps.md`: drop the `-setpasswd` part, keep what is left
+- [x] `make -j8 server` passes without new warnings
+- [ ] `make installer` builds on Windows
+  - The macOS host lacks MSYS2 `cygpath` and Inno Setup's Windows compiler. The installer build and manual Windows cases are pending.
+- ➕ From Claude's review: `PrepareToInstall` stops the service before it disables it, so a failed stop aborts setup with the start type unchanged. The `sc config ... start= auto` entry runs before `-install`, so a no-password re-run after a failed password write starts the service at once.
 
 ## Post-Completion
 

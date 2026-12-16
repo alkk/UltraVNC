@@ -337,7 +337,7 @@ public:
     void FTDeleteHook(std::string name, bool isDir);
     void FTRenameHook(std::string oldName, std::string newname);
     void SendServerStateUpdate(CARD32 state, CARD32 value);
-	void Record_SendServerStateUpdate(CARD32 state, CARD32 value);
+	void RequestInputStateUpdate();
     void SendKeepAlive(bool bForce = false);
 	void SendMonitorInfo();
     void SendFTProtocolMsg();
@@ -372,9 +372,7 @@ protected:
 	BOOL SendCursorPosUpdate();
 	BOOL SendLastRect(); // Tight
 	void TriggerUpdateThread();
-	CARD32 m_state;
-	CARD32 m_value;
-	bool m_want_update_state; 
+	std::atomic<bool> m_want_update_state{false};
 	int unlockcounter;
 	int filetransferrequestPart1(rfbClientToServerMsg msg, bool fUserOk);	
 	// Specialised client-side UpdateTracker
@@ -633,7 +631,6 @@ protected:
     std::string m_OrigSourceDirectoryName;
     bool        m_wants_ServerStateUpdates;
     bool        m_bClientHasBlockedInput;
-	bool		m_Support_rfbSetServerInput;
     bool        m_wants_KeepAlive;
 	bool		m_session_supported;
 	bool		m_initial_update;

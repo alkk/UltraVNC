@@ -198,8 +198,12 @@ public:
 	void Checkmonitors();
     // 28 Mar 2008 jdp
     void SetBlockInputState(bool newstate);
+	bool TryAcquireBlock();
+	void ReleaseBlock();
+	bool CloseBlockAcquisition();
 	void PreventScreensaver(bool state);
 	bool GetBlockInputState() const { return m_bIsInputDisabledByClient; }
+	bool InputBlockRequested() const;
 	void RefreshLocalInputBlock();
 	void UpdateNativeInputBlock(bool requestedByClient);
 	BOOL InitWindow();
@@ -340,7 +344,6 @@ protected:
 	//BOOL m_grayed;
 	//WORD bk_gamma[3][256];
 	
-	bool InputBlockRequested() const;
 	void PostInputFilterUpdate();
 	void ApplyInputFilterState();
 	void SetInputFilters(bool enabled);
@@ -349,6 +352,10 @@ protected:
 	std::mutex m_nativeInputBlockLock;
 	DWORD m_nativeInputBlockOwner = 0;
 	std::atomic<bool> m_nativeInputBlockActive{false};
+	// Guards only the block owner token: the blank side effects run outside it.
+	std::mutex m_blockOwnerLock;
+	bool m_blockOwned = false;
+	bool m_blockAcquisitionClosed = false;
 
 	HANDLE InitWindowThreadh;
 	void StopInitWindowthread();

@@ -281,10 +281,10 @@ void SettingsManager::setDefaults()
 	m_pref_allowshutdown = TRUE;
 	m_pref_ftTimeout = FT_RECV_TIMEOUT;
 	m_pref_keepAliveInterval = KEEPALIVE_INTERVAL;
-	m_pref_IdleInputTimeout = 0;
+	m_pref_IdleInputTimeout = 300;
 	m_pref_Primary = true;
 	m_pref_Secondary = false;
-	m_pref_AutoPortSelect = TRUE;
+	m_pref_AutoPortSelect = FALSE;
 	m_pref_PortNumber = RFB_PORT_OFFSET;
 	m_pref_EnableConnection = TRUE;
 
@@ -315,11 +315,12 @@ void SettingsManager::setDefaults()
 	m_pref_fUseBridge = TRUE;
 	m_pref_allowproperties = TRUE;
 	m_pref_allowInjection = FALSE;
-	m_pref_EnableFileTransfer = TRUE;
+	m_pref_EnableFileTransfer = FALSE;
 	m_pref_FTUserImpersonation = TRUE;
 	memset(reinterpret_cast<void*>(m_pref_FileTransferRoot), 0, sizeof(m_pref_FileTransferRoot));
 	m_pref_EnableBlankMonitor = TRUE;
 	m_pref_BlankInputsOnly = FALSE;
+	m_pref_BlankOnConnect = TRUE;
 	m_pref_BlankLogo[0] = '\0';
 	m_pref_BlankText[0] = L'\0';
 	m_pref_BlankTextFileSet = false;
@@ -335,9 +336,9 @@ void SettingsManager::setDefaults()
 	m_pref_DisableTrayIcon = false;
 	m_pref_Rdpmode = 0;
 	m_pref_Noscreensaver = 0;
-	m_pref_LoopbackOnly = false;
+	m_pref_LoopbackOnly = true;
 	m_pref_AllowLoopback = true;
-	m_pref_AuthRequired = true;
+	m_pref_AuthRequired = false;
 	m_pref_ConnectPriority = 0;
 
 	m_pref_DebugMode = 0;
@@ -380,11 +381,11 @@ void SettingsManager::load()
 	m_pref_AllowUserSettingsWithPassword = iniFile.ReadInt("admin", "AllowUserSettingsWithPassword", m_pref_AllowUserSettingsWithPassword);
 	m_pref_Rdpmode = iniFile.ReadInt("admin", "rdpmode", m_pref_Rdpmode);
 	m_pref_Noscreensaver = iniFile.ReadInt("admin", "noscreensaver", m_pref_Noscreensaver);
-	m_pref_LoopbackOnly = iniFile.ReadInt("admin", "LoopbackOnly", m_pref_LoopbackOnly);
 	m_pref_Secure = iniFile.ReadInt("admin", "Secure", m_pref_Secure);
 	m_pref_ReverseAuthRequired = iniFile.ReadInt("admin", "ReverseAuthRequired", m_pref_ReverseAuthRequired);
 	m_pref_ipv6_allowed = iniFile.ReadInt("admin", "UseIpv6", m_pref_ipv6_allowed);
 	m_pref_AllowLoopback = iniFile.ReadInt("admin", "AllowLoopback", m_pref_AllowLoopback);
+	setLoopbackOnly(iniFile.ReadInt("admin", "LoopbackOnly", m_pref_LoopbackOnly));
 	m_pref_AuthRequired = iniFile.ReadInt("admin", "AuthRequired", m_pref_AuthRequired);
 	m_pref_ConnectPriority = iniFile.ReadInt("admin", "ConnectPriority", m_pref_ConnectPriority);
 	iniFile.ReadString("admin", "AuthHosts", m_pref_authhosts, 1280);
@@ -413,6 +414,7 @@ void SettingsManager::load()
 	m_pref_FTUserImpersonation = iniFile.ReadInt("admin", "FTUserImpersonation", m_pref_FTUserImpersonation); // sf@2005
 	iniFile.ReadString("admin", "FileTransferRoot", m_pref_FileTransferRoot, sizeof(m_pref_FileTransferRoot));
 	m_pref_EnableBlankMonitor = iniFile.ReadInt("admin", "BlankMonitorEnabled", m_pref_EnableBlankMonitor);
+	m_pref_BlankOnConnect = iniFile.ReadInt("admin", "BlankOnConnect", m_pref_BlankOnConnect);
 	char blankLogo[sizeof(m_pref_BlankLogo)] = {};
 	iniFile.ReadString("admin", "BlankLogo", blankLogo, sizeof(blankLogo));
 	char resolvedBlankLogo[sizeof(m_pref_BlankLogo)] = {};
@@ -529,6 +531,7 @@ void SettingsManager::save()
 	iniFile.WriteInt("admin", "FTUserImpersonation", m_pref_FTUserImpersonation); // sf@2005
 	iniFile.WriteString("admin", "FileTransferRoot", m_pref_FileTransferRoot);
 	iniFile.WriteInt("admin", "BlankMonitorEnabled", m_pref_EnableBlankMonitor);
+	iniFile.WriteInt("admin", "BlankOnConnect", m_pref_BlankOnConnect);
 	iniFile.WriteInt("admin", "BlankInputsOnly", m_pref_BlankInputsOnly); //PGM
 	iniFile.WriteInt("admin", "DefaultScale", m_pref_DefaultScale);
 	iniFile.WriteString("admin", "AuthHosts", m_pref_authhosts);

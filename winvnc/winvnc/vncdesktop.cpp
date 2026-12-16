@@ -1992,27 +1992,44 @@ void vncDesktop::PreventScreensaver(bool state)
 
 void vncDesktop::SetBlockInputState(bool newstate)
 {
-	if (settings->getEnableBlankMonitor())
+	// Undo the blank that was applied: the settings may have changed since.
+	if (newstate ? (settings->getEnableBlankMonitor() && !settings->getBlankInputsOnly()) : blankmonitorstate)
 	{
-		if (!settings->getBlankInputsOnly())
-		{
-			if ((blankmonitorstate == newstate) && (newstate == 1))
-			{
-				m_Black_window_active = layeredWindows->SetBlankMonitor(0, settings->getEnableBlankMonitor(), m_Black_window_active, m_screen_in_powersave, m_hwnd);
-				UpdateCaptureROP();
-				blankmonitorstate = 0;
-			}
-			else
-			{
-				m_Black_window_active = layeredWindows->SetBlankMonitor(newstate, settings->getEnableBlankMonitor(), m_Black_window_active, m_screen_in_powersave, m_hwnd);
-				UpdateCaptureROP();
-				blankmonitorstate = newstate;
-			}
-		}
+		m_Black_window_active = layeredWindows->SetBlankMonitor(newstate, true, m_Black_window_active, m_screen_in_powersave, m_hwnd);
+		UpdateCaptureROP();
+		blankmonitorstate = newstate;
 	}
 
 	m_bIsInputDisabledByClient = newstate;
 	RefreshLocalInputBlock();
+}
+
+bool vncDesktop::TryAcquireBlock()
+{
+	{
+		std::lock_guard<std::mutex> lock(m_blockOwnerLock);
+		if (m_blockOwned || m_blockAcquisitionClosed)
+			return false;
+		m_blockOwned = true;
+	}
+	SetBlockInputState(true);
+	return true;
+}
+
+// Only the owner's thread can release its native block.
+void vncDesktop::ReleaseBlock()
+{
+	UpdateNativeInputBlock(false);
+	SetBlockInputState(false);
+	std::lock_guard<std::mutex> lock(m_blockOwnerLock);
+	m_blockOwned = false;
+}
+
+bool vncDesktop::CloseBlockAcquisition()
+{
+	std::lock_guard<std::mutex> lock(m_blockOwnerLock);
+	m_blockAcquisitionClosed = true;
+	return m_blockOwned;
 }
 
 bool vncDesktop::InputBlockRequested() const
@@ -2023,7 +2040,7 @@ bool vncDesktop::InputBlockRequested() const
 void vncDesktop::RefreshLocalInputBlock()
 {
 	PostInputFilterUpdate();
-	m_server->NotifyClients_StateChange(rfbServerRemoteInputsState, !InputBlockRequested());
+	m_server->NotifyClients_InputStateChange();
 }
 
 void vncDesktop::UpdateNativeInputBlock(bool requestedByClient)
