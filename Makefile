@@ -96,14 +96,14 @@ CMAKE_CROSS := $(CMAKE_COMMON) \
 	-DCMAKE_PREFIX_PATH=$(NDEPS) \
 	-DCMAKE_FIND_ROOT_PATH=$(NDEPS)
 
-# $(call fetch,name,url,sha256) -> unpacked source in $(DEPSRC)/name
+# $(call fetch,name,url,sha256[,extra tar options]) -> unpacked source in $(DEPSRC)/name
 define fetch
 	@mkdir -p $(DL) $(DEPSRC)
 	@test -f $(DL)/$(notdir $(2)) || curl -fL -o $(DL)/$(notdir $(2)).part $(2)
 	@test ! -f $(DL)/$(notdir $(2)).part || mv $(DL)/$(notdir $(2)).part $(DL)/$(notdir $(2))
 	@echo "$(3)  $(DL)/$(notdir $(2))" | $(SHA256SUM) -c -
 	rm -rf $(DEPSRC)/$(1) && mkdir -p $(DEPSRC)/$(1)
-	tar -xzf $(DL)/$(notdir $(2)) -C $(DEPSRC)/$(1) --strip-components=1
+	tar -xzf $(DL)/$(notdir $(2)) -C $(DEPSRC)/$(1) --strip-components=1 $(4)
 endef
 
 # $(call cmake_dep,name,source subdir,options)
@@ -120,8 +120,9 @@ $(DEPS)/lib/libz.a:
 	cp $(DEPSRC)/zlib/zlib.h $(DEPSRC)/zlib/zconf.h $(DEPS)/include/
 	cp $(DEPSRC)/zlib/libz.a $(DEPS)/lib/
 
+# MSYS2 tar cannot create the symlinks in tests/cli-tests, which the build does not use.
 $(DEPS)/lib/libzstd.a:
-	$(call fetch,zstd,$(ZSTD_URL),$(ZSTD_SHA))
+	$(call fetch,zstd,$(ZSTD_URL),$(ZSTD_SHA),--exclude='*/tests/cli-tests')
 	$(call cmake_dep,zstd,build/cmake,$(ZSTD_OPTS))
 
 $(DEPS)/lib/libjpeg.a:
