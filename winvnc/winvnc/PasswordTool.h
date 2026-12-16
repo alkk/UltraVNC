@@ -7,4 +7,4 @@ void vncSetMachineKey();
 
 // nxvnc.exe -setpasswd [<password>|-random]: writes the full-access password
 // to the INI the service reads. Returns the process exit code.
-int RunSetPasswd(const char* appFolder, const char* password);
+int RunSetPasswd(const char* password);

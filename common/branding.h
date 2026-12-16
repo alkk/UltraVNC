@@ -6,7 +6,6 @@
 #define NXVNC_PRODUCT_FOLDER "VNC Server"
 #define NXVNC_INI_NAME "nxvnc.ini"
 #define NXVNC_INI_SECTION "nxvnc"
-#define NXVNC_PORTABLE_MARKER "nxvnc.portable"
 
 #define NXVNC_PRODUCT_NAME "NetXMS VNC Server"
 #define NXVNC_SERVICE_NAME "nxvnc"

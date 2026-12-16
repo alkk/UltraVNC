@@ -11,7 +11,6 @@ struct ConfigLocation
 };
 
 bool IsReadableFile(const char* path);
-bool IsPortableMode(const char* appFolder);
 
 // <csidl folder>\NetXMS\VNC Server; touches nothing on disk.
 ConfigLocation GetConfigLocation(int csidl);

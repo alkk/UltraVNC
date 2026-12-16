@@ -16,14 +16,6 @@ bool IsReadableFile(const char* path)
 	return true;
 }
 
-bool IsPortableMode(const char* appFolder)
-{
-	char marker[MAX_PATH];
-	if (_snprintf_s(marker, sizeof(marker), _TRUNCATE, "%s\\%s", appFolder, NXVNC_PORTABLE_MARKER) < 0)
-		return false;
-	return IsReadableFile(marker);
-}
-
 ConfigLocation GetConfigLocation(int csidl)
 {
 	ConfigLocation loc{};

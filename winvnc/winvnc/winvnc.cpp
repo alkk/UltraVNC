@@ -189,48 +189,39 @@ bool extractConfig(char* szCmdLine)
 		i++;
 	}
 	if (strlen(configFile) == 0) {
-		if (IsPortableMode(winvncFolder)) {
-			strcpy_s(configFile, winvncFolder);
-			strcat_s(configFile, "\\");
-			strcat_s(configFile, INIFILE_NAME);
+		// Admin or service: the shared ProgramData config.
+		// Non-admin: the per-user LocalAppData config, else the shared one read-only.
+		ConfigLocation shared = GetConfigLocation(CSIDL_COMMON_APPDATA);
+		if (shared.ini[0] == '\0') {
+			vnclog.Print(LL_LOGSCREEN, "Cannot resolve the shared config path");
+			return false;
+		}
+		bool isAdmin = Credentials::RunningAsAdministrator(false);
+
+		if (isAdmin || isServiceMode) {
+			if (!IsReadableFile(shared.ini)) {
+				vnclog.Print(LL_LOGSCREEN, "No config found, creating shared config: %s", shared.ini);
+				if (!CreateSharedConfigFolder())
+					vnclog.Print(LL_LOGSCREEN, "Warning: Failed to create config folder: %s (error %lu)", shared.folder, GetLastError());
+			}
+			strcpy_s(configFile, shared.ini);
+			vnclog.Print(LL_LOGSCREEN, "Using shared config: %s", configFile);
 			showSettings = true;
-			vnclog.Print(LL_LOGSCREEN, "Portable mode: Using config file: %s", configFile);
 		}
 		else {
-			// Admin or service: the shared ProgramData config.
-			// Non-admin: the per-user LocalAppData config, else the shared one read-only.
-			ConfigLocation shared = GetConfigLocation(CSIDL_COMMON_APPDATA);
-			if (shared.ini[0] == '\0') {
-				vnclog.Print(LL_LOGSCREEN, "Cannot resolve the shared config path");
-				return false;
-			}
-			bool isAdmin = Credentials::RunningAsAdministrator(false);
-
-			if (isAdmin || isServiceMode) {
-				if (!IsReadableFile(shared.ini)) {
-					vnclog.Print(LL_LOGSCREEN, "No config found, creating shared config: %s", shared.ini);
-					if (!CreateSharedConfigFolder())
-						vnclog.Print(LL_LOGSCREEN, "Warning: Failed to create config folder: %s (error %lu)", shared.folder, GetLastError());
-				}
-				strcpy_s(configFile, shared.ini);
-				vnclog.Print(LL_LOGSCREEN, "Using shared config: %s", configFile);
+			ConfigLocation user = GetConfigLocation(CSIDL_LOCAL_APPDATA);
+			if (IsReadableFile(user.ini)) {
+				strcpy_s(configFile, user.ini);
 				showSettings = true;
+				vnclog.Print(LL_LOGSCREEN, "Using user config: %s", configFile);
 			}
 			else {
-				ConfigLocation user = GetConfigLocation(CSIDL_LOCAL_APPDATA);
-				if (IsReadableFile(user.ini)) {
-					strcpy_s(configFile, user.ini);
-					showSettings = true;
-					vnclog.Print(LL_LOGSCREEN, "Using user config: %s", configFile);
-				}
-				else {
-					if (IsReadableFile(shared.ini))
-						vnclog.Print(LL_LOGSCREEN, "Using shared config: %s (read-only)", shared.ini);
-					else
-						vnclog.Print(LL_LOGSCREEN, "No config found in ProgramData - an administrator must run nxvnc first");
-					strcpy_s(configFile, shared.ini);
-					showSettings = false;
-				}
+				if (IsReadableFile(shared.ini))
+					vnclog.Print(LL_LOGSCREEN, "Using shared config: %s (read-only)", shared.ini);
+				else
+					vnclog.Print(LL_LOGSCREEN, "No config found in ProgramData - an administrator must run nxvnc first");
+				strcpy_s(configFile, shared.ini);
+				showSettings = false;
 			}
 		}
 	}
@@ -270,9 +261,9 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLine2
 
 	// Installer helpers: exact tokens, case kept, an exit code and no settings singleton.
 	if (__argc >= 2 && strcmp(__argv[1], winvncSetPasswd) == 0) {
-		if (!modulePathOk || __argc > 3)
+		if (__argc > 3)
 			return 1;
-		return RunSetPasswd(winvncFolder, __argc == 3 ? __argv[2] : NULL);
+		return RunSetPasswd(__argc == 3 ? __argv[2] : NULL);
 	}
 	if (__argc >= 2 && strcmp(__argv[1], winvncSoftwarecad) == 0)
 		return __argc == 2 && vncCad::Enable_softwareCAD() ? 0 : 1;

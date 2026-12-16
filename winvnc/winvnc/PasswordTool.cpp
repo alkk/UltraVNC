@@ -104,28 +104,20 @@ static bool FillMissingSlot(IniFile& ini, ReadRecord read, WriteRecord write, bo
 	return (ini.*write)(record);
 }
 
-int RunSetPasswd(const char* appFolder, const char* password)
+int RunSetPasswd(const char* password)
 {
 	bool random = password == NULL || password[0] == '\0' || strcmp(password, "-random") == 0;
 	if (!random && !IsValidPassword(password))
 		return 1;
 
-	char iniPath[MAX_PATH];
-	if (IsPortableMode(appFolder)) {
-		if (_snprintf_s(iniPath, sizeof(iniPath), _TRUNCATE, "%s\\%s", appFolder, INIFILE_NAME) < 0)
-			return 1;
-	}
-	else {
-		ConfigLocation shared = GetConfigLocation(CSIDL_COMMON_APPDATA);
-		if (shared.ini[0] == '\0')
-			return 1;
-		if (!IsReadableFile(shared.ini) && !CreateSharedConfigFolder())
-			return 1;
-		strcpy_s(iniPath, shared.ini);
-	}
+	ConfigLocation shared = GetConfigLocation(CSIDL_COMMON_APPDATA);
+	if (shared.ini[0] == '\0')
+		return 1;
+	if (!IsReadableFile(shared.ini) && !CreateSharedConfigFolder())
+		return 1;
 
 	IniFile ini;
-	ini.setIniFile(iniPath);
+	ini.setIniFile(shared.ini);
 	bool secure = ini.ReadInt("admin", "Secure", 0) != 0;
 	if (secure)
 		vncSetMachineKey();

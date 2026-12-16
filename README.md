@@ -24,6 +24,14 @@ Setup installs the `nxvnc` service in `%ProgramFiles%\NetXMS\VNC Server` and kee
 
 For unattended installation, run the setup executable with `/VERYSILENT /SUPPRESSMSGBOXES`. Use `/setpasswd=<password>` to supply a full-access password of 1–8 printable ASCII characters. Double quotes, a trailing backslash, and the reserved value `-random` are excluded. If omitted or empty, setup generates a password for each missing slot. Setup runs `nxvnc.exe -softwarecad`, `nxvnc.exe -setpasswd`, and `nxvnc.exe -install` in that order. The first two switches return an exit code when invoked directly.
 
+## Configuration
+
+`nxvnc.exe` selects its settings file in this order:
+
+1. The file given with `-config <file>`.
+2. For a user without administrator rights, `%LOCALAPPDATA%\NetXMS\VNC Server\nxvnc.ini` when it is readable.
+3. `%ProgramData%\NetXMS\VNC Server\nxvnc.ini`. The service and administrators use this file. Setup creates it with `-setpasswd`, and an administrator can change it in the settings dialog. Other users can only read it, and the Properties item in the tray menu is greyed out for them.
+
 ## License
 
 NetXMS VNC Server is distributed under the GNU General Public License, version 3 or later, the same as UltraVNC. [License](LICENSE)

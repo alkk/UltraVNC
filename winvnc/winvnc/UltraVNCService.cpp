@@ -46,28 +46,14 @@ char UltraVNCService::configfilename[MAX_PATH] = "";
 char UltraVNCService::inifile[MAX_PATH] = "";
 IniFile UltraVNCService::iniFileService;
 
-void GetServiceExecutablePath(char* path, size_t size) {
-	if (GetModuleFileName(NULL, path, static_cast<DWORD>(size)))
-	{
-		char* p = strrchr(path, '\\');
-		if (p) *p = '\0';
-	}
-	else
-		path[0] = '\0';
-}
-
 static DWORD SelectServiceIni(char* inifile, size_t size, const char* configfilename)
 {
-	char installFolder[MAX_PATH]{};
-	GetServiceExecutablePath(installFolder, MAX_PATH);
-	bool portable = IsPortableMode(installFolder);
 	ConfigLocation shared = GetConfigLocation(CSIDL_COMMON_APPDATA);
-	const char* folder = portable ? installFolder : shared.folder;
-	if (folder[0] == '\0')
+	if (shared.folder[0] == '\0')
 		return ERROR_PATH_NOT_FOUND;
-	if (_snprintf_s(inifile, size, _TRUNCATE, "%s\\%s", folder, configfilename) < 0)
+	if (_snprintf_s(inifile, size, _TRUNCATE, "%s\\%s", shared.folder, configfilename) < 0)
 		return ERROR_FILENAME_EXCED_RANGE;
-	if (!portable && !IsReadableFile(inifile) && !CreateSharedConfigFolder())
+	if (!IsReadableFile(inifile) && !CreateSharedConfigFolder())
 		return GetLastError();
 	return NO_ERROR;
 }
