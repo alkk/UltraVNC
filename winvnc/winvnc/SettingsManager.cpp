@@ -103,7 +103,8 @@ namespace {
 
 	// Rejects instead of truncating, so the text never ends inside a UTF-8 sequence.
 	// Paths in the log lines are capped: vnclog formats into 1024 chars and leaves a longer line unterminated.
-	void ReadBlankTextFile(const char* iniPath, const char* rawPath, wchar_t* text, size_t textSize)
+	// False when the file is set but cannot be used; the text is then empty.
+	bool ReadBlankTextFile(const char* iniPath, const char* rawPath, wchar_t* text, size_t textSize)
 	{
 		text[0] = L'\0';
 
@@ -111,14 +112,14 @@ namespace {
 		ResolveBlankPath(iniPath, rawPath, path, sizeof(path));
 		if (path[0] == '\0') {
 			vnclog.Print(LL_INTERR, VNCLOG("cannot resolve BlankTextFile %.900s\n"), rawPath);
-			return;
+			return false;
 		}
 
 		HANDLE file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
 			OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
 		if (file == INVALID_HANDLE_VALUE) {
 			vnclog.Print(LL_INTERR, VNCLOG("cannot open BlankTextFile %.900s (error %lu)\n"), path, GetLastError());
-			return;
+			return false;
 		}
 
 		char bytes[kBlankTextFileMaxBytes + 1];
@@ -128,15 +129,15 @@ namespace {
 		CloseHandle(file);
 		if (!readOk) {
 			vnclog.Print(LL_INTERR, VNCLOG("cannot read BlankTextFile %.900s (error %lu)\n"), path, readError);
-			return;
+			return false;
 		}
 		if (length > kBlankTextFileMaxBytes) {
 			vnclog.Print(LL_INTERR, VNCLOG("BlankTextFile %.900s is larger than %lu bytes\n"), path, kBlankTextFileMaxBytes);
-			return;
+			return false;
 		}
 		if (memchr(bytes, 0, length) != NULL) {
 			vnclog.Print(LL_INTERR, VNCLOG("BlankTextFile %.900s contains a zero byte\n"), path);
-			return;
+			return false;
 		}
 
 		const char* utf8 = bytes;
@@ -145,7 +146,7 @@ namespace {
 			length -= 3;
 		}
 		if (length == 0)
-			return;
+			return true;
 
 		int count = MultiByteToWideChar(CP_UTF8, 0, utf8, static_cast<int>(length), text, static_cast<int>(textSize - 1));
 		text[count] = L'\0';
@@ -158,6 +159,18 @@ namespace {
 		if (destination != text && destination[-1] == L'\n')
 			destination--;
 		*destination = L'\0';
+		return true;
+	}
+
+	// Saving text to such a BlankTextFile would replace the settings.
+	bool IsIniFile(const char* iniPath, const char* rawPath)
+	{
+		char textPath[MAX_PATH * 4], fullText[MAX_PATH * 4], fullIni[MAX_PATH * 4];
+		ResolveBlankPath(iniPath, rawPath, textPath, sizeof(textPath));
+		return textPath[0] != '\0' &&
+			GetFullPathNameA(textPath, sizeof(fullText), fullText, NULL) &&
+			GetFullPathNameA(iniPath, sizeof(fullIni), fullIni, NULL) &&
+			_stricmp(fullText, fullIni) == 0;
 	}
 
 	void FormatBlankColor(COLORREF color, char* value, size_t valueSize)
@@ -165,8 +178,10 @@ namespace {
 		sprintf_s(value, valueSize, "%02X%02X%02X", GetRValue(color), GetGValue(color), GetBValue(color));
 	}
 
-	// Lines end in CRLF so the file reads well in Notepad; ReadBlankTextFile drops the CR.
-	DWORD WriteBlankTextFile(const char* path, const wchar_t* text)
+	// Lines end in CRLF so the file reads well in Notepad; ReadBlankTextFile drops the CR
+	// and one final line break, which the extra CRLF here gives back.
+	// The text goes to a temporary file next to path, renamed by the caller.
+	DWORD StageBlankTextFile(const char* path, const wchar_t* text, char* temporary)
 	{
 		std::wstring lines;
 		for (const wchar_t* c = text; *c != L'\0'; c++) {
@@ -174,6 +189,8 @@ namespace {
 				lines += L'\r';
 			lines += *c;
 		}
+		if (!lines.empty() && lines.back() == L'\n')
+			lines += L"\r\n";
 		std::string utf8;
 		if (!lines.empty()) {
 			int size = WideCharToMultiByte(CP_UTF8, 0, lines.data(), (int)lines.size(), NULL, 0, NULL, NULL);
@@ -193,7 +210,6 @@ namespace {
 		if (length >= sizeof(directory) || !name)
 			return ERROR_INVALID_NAME;
 		*name = '\0';
-		char temporary[MAX_PATH];
 		if (!GetTempFileNameA(directory, "nxv", 0, temporary))
 			return GetLastError();
 		HANDLE file = CreateFileA(temporary, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
@@ -203,10 +219,6 @@ namespace {
 		DWORD error = ok ? ERROR_SUCCESS : GetLastError();
 		if (file != INVALID_HANDLE_VALUE)
 			CloseHandle(file);
-		if (ok && !MoveFileExA(temporary, path, MOVEFILE_REPLACE_EXISTING)) {
-			ok = false;
-			error = GetLastError();
-		}
 		if (!ok)
 			DeleteFileA(temporary);
 		return ok ? ERROR_SUCCESS : (error ? error : ERROR_WRITE_FAULT);
@@ -301,6 +313,7 @@ void SettingsManager::setDefaults()
 	m_pref_BlankTextFileSetting[0] = '\0';
 	m_pref_BlankText[0] = L'\0';
 	m_pref_BlankTextFileSet = false;
+	m_pref_BlankTextUnreadable = false;
 	m_pref_BlankBackground = kDefaultBlankBackground;
 	m_pref_BlankTextColor = kDefaultBlankTextColor;
 	strcpy_s(m_pref_BlankFont, "Segoe UI");
@@ -387,7 +400,8 @@ void SettingsManager::load()
 	const bool blankTextFileSet = blankTextFile[0] != '\0';
 	wchar_t blankText[kBlankTextCapacity] = {};
 	if (blankTextFileSet) {
-		ReadBlankTextFile(iniFile.strIniFile, blankTextFile, blankText, _countof(blankText));
+		m_pref_BlankTextUnreadable = !ReadBlankTextFile(iniFile.strIniFile, blankTextFile, blankText, _countof(blankText)) ||
+			IsIniFile(iniFile.strIniFile, blankTextFile);
 	}
 	else {
 		char legacyBlankText[4096] = {};
@@ -405,6 +419,8 @@ void SettingsManager::load()
 	strcpy_s(m_pref_BlankTextFileSetting, blankTextFile);
 	wcscpy_s(m_pref_BlankText, blankText);
 	m_pref_BlankTextFileSet = blankTextFileSet;
+	if (!blankTextFileSet)
+		m_pref_BlankTextUnreadable = false;
 
 	char blankBackground[16] = {};
 	iniFile.ReadString("admin", "BlankBackground", blankBackground, sizeof(blankBackground));
@@ -469,8 +485,9 @@ void SettingsManager::load()
 	iniFile.ReadString("admin", "Language", m_pref_language, 16);
 }
 
-DWORD SettingsManager::save(Changes changes)
+DWORD SettingsManager::save(Changes changes, bool& iniSaved)
 {
+	iniSaved = false;
 	char path[MAX_PATH];
 	char* name = nullptr;
 	DWORD length = GetFullPathNameA(iniFile.strIniFile, MAX_PATH, path, &name);
@@ -489,14 +506,21 @@ DWORD SettingsManager::save(Changes changes)
 		return ERROR_ACCESS_DENIED;
 	}
 
+	// The file on disk decides which text file is in use: another settings window may have set it.
+	IniFile disk;
+	disk.setIniFile(path);
+	char textFile[MAX_PATH * 4] = "";
+	disk.ReadString("admin", "BlankTextFile", textFile, sizeof(textFile));
+	const bool textFileActive = textFile[0] != '\0';
+	if (!textFileActive)
+		strcpy_s(textFile, "blank.txt");
+	char textPath[MAX_PATH * 4] = "";
+	char textTemporary[MAX_PATH] = "";
 	if (changes.blankText) {
-		if (m_pref_BlankTextFileSetting[0] == '\0')
-			strcpy_s(m_pref_BlankTextFileSetting, "blank.txt");
-		char textPath[MAX_PATH * 4];
-		ResolveBlankPath(iniFile.strIniFile, m_pref_BlankTextFileSetting, textPath, sizeof(textPath));
-		if (textPath[0] == '\0')
+		ResolveBlankPath(iniFile.strIniFile, textFile, textPath, sizeof(textPath));
+		if (textPath[0] == '\0' || IsIniFile(path, textFile))
 			return ERROR_INVALID_NAME;
-		DWORD error = WriteBlankTextFile(textPath, m_pref_BlankText);
+		DWORD error = StageBlankTextFile(textPath, m_pref_BlankText, textTemporary);
 		if (error != ERROR_SUCCESS)
 			return error;
 	}
@@ -507,22 +531,46 @@ DWORD SettingsManager::save(Changes changes)
 	strcpy_s(directory, path);
 	directory[name - path] = '\0';
 	char temporary[MAX_PATH];
-	if (!GetTempFileNameA(directory, "nxv", 0, temporary))
-		return GetLastError();
+	if (!GetTempFileNameA(directory, "nxv", 0, temporary)) {
+		DWORD error = GetLastError();
+		if (textTemporary[0])
+			DeleteFileA(textTemporary);
+		return error;
+	}
 
 	IniFile target;
 	target.setIniFile(temporary);
-	if ((!exists || CopyFileA(path, temporary, FALSE)) &&
-		writeSettings(target, changes) &&
-		MoveFileExA(temporary, path, MOVEFILE_REPLACE_EXISTING))
+	bool ok = (!exists || CopyFileA(path, temporary, FALSE)) && writeSettings(target, changes, textFile);
+	// A text file the INI does not use yet is published first, so a failed INI rename changes nothing the
+	// server reads. A file in use goes after the INI: its new text must not go live with the old settings.
+	const bool textFirst = textTemporary[0] && !textFileActive;
+	if (ok && textFirst)
+		ok = MoveFileExA(textTemporary, textPath, MOVEFILE_REPLACE_EXISTING) != FALSE;
+	if (ok)
+		ok = MoveFileExA(temporary, path, MOVEFILE_REPLACE_EXISTING) != FALSE;
+	if (!ok) {
+		DWORD error = GetLastError();
+		DeleteFileA(temporary);
+		if (textTemporary[0])
+			DeleteFileA(textTemporary);
+		return error ? error : ERROR_WRITE_FAULT;
+	}
+	iniSaved = true;
+	if (!textTemporary[0])
 		return ERROR_SUCCESS;
 
-	DWORD error = GetLastError();
-	DeleteFileA(temporary);
-	return error ? error : ERROR_WRITE_FAULT;
+	if (!textFirst && !MoveFileExA(textTemporary, textPath, MOVEFILE_REPLACE_EXISTING)) {
+		DWORD error = GetLastError();
+		DeleteFileA(textTemporary);
+		return error;
+	}
+	strcpy_s(m_pref_BlankTextFileSetting, textFile);
+	m_pref_BlankTextFileSet = true;
+	m_pref_BlankTextUnreadable = false;
+	return ERROR_SUCCESS;
 }
 
-bool SettingsManager::writeSettings(IniFile& target, Changes changes)
+bool SettingsManager::writeSettings(IniFile& target, Changes changes, char* blankTextFile)
 {
 	if (changes.password) {
 		bool ok = isPasswdSet() ? target.WritePassword(m_pref_passwd) : target.ClearPassword();
@@ -536,6 +584,9 @@ bool SettingsManager::writeSettings(IniFile& target, Changes changes)
 	}
 	if (changes.authHosts && !target.WriteString("admin", "AuthHosts", m_pref_authhosts))
 		return false;
+	// Only with new text: another settings window may have set the key since this one loaded.
+	if (changes.blankText && !target.WriteString("admin", "BlankTextFile", blankTextFile))
+		return false;
 
 	char blankBackground[8], blankTextColor[8];
 	FormatBlankColor(m_pref_BlankBackground, blankBackground, sizeof(blankBackground));
@@ -545,7 +596,6 @@ bool SettingsManager::writeSettings(IniFile& target, Changes changes)
 	// (such as FileTransferRoot and the legacy BlankText) stay in the copy.
 	return target.WriteInt("admin", "BlankOnConnect", m_pref_BlankOnConnect) &&
 		target.WriteString("admin", "BlankLogo", m_pref_BlankLogoSetting) &&
-		target.WriteString("admin", "BlankTextFile", m_pref_BlankTextFileSetting) &&
 		target.WriteString("admin", "BlankBackground", blankBackground) &&
 		target.WriteString("admin", "BlankTextColor", blankTextColor) &&
 		target.WriteString("admin", "BlankFont", m_pref_BlankFont) &&

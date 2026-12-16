@@ -38,7 +38,8 @@ private:
 	bool closeWhenApplied = false;
 	// Apply restarted the service and nothing was edited since: OK does not restart it again.
 	bool restarted = false;
-	bool blankTextEdited = false;
+	// The text as the page showed it at load or last save, and as it is now; without CR.
+	std::wstring blankTextBaseline, blankTextValue;
 	COLORREF blankBackground = 0, blankTextColor = 0;
 	HBRUSH backgroundBrush = NULL, textColorBrush = NULL;
 	void initBlankPage(HWND hwnd);

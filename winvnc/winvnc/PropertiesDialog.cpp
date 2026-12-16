@@ -599,7 +599,17 @@ void PropertiesDialog::initBlankPage(HWND hwnd)
 	SendMessage(text, WM_SETFONT, SendMessage(hwnd, WM_GETFONT, 0, 0), FALSE);
 	SetWindowPos(text, placeholder, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 	DestroyWindow(placeholder);
-	SendMessageW(text, EM_SETLIMITTEXT, kBlankTextFileMaxBytes, 0);
+	// One past the limit, so a longer paste is reported at save instead of cut short.
+	SendMessageW(text, EM_SETLIMITTEXT, kBlankTextFileMaxBytes + 1, 0);
+	blankTextBaseline = settings->getBlankText();
+	blankTextValue = blankTextBaseline;
+	if (settings->getBlankTextUnreadable()) {
+		char status[MAX_PATH * 4 + 64];
+		_snprintf_s(status, _TRUNCATE, "Cannot use %s as the text file. Fix BlankTextFile to edit the text here.", settings->getBlankTextFileSetting());
+		SetDlgItemText(hwnd, IDC_BLANK_TEXT_STATUS, status);
+		ShowWindow(GetDlgItem(hwnd, IDC_BLANK_TEXT_STATUS), SW_SHOW);
+		EnableWindow(text, FALSE);
+	}
 	std::wstring lines;
 	for (const wchar_t* c = settings->getBlankText(); *c != L'\0'; c++) {
 		if (*c == L'\n')
@@ -637,17 +647,11 @@ void PropertiesDialog::collectBlankPage(HWND hwnd)
 	settings->setBlankFont(font);
 	settings->setBlankFontSize(GetDlgItemInt(hwnd, IDC_BLANK_FONTSIZE, NULL, FALSE));
 
-	// Compared the way the server reads the file: no CR, no final line break.
 	HWND text = GetDlgItem(hwnd, IDC_BLANK_TEXT);
 	std::wstring value(GetWindowTextLengthW(text) + 1, L'\0');
 	value.resize(GetWindowTextW(text, &value[0], (int)value.size()));
 	value.erase(std::remove(value.begin(), value.end(), L'\r'), value.end());
-	if (!value.empty() && value.back() == L'\n')
-		value.pop_back();
-	if (value != settings->getBlankText()) {
-		settings->setBlankText(value.c_str());
-		blankTextEdited = true;
-	}
+	blankTextValue = value;
 }
 
 HBRUSH PropertiesDialog::swatchBrush(int id)
@@ -784,17 +788,30 @@ bool PropertiesDialog::commit(char* error, size_t errorSize)
 	bool diskSecure = disk.ReadInt("admin", "Secure", FALSE) != 0;
 	changes.password = PreparePassword(stagedPasswd.changed ? stagedPasswd.plain : nullptr, false, disk, diskSecure);
 	changes.viewOnlyPassword = PreparePassword(stagedViewOnly.changed ? stagedViewOnly.plain : nullptr, true, disk, diskSecure);
-	changes.blankText = blankTextEdited;
+	// Against what the page showed, until a save writes the text: undoing an edit after a failed save writes nothing.
+	changes.blankText = blankTextValue != blankTextBaseline;
+	if (changes.blankText) {
+		if (blankTextValue.size() > kBlankTextFileMaxBytes) {
+			_snprintf_s(error, errorSize, _TRUNCATE, "Settings were not saved: the blank-screen text is longer than %lu bytes.",
+				kBlankTextFileMaxBytes);
+			return false;
+		}
+		settings->setBlankText(blankTextValue.c_str());
+	}
 
-	DWORD result = settings->save(changes);
+	bool iniSaved;
+	DWORD result = settings->save(changes, iniSaved);
+	if (iniSaved) {
+		SecureZeroMemory(&stagedPasswd, sizeof(stagedPasswd));
+		SecureZeroMemory(&stagedViewOnly, sizeof(stagedViewOnly));
+		rulesEdited = false;
+	}
 	if (result != ERROR_SUCCESS) {
-		_snprintf_s(error, errorSize, _TRUNCATE, "Settings were not saved: %s.", ErrorText(result).c_str());
+		_snprintf_s(error, errorSize, _TRUNCATE, iniSaved ? "Settings were saved, but the blank-screen text was not: %s."
+			: "Settings were not saved: %s.", ErrorText(result).c_str());
 		return false;
 	}
-	SecureZeroMemory(&stagedPasswd, sizeof(stagedPasswd));
-	SecureZeroMemory(&stagedViewOnly, sizeof(stagedViewOnly));
-	rulesEdited = false;
-	blankTextEdited = false;
+	blankTextBaseline = blankTextValue;
 	return true;
 }
 

@@ -239,6 +239,7 @@
 #define IDC_BLANK_TEXTCOLOR_CHANGE      1363
 #define IDC_BLANK_FONT                  1364
 #define IDC_BLANK_FONTSIZE              1365
+#define IDC_BLANK_TEXT_STATUS           1366
 #define IDC_STATIC_ADMIN                1275
 #define IDC_CLEARPASSWORD               1277
 #define IDC_CHANGEPASSWORDVO            1278
@@ -367,7 +368,7 @@
 #define _APS_3D_CONTROLS                     1
 #define _APS_NEXT_RESOURCE_VALUE        212
 #define _APS_NEXT_COMMAND_VALUE         32906
-#define _APS_NEXT_CONTROL_VALUE         1366
+#define _APS_NEXT_CONTROL_VALUE         1367
 #define _APS_NEXT_SYMED_VALUE           101
 #endif
 #endif

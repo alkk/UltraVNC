@@ -37,7 +37,8 @@ public:
 		bool authHosts = false;
 		bool blankText = false;
 	};
-	DWORD save(Changes changes); // ERROR_SUCCESS or a Win32 error code
+	// ERROR_SUCCESS or a Win32 error code. iniSaved with an error: only the blank-screen text was not saved.
+	DWORD save(Changes changes, bool& iniSaved);
 	static constexpr size_t AuthHostsSize = 1280;
 	BOOL getUseBridge() { return m_pref_fUseBridge; };
 	BOOL getAllowInjection() { return m_pref_allowInjection; };
@@ -58,6 +59,7 @@ public:
 	const char* getBlankLogo() { return m_pref_BlankLogo; };
 	const wchar_t* getBlankText() { return m_pref_BlankText; };
 	bool getBlankTextFileSet() { return m_pref_BlankTextFileSet; };
+	bool getBlankTextUnreadable() { return m_pref_BlankTextUnreadable; };
 	COLORREF getBlankBackground() { return m_pref_BlankBackground; };
 	COLORREF getBlankTextColor() { return m_pref_BlankTextColor; };
 	const char* getBlankFont() { return m_pref_BlankFont; };
@@ -223,7 +225,7 @@ private:
 	SettingsManager();
 	static SettingsManager* s_instance;
 	void setDefaults();
-	bool writeSettings(IniFile& target, Changes changes);
+	bool writeSettings(IniFile& target, Changes changes, char* blankTextFile);
 	IniFile iniFile;
 
 	BOOL	m_pref_fUseBridge;
@@ -269,6 +271,7 @@ private:
 	char m_pref_BlankTextFileSetting[MAX_PATH * 4];
 	wchar_t m_pref_BlankText[kBlankTextCapacity];
 	bool m_pref_BlankTextFileSet;
+	bool m_pref_BlankTextUnreadable;
 	COLORREF m_pref_BlankBackground;
 	COLORREF m_pref_BlankTextColor;
 	char m_pref_BlankFont[LF_FACESIZE];
