@@ -132,8 +132,6 @@ END
 // Cursor
 //
 
-IDC_FINGER              CURSOR                  "res/Finger.cur"
-
 IDC_CURSORBLANK         CURSOR                  "res/cursor5.cur"
 
 IDC_CURSOR9             CURSOR                  "res/cursor9.cur"

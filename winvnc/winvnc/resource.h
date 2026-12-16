@@ -105,7 +105,6 @@
 #define IDC_EMAIL                       1084
 #define IDC_EURO                        1085
 #define IDC_FILETRANSFER                1087
-#define IDC_FINGER                      1088
 #define IDC_FRAME                       1089
 #define IDC_FTUSERIMPERSONATION_CHECK   1090
 #define IDC_GAMMAGRAY                   1091
