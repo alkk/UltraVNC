@@ -1,5 +1,11 @@
 # NetXMS VNC Server
 
+## Project rules
+
+- The public home is `github.com/netxms/vnc-server`. Use it for product links (About box, tray menu, README) and as the issue tracker.
+- MinGW-w64 is the only supported compiler. Do not report a missing MSVC, vcxproj or CMake-MSVC check as an open risk.
+- Only x64 is built today, but keep the 32-bit code (`#ifndef _X64`, `#if !defined(_WIN64)`) in cleanups. It may be needed later. MSVC-only code (`_MSC_VER`, `#pragma comment`) can go.
+
 ## Build and verify
 
 - `make -j8 all` builds both programs. `make server` builds only `nxvnc.exe`, not `nxvnc-settings.exe`.
