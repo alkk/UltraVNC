@@ -107,8 +107,6 @@ VSocket::VSocket()
 	queuebuffersize=0;
 	memset( queuebuffer, 0, sizeof( queuebuffer ) );
 
-	//adzm 2010-08-01
-	m_LastSentTick = 0;
 
 	G_SENDBUFFER= settings->getSENDBUFFER_EX();
 }
@@ -1183,22 +1181,6 @@ VSocket::SetTimeout4(VCard32 msecs)
 	return VTrue;
 }
 
-VBool VSocket::SetSendTimeoutIPV6(VCard32 msecs)
-{
-	if (sock4 != INVALID_SOCKET) SetTimeout4(msecs);
-	if (sock6 != INVALID_SOCKET) SetTimeout6(msecs);
-	return true;
-
-}
-
-VBool VSocket::SetRecvTimeoutIPV6(VCard32 msecs)
-{
-
-	if (sock4 != INVALID_SOCKET) SetTimeout4(msecs);
-	if (sock6 != INVALID_SOCKET) SetTimeout6(msecs);
-	return true;
-}
-
 VBool
 VSocket::SetTimeout6(VCard32 msecs)
 {
@@ -1233,17 +1215,6 @@ VSocket::SetTimeoutIPV4(VCard32 msecs)
 	return VTrue;
 }
 
-VBool VSocket::SetSendTimeoutIPV4(VCard32 msecs)
-{
-    return SetTimeout (msecs);
-}
-
-VBool VSocket::SetRecvTimeoutIPV4(VCard32 msecs)
-{
-    return SetTimeout (msecs);
-}
-
-
 VBool
 VSocket::SetTimeout(VCard32 msecs)
 {
@@ -1251,22 +1222,6 @@ VSocket::SetTimeout(VCard32 msecs)
 		return SetTimeoutIPV6(msecs);
 	else
 		return SetTimeoutIPV4(msecs);
-}
-
-VBool VSocket::SetSendTimeout(VCard32 msecs)
-{
-	if (settings->getIPV6())
-		return SetSendTimeoutIPV6(msecs);
-	else
-		return SetSendTimeoutIPV4(msecs);
-}
-
-VBool VSocket::SetRecvTimeout(VCard32 msecs)
-{
-	if (settings->getIPV6())
-		return SetRecvTimeoutIPV6(msecs);
-	else
-		return SetRecvTimeoutIPV4(msecs);
 }
 ////////////////////////////
 VInt
@@ -1280,8 +1235,6 @@ VSocket::SendIPV6(const char *buff, const VCard bufflen)
 VInt
 VSocket::SendSock(const char *buff, const VCard bufflen, SOCKET allsock)
 {
-	//adzm 2010-08-01
-	m_LastSentTick = GetTickCount();
 
 	unsigned int newsize=queuebuffersize+bufflen;
 	char *buff2;
@@ -1320,8 +1273,6 @@ VSocket::SendSock(const char *buff, const VCard bufflen, SOCKET allsock)
 VInt
 VSocket::SendIPV4(const char *buff, const VCard bufflen)
 {
-	//adzm 2010-08-01
-	m_LastSentTick = GetTickCount();
 
 	unsigned int newsize=queuebuffersize+bufflen;
 	char *buff2;
@@ -1387,8 +1338,6 @@ VSocket::SendQueuedSock(const char *buff, const VCard bufflen, SOCKET allsock)
 	// adzm 2010-09 - flush as soon as we have a full buffer, not if we have exceeded it.
 	if (newsize >= G_SENDBUFFER)
 	{	
-		//adzm 2010-08-01
-		m_LastSentTick = GetTickCount();
 
 		memcpy(queuebuffer+queuebuffersize,buff2,G_SENDBUFFER-queuebuffersize);
 		if (!sendall(allsock,queuebuffer,G_SENDBUFFER,0)) return FALSE;
@@ -1401,8 +1350,6 @@ VSocket::SendQueuedSock(const char *buff, const VCard bufflen, SOCKET allsock)
 		while (bufflen2 >= G_SENDBUFFER)
 		{
 			if (!sendall(allsock,buff2,G_SENDBUFFER,0)) return false;				
-			//adzm 2010-08-01
-			m_LastSentTick = GetTickCount();
 			//	vnclog.Print(LL_SOCKERR, VNCLOG("SEND Q  %i\n") ,G_SENDBUFFER);
 			buff2+=G_SENDBUFFER;
 			bufflen2-=G_SENDBUFFER;
@@ -1424,8 +1371,6 @@ VSocket::SendQueuedIPV4(const char *buff, const VCard bufflen)
 	// adzm 2010-09 - flush as soon as we have a full buffer, not if we have exceeded it.
 	if (newsize >= G_SENDBUFFER)
 	{	
-			//adzm 2010-08-01
-			m_LastSentTick = GetTickCount();
 
 		    memcpy(queuebuffer+queuebuffersize,buff2,G_SENDBUFFER-queuebuffersize);
 			if (!sendall(sock,queuebuffer,G_SENDBUFFER,0)) return FALSE;
@@ -1438,8 +1383,6 @@ VSocket::SendQueuedIPV4(const char *buff, const VCard bufflen)
 			while (bufflen2 >= G_SENDBUFFER)
 			{
 				if (!sendall(sock,buff2,G_SENDBUFFER,0)) return false;				
-				//adzm 2010-08-01
-				m_LastSentTick = GetTickCount();
 			//	vnclog.Print(LL_SOCKERR, VNCLOG("SEND Q  %i\n") ,G_SENDBUFFER);
 				buff2+=G_SENDBUFFER;
 				bufflen2-=G_SENDBUFFER;
@@ -1559,8 +1502,6 @@ VSocket::ClearQueueSock(SOCKET allsock)
 	if (allsock==-1) return VFalse;
 	if (queuebuffersize!=0)
 	{
-		//adzm 2010-08-01
-		m_LastSentTick = GetTickCount();
 		//adzm 2010-09 - return a bool in ClearQueue
 		if (!sendall(allsock,queuebuffer,queuebuffersize,0)) 
 			return VFalse;
@@ -1575,8 +1516,6 @@ VSocket::ClearQueueIPV4()
 	if (sock==-1) return VFalse;
 	if (queuebuffersize!=0)
   {
-	//adzm 2010-08-01
-	m_LastSentTick = GetTickCount();
 	//adzm 2010-09 - return a bool in ClearQueue
 	if (!sendall(sock,queuebuffer,queuebuffersize,0)) 
 		return VFalse;
@@ -1724,51 +1663,6 @@ VSocket::ReadExact(char* buff, const VCard bufflen)
 		return ReadExactIPV6(buff, bufflen);
 	else
 		return ReadExactIPV4(buff, bufflen);
-}
-
-VBool
-VSocket::ReadSelectIPV6(VCard to)
-{
-	if (sock4 != INVALID_SOCKET) return ReadSelectSock(to, sock4);
-	if (sock6 != INVALID_SOCKET) return ReadSelectSock(to, sock6);
-	return false;
-}
-
-VBool
-VSocket::ReadSelectSock(VCard to, SOCKET allsock)
-{
-	fd_set fds;
-	FD_ZERO(&fds);
-	FD_SET((unsigned long)allsock, &fds);
-	struct timeval tv;
-	tv.tv_sec = to / 1000;
-	tv.tv_usec = (to % 1000) * 1000;
-	int rc = select(allsock + 1, &fds, 0, 0, &tv);
-	if (rc>0) return true;
-	return false;
-}
-
-VBool
-VSocket::ReadSelectIPV4(VCard to)
- {
- 	fd_set fds;
- 	FD_ZERO(&fds);
- 	FD_SET((unsigned long)sock,&fds);
-	struct timeval tv;
- 	tv.tv_sec = to/1000;
- 	tv.tv_usec = (to % 1000)*1000;
-    int rc = select((int)(sock+1),&fds,0,0,&tv);
- 	if (rc>0) return true;
- 	return false;
- }
-
-VBool
-VSocket::ReadSelect(VCard to)
-{
-	if (settings->getIPV6())
-		return ReadSelectIPV6(to);
-	else
-		return ReadSelectIPV4(to);
 }
 
 

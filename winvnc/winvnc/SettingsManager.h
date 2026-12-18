@@ -46,9 +46,6 @@ public:
 	BOOL getSecure() { return m_pref_Secure; };
 	char* getService_commandline() { return m_pref_service_commandline; };
 	char* getAccept_reject_mesg() { return m_pref_accept_reject_mesg; };
-	BOOL getEnableFileTransfer() { return m_pref_EnableFileTransfer; };
-	BOOL getFTUserImpersonation() { return m_pref_FTUserImpersonation; };
-	char* getFileTransferRoot() { return m_pref_FileTransferRoot; };
 	BOOL getPrimary() { return m_pref_Primary; };
 	BOOL getSecondary() { return m_pref_Secondary; };
 	void setPrimary(BOOL value) { m_pref_Primary = value;};
@@ -112,7 +109,6 @@ public:
 	BOOL getLoopbackOnly() { return m_pref_LoopbackOnly; };
 	int getConnectPriority() { return m_pref_ConnectPriority; };
 	BOOL getReverseAuthRequired() { return m_pref_ReverseAuthRequired; };
-	int getftTimeout() { return m_pref_ftTimeout; };
 	int getkeepAliveInterval() { return m_pref_keepAliveInterval; };
 	int getIdleInputTimeout() { return m_pref_IdleInputTimeout; };
 	BOOL getQueryIfNoLogon() { return m_pref_QueryIfNoLogon; };
@@ -124,9 +120,6 @@ public:
 	void setSecure(BOOL value) { m_pref_Secure = value; };
 	void setRdpmode(BOOL value) { m_pref_Rdpmode = value; };
 	void setNoScreensaver(BOOL value) { m_pref_Noscreensaver = value; };
-	void setEnableFileTransfer(BOOL value) { m_pref_EnableFileTransfer = value; };
-	void setFTUserImpersonation(BOOL value) { m_pref_FTUserImpersonation = value; };
-	void setFileTransferRoot(char* value) { strcpy_s(m_pref_FileTransferRoot, value); };
 	void setAutoPortSelect(BOOL value) { m_pref_AutoPortSelect = value; };
 	void setPortNumber(LONG port) { m_pref_PortNumber = port; };
 
@@ -185,7 +178,6 @@ public:
 	void setkeepAliveInterval(int secs);
 	void setIdleTimeout(int secs);
 	void setIdleInputTimeout(int secs);
-	void setftTimeout(int value) { m_pref_ftTimeout = value; };
 
 	void EnableServerStateUpdates(bool newstate) { m_pref_fEnableStateUpdates = newstate; }
 	bool DoServerStateUpdates() { return m_pref_fEnableStateUpdates; }
@@ -230,7 +222,6 @@ private:
 
 	BOOL	m_pref_fUseBridge;
 	BOOL	m_pref_allowInjection;
-	int     m_pref_ftTimeout;
 	int     m_pref_keepAliveInterval;
 	int		m_pref_IdleInputTimeout;
 	char m_pref_service_commandline[1024];
@@ -260,9 +251,6 @@ private:
 	BOOL m_pref_ForceCursorShape;
 	BOOL m_pref_EnableUnicodeInput;
 	BOOL m_pref_clearconsole;
-	BOOL m_pref_EnableFileTransfer;
-	BOOL m_pref_FTUserImpersonation;
-	char m_pref_FileTransferRoot[MAX_PATH * 4];
 	BOOL m_pref_EnableBlankMonitor;
 	BOOL m_pref_BlankInputsOnly;
 	BOOL m_pref_BlankOnConnect;

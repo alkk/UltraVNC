@@ -33,7 +33,7 @@ extern char configFile[MAX_PATH];
 // comctl32 does not publish the ID of the property sheet's Apply button.
 static const int ApplyButton = 0x3021;
 
-static const WORD PageTemplates[] = { IDD_FORM_AUTHENTICATION, IDD_FORM_Incoming, IDD_FORM_input_FT,
+static const WORD PageTemplates[] = { IDD_FORM_AUTHENTICATION, IDD_FORM_Incoming, IDD_FORM_input,
 	IDD_FORM_Misc, IDD_FORM_Blank, IDD_FORM_Notifications, IDD_FORM_Network, IDD_FORM_Rules, IDD_FORM_Log };
 static const int PageCount = _countof(PageTemplates);
 static const int RestartCheckbox = 100;
@@ -206,12 +206,6 @@ void PropertiesDialog::DlgInitDialog(HWND hwnd)
 		SetDlgItemInt(hwnd, IDC_PORTRFB, port_rfb, FALSE);
 		EnableWindow(GetDlgItem(hwnd, IDC_PORTRFB), bConnectSock && !bAutoPort);
 	}
-
-	if (GetDlgItem(hwnd, IDC_FILETRANSFER))
-		SendMessage(GetDlgItem(hwnd, IDC_FILETRANSFER), BM_SETCHECK, settings->getEnableFileTransfer(), 0);
-
-	if (GetDlgItem(hwnd, IDC_FTUSERIMPERSONATION_CHECK))
-		SendMessage(GetDlgItem(hwnd, IDC_FTUSERIMPERSONATION_CHECK), BM_SETCHECK, settings->getFTUserImpersonation(), 0);
 
 	if (GetDlgItem(hwnd, IDC_BLANK)) {
 		SendMessage(GetDlgItem(hwnd, IDC_BLANK), BM_SETCHECK, settings->getEnableBlankMonitor(), 0);
@@ -1356,16 +1350,6 @@ void PropertiesDialog::collectTab(HWND hwnd)
 		else if (SendMessage(GetDlgItem(hwnd, IDC_MV4), BM_GETCHECK, 0, 0) == BST_CHECKED) {
 			settings->setConnectPriority(3);
 		}
-	}
-
-	if (GetDlgItem(hwnd, IDC_FILETRANSFER)) {
-		HWND hFileTransfer = GetDlgItem(hwnd, IDC_FILETRANSFER);
-		settings->setEnableFileTransfer(SendMessage(hFileTransfer, BM_GETCHECK, 0, 0) == BST_CHECKED);
-	}
-
-	if (GetDlgItem(hwnd, IDC_FTUSERIMPERSONATION_CHECK)) {
-		HWND hFileTransferUserImp = GetDlgItem(hwnd, IDC_FTUSERIMPERSONATION_CHECK);
-		settings->setFTUserImpersonation(SendMessage(hFileTransferUserImp, BM_GETCHECK, 0, 0) == BST_CHECKED);
 	}
 
 	if (GetDlgItem(hwnd, IDC_BLANK)) {

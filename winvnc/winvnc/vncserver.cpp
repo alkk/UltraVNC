@@ -610,18 +610,6 @@ bool vncServer::IsEncoderSet()
 	return false;
 }
 
-bool vncServer::IsThereFileTransBusy(bool includeSession)
-{
-	vncClientList::iterator i;
-	omni_mutex_lock l(m_clientsLock, 26);
-	for (i = m_authClients.begin(); i != m_authClients.end(); i++) {
-		if (GetClient(*i)->IsFileTransBusy(includeSession)) {
-			return true;
-		}
-	}
-	return false;
-}
-
 void
 vncServer::KillUnauthClients()
 {
@@ -1524,15 +1512,6 @@ vncServer::SetHasMouse()
 		else
 			GetClient(*i)->SetHasMouse(false);
 	}
-}
-
-bool vncServer::IsClient(vncClient* pClient)
-{
-	vncClientList::iterator i;
-	for (i = m_authClients.begin(); i != m_authClients.end(); i++)
-		if (GetClient(*i) == pClient) return true;
-
-	return false;
 }
 
 DWORD WINAPI retryThread(LPVOID lpParam)

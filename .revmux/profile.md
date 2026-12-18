@@ -9,7 +9,7 @@
 - Screen capture: in-process DXGI Desktop Duplication (`DxgiSource`), with GDI polling (`GdiSource`) as the
   fallback. Both are `CaptureSource`s on the desktop thread. No mirror driver, hooks DLL or virtual display.
 - Installer: `installer/nxvnc.iss` (Inno Setup, `make installer` on Windows), with optional site files in `installer/bundle/`.
-- `make test` runs the capture geometry and host rule tests in C++17 on the build host.
+- `make test` runs the capture geometry, host rule and file transfer refusal tests in C++17 on the build host.
   `make clipboard-test` builds a manual Windows test. Most behaviour needs a Windows smoke test.
 
 ## What a real failure looks like
@@ -42,6 +42,6 @@
   IPC names, `nxvnc.*` window messages. Source files, dirs, classes and resource IDs keep their upstream names
   (`winvnc/`, `UltraVNCService.*`, `IDI_WINVNC`) so upstream fixes can be cherry-picked.
 - Viewer-protocol names stay: `!UVNCDIR-`, `!UVNCPFT-`, the Ultra encodings and `rfbUltraVNC*` constants.
-- `-sc_exit`/`-sc_prompt` stay without SC_20. Text chat, file transfer and the session list stay for now.
+- `-sc_exit`/`-sc_prompt` stay without SC_20. The session list stays for now.
 - One commit for each change directly on `main`. Plans in `docs/plans/completed/` are never edited.
 - Comments only where something is unexpected; missing comments are not a finding.

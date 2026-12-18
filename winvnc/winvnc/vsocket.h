@@ -159,14 +159,8 @@ public:
   // SetTimeout
   //        Sets the socket timeout on reads and writes.
 
-  VBool SetSendTimeout(VCard32 msecs);// IPv6 IPv4
-  VBool SetRecvTimeout(VCard32 msecs);// IPv6 IPv4
   VBool SetTimeout(VCard32 msecs);// IPv6 IPv4
-  VBool SetSendTimeoutIPV6(VCard32 msecs);// IPv6 IPv4
-  VBool SetRecvTimeoutIPV6(VCard32 msecs);// IPv6 IPv4
   VBool SetTimeoutIPV6(VCard32 msecs);// IPv6 IPv4
-  VBool SetSendTimeoutIPV4(VCard32 msecs);// IPv6 IPv4
-  VBool SetRecvTimeoutIPV4(VCard32 msecs);// IPv6 IPv4
   VBool SetTimeoutIPV4(VCard32 msecs);// IPv6 IPv4
 
 
@@ -188,9 +182,6 @@ public:
 
 
  
-  VBool ReadSelect(VCard to);
-  VBool ReadSelectIPV4(VCard to);
-  VBool ReadSelectIPV6(VCard to);
   VInt Send(const char *buff, const VCard bufflen);
   VInt SendIPV6(const char* buff, const VCard bufflen);
   VInt SendIPV4(const char* buff, const VCard bufflen);
@@ -213,7 +204,6 @@ public:
   VBool ClearQueueIPV6();
   VBool ClearQueueIPV4();
 
-  VBool ReadSelectSock(VCard to , SOCKET allsock);
   VInt SendSock(const char *buff, const VCard bufflen, SOCKET allsock);
   VInt SendQueuedSock(const char *buff, const VCard bufflen, SOCKET allsock);
   VInt ReadSock(char *buff, const VCard bufflen, SOCKET allsock);
@@ -222,8 +212,6 @@ public:
   VBool ReadExactSock(char *buff, const VCard bufflen, SOCKET allsock);
   VBool ClearQueueSock(SOCKET allsock);
 
-  //adzm 2010-08-01
-  DWORD GetLastSentTick() { return m_LastSentTick; };
   ////////////////////////////
   // Internal structures
 protected:
@@ -232,9 +220,6 @@ protected:
     SOCKET sock6;
     SOCKET sock;
 
-
-  //adzm 2010-08-01
-  DWORD m_LastSentTick;
 
   char queuebuffer[9000];
   DWORD queuebuffersize;

@@ -9,11 +9,11 @@ Report issues at [github.com/netxms/vnc-server](https://github.com/netxms/vnc-se
 ## Differences from UltraVNC
 
 - **Server only.** The viewer, the repeater, the single-click server (SC) and the HTTP server with noVNC are removed.
-- **Smaller attack surface.** MS-Logon, the DSM encryption plugin loader, SchannelTLS, the UDP echo listener, text chat and portable mode are removed.
+- **Smaller attack surface.** MS-Logon, the DSM encryption plugin loader, SchannelTLS, the UDP echo listener, text chat, file uploads and downloads, and portable mode are removed.
 - **One screen capture path.** The server captures with in-process DXGI Desktop Duplication and uses GDI polling as the fallback. The mirror drivers, the hooks, the external `ddengine64.dll` and the virtual display are removed.
 - **Blank screen.** The server can blank the screen when a viewer connects. The blank screen can show a logo and text in any script, including right-to-left text.
 - **Separate settings app.** An elevated app edits the settings. The service worker that runs as SYSTEM has no settings window. The app applies new settings without stopping the service.
-- **Safe defaults.** A clean install listens on loopback only, uses port 5900 and disables file transfer.
+- **Safe defaults.** A clean install listens on port 5900 on the loopback interface only.
 - **MinGW build.** The server builds with MinGW-w64 only, on Windows or as a cross-build on macOS. The dependencies are linked statically.
 
 ## Install
@@ -44,7 +44,6 @@ These `[admin]` values apply to a clean install and to any keys missing from an 
 | Listen on loopback only | `LoopbackOnly=1` |
 | Allow passwordless connections when no password is configured | `AuthRequired=0` |
 | Use TCP port 5900 | `AutoPortSelect=0`, `PortNumber=5900` |
-| Disable file transfer | `FileTransferEnabled=0` |
 | Request a five-minute idle-input timeout from compatible viewers | `IdleInputTimeout=300` |
 
 ### Blank screen
@@ -74,7 +73,7 @@ pacman -S make git mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w
 ```
 
 - `make` downloads and builds the static dependencies and produces `nxvnc.exe` and `nxvnc-settings.exe` in `build/mingw64/`.
-- `make test` builds and runs the capture geometry and host rule tests with the build host's C++17 compiler.
+- `make test` builds and runs the capture geometry, host rule and file transfer refusal tests with the build host's C++17 compiler.
 - `make clipboard-test` builds `tests/clipboard.exe`. Run it on Windows to check the extended clipboard wire format.
 
 ### Build the installer

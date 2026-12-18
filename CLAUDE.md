@@ -10,7 +10,7 @@
 
 - `make -j8 all` builds both programs. `make server` builds only `nxvnc.exe`, not `nxvnc-settings.exe`.
 - The Makefile compiles with `-w`. To see warnings, run the compile line for the changed file again with `-Wall -Wextra -fsyntax-only` and without `-w`.
-- `make test` runs on the build host and covers only capture geometry and host rules. Check UI changes on a Windows machine.
+- `make test` runs on the build host and covers only capture geometry, host rules and the file transfer refusal. Check UI changes on a Windows machine.
 
 ## Settings app
 

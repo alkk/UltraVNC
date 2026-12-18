@@ -209,7 +209,6 @@ public:
 	virtual bool IsThereAUltraEncodingClient();
 	virtual bool IsThereAUltra2EncodingClient();
 	virtual bool IsEncoderSet();
-	virtual bool IsThereFileTransBusy(bool includeSession = true);
 
 
 	// sf@2003 - AutoReconnect
@@ -234,7 +233,6 @@ public:
 	virtual void Clear_Update_Tracker();
 	virtual void UpdateCursorShape();
 
-	bool IsClient(vncClient* pClient);
 
     void NotifyClients_InputStateChange();
 

@@ -271,7 +271,6 @@ void SettingsManager::setDefaults()
 
 	m_pref_fUseBridge = TRUE;
 	m_pref_allowInjection = FALSE;
-	m_pref_ftTimeout = FT_RECV_TIMEOUT;
 	m_pref_keepAliveInterval = KEEPALIVE_INTERVAL;
 	m_pref_IdleInputTimeout = 300;
 	m_pref_Primary = true;
@@ -302,9 +301,6 @@ void SettingsManager::setDefaults()
 	m_pref_RemoveWallpaper = TRUE;
 	m_pref_RemoveEffects = FALSE;
 	m_pref_RemoveFontSmoothing = FALSE;
-	m_pref_EnableFileTransfer = FALSE;
-	m_pref_FTUserImpersonation = TRUE;
-	memset(reinterpret_cast<void*>(m_pref_FileTransferRoot), 0, sizeof(m_pref_FileTransferRoot));
 	m_pref_EnableBlankMonitor = TRUE;
 	m_pref_BlankInputsOnly = FALSE;
 	m_pref_BlankOnConnect = TRUE;
@@ -333,8 +329,6 @@ void SettingsManager::setDefaults()
 	m_pref_DebugMode = 0;
 	memset(reinterpret_cast<void*>(m_pref_DebugPath), 0, sizeof(m_pref_DebugPath));
 	m_pref_DebugLevel = 0;
-	// ethernet packet 1500 - 40 tcp/ip header - 8 PPPoE info
-	// Increased from 1452 to 8192 for better file transfer throughput on fast networks
 	G_SENDBUFFER_EX = 8192;
 
 	m_pref_fEnableStateUpdates = false;
@@ -373,21 +367,13 @@ void SettingsManager::load()
 	iniFile.ReadString("admin", "AuthHosts", m_pref_authhosts, sizeof(m_pref_authhosts));
 	m_pref_fUseBridge = iniFile.ReadInt("admin", "UseBridge", m_pref_fUseBridge);
 	m_pref_allowInjection = iniFile.ReadInt("admin", "AllowInjection", m_pref_allowInjection);
-	m_pref_ftTimeout = iniFile.ReadInt("admin", "FileTransferTimeout", m_pref_ftTimeout);
-	if (m_pref_ftTimeout > 600)
-		m_pref_ftTimeout = 600;
 	m_pref_keepAliveInterval = iniFile.ReadInt("admin", "KeepAliveInterval", m_pref_keepAliveInterval);
 	m_pref_IdleInputTimeout = iniFile.ReadInt("admin", "IdleInputTimeout", m_pref_IdleInputTimeout);
-	if (m_pref_keepAliveInterval >= (m_pref_ftTimeout - KEEPALIVE_HEADROOM))
-		m_pref_keepAliveInterval = m_pref_ftTimeout - KEEPALIVE_HEADROOM;
 	iniFile.ReadString("admin", "service_commandline", m_pref_service_commandline, 1024);
 	iniFile.ReadString("admin", "accept_reject_mesg", m_pref_accept_reject_mesg, 512);
 	m_pref_DebugMode = iniFile.ReadInt("admin", "DebugMode", m_pref_DebugMode);
 	iniFile.ReadString("admin", "path", m_pref_DebugPath, 512);
 	m_pref_DebugLevel = iniFile.ReadInt("admin", "DebugLevel", m_pref_DebugLevel);
-	m_pref_EnableFileTransfer = iniFile.ReadInt("admin", "FileTransferEnabled", m_pref_EnableFileTransfer);
-	m_pref_FTUserImpersonation = iniFile.ReadInt("admin", "FTUserImpersonation", m_pref_FTUserImpersonation); // sf@2005
-	iniFile.ReadString("admin", "FileTransferRoot", m_pref_FileTransferRoot, sizeof(m_pref_FileTransferRoot));
 	m_pref_EnableBlankMonitor = iniFile.ReadInt("admin", "BlankMonitorEnabled", m_pref_EnableBlankMonitor);
 	m_pref_BlankOnConnect = iniFile.ReadInt("admin", "BlankOnConnect", m_pref_BlankOnConnect);
 	char blankLogo[sizeof(m_pref_BlankLogo)] = {};
@@ -600,8 +586,6 @@ bool SettingsManager::writeSettings(IniFile& target, Changes changes, char* blan
 		target.WriteString("admin", "BlankTextColor", blankTextColor) &&
 		target.WriteString("admin", "BlankFont", m_pref_BlankFont) &&
 		target.WriteInt("admin", "BlankFontSize", m_pref_BlankFontSize) &&
-		target.WriteInt("admin", "FileTransferEnabled", m_pref_EnableFileTransfer) &&
-		target.WriteInt("admin", "FTUserImpersonation", m_pref_FTUserImpersonation) &&
 		target.WriteInt("admin", "BlankMonitorEnabled", m_pref_EnableBlankMonitor) &&
 		target.WriteInt("admin", "BlankInputsOnly", m_pref_BlankInputsOnly) &&
 		target.WriteInt("admin", "DefaultScale", m_pref_DefaultScale) &&
@@ -651,8 +635,6 @@ bool SettingsManager::writeSettings(IniFile& target, Changes changes, char* blan
 
 void SettingsManager::setkeepAliveInterval(int secs) {
 	m_pref_keepAliveInterval = secs;
-	if (m_pref_keepAliveInterval >= (m_pref_ftTimeout - KEEPALIVE_HEADROOM))
-		m_pref_keepAliveInterval = m_pref_ftTimeout - KEEPALIVE_HEADROOM;
 }
 
 void SettingsManager::setIdleTimeout(int secs) {

@@ -34,7 +34,6 @@ namespace postHelper {
 	extern UINT MENU_ADD_CLIENT_MSG_INIT;
 	extern UINT MENU_ADD_CLIENT6_MSG_INIT;
 	extern UINT MENU_ADD_CLIENT6_MSG;
-	extern UINT FileTransferSendPacketMessage;
 	extern in6_addr G_LPARAM_IN6;
 
 	BOOL PostAddAutoConnectClient(const char* pszId);

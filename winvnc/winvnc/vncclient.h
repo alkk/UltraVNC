@@ -22,7 +22,6 @@
 // It uses a vncBuffer and is passed the vncDesktop and
 // vncServer to communicate with.
 
-class DesktopUsersToken;
 class vncClient;
 typedef SHORT vncClientId;
 
@@ -50,7 +49,6 @@ typedef std::list<vncClientId> vncClientList;
 #include "rfbUpdateTracker.h"
 #include "vncbuffer.h"
 #include "vncencodemgr.h"
-#include "common/ZipUnzip/MiniZipNG.h"
 //#include "timer.h"
 // adzm - 2010-07 - Extended clipboard
 #include "common/Clipboard.h"
@@ -64,11 +62,6 @@ typedef UINT (WINAPI *pSendinput)(UINT,LPINPUT,INT);
 #define MOUSEEVENTF_VIRTUALDESK	  0x4000
 
 class vncClientUpdateThread;
-
-#define FT_PROTO_VERSION_OLD 1  // <= RC18 UltraVNC Server "fOldFTPRotocole" version
-#define FT_PROTO_VERSION_2   2  // base File Transfer Protocol
-#define FT_PROTO_VERSION_3   3  // new File Transfer Protocol session messages
-#define FT_PROTO_VERSION_4   4  // Adds: rfbADirInaccessible, rfbRDirContentUnicode/rfbADirUnicode
 
 struct MyTouchINfo
 {
@@ -245,7 +238,6 @@ public:
 	virtual bool IsUltraEncoding() {return m_encodemgr.IsUltraEncoding();};
 	virtual bool IsUltra2Encoding() {return m_encodemgr.IsUltra2Encoding();};
 	virtual bool IsEncoderSet() { return m_encodemgr.IsEncoderSet(); };
-	virtual bool IsFileTransBusy(bool includeSession = true){return (m_fFileUploadRunning||m_fFileDownloadRunning || m_fCompressionRunning.load() || (includeSession && m_fFileSessionOpen));};
 	void SetProtocolVersion(rfbProtocolVersionMsg *protocolMsg);
 	void SetOutgoing(bool outgoing) {m_outgoing = outgoing;};
 	void Clear_Update_Tracker();
@@ -293,54 +285,18 @@ public:
 		return m_hostPort;
 	};
 
-	// sf@2004 - Asynchronous File Transfer - Delta Transfer
-	int  GenerateFileChecksums(HANDLE hFile, char* lpCSBuffer, int nCSBufferSize);
-	bool ReceiveDestinationFileChecksums(int nSize, int nLen);
-	bool ReceiveFileChunk(int nLen, int nSize);
-	void FinishFileReception();
-	bool SendFileChunk();
-	void FinishFileSending();
-	bool GetSpecialFolderPath(int nId, char* szPath);
-	int  ZipPossibleDirectory(LPSTR szSrcFileName);
-	int  CheckAndZipDirectoryForChecksuming(LPSTR szSrcFileName);
-	bool  UnzipPossibleDirectory(LPSTR szFileName);
-	bool MyGetFileSize(char* szFilePath, ULARGE_INTEGER* n2FileSize);
-    HANDLE m_hPToken; //used to set File Transfer thread to correct user token
-	bool DoFTUserImpersonation();
-	void UndoFTUserImpersonation();
-
-    // jdp@2008 - File Transfer event hooks
-    void FTUploadStartHook();
-    void FTUploadCancelledHook();
-    void FTUploadFailureHook();
-    void FTUploadCompleteHook();
-
-    void FTDownloadStartHook();
-    void FTDownloadCancelledHook();
-    void FTDownloadFailureHook();
-    void FTDownloadCompleteHook();
-
-    void FTNewFolderHook(std::string name);
-    void FTDeleteHook(std::string name, bool isDir);
-    void FTRenameHook(std::string oldName, std::string newname);
     void SendServerStateUpdate(CARD32 state, CARD32 value);
 	void RequestInputStateUpdate();
-    void SendKeepAlive(bool bForce = false);
+    void SendKeepAlive();
 	void SendMonitorInfo();
-    void SendFTProtocolMsg();
 	// adzm - 2010-07 - Extended clipboard
 	void NotifyExtendedClipboardSupport();
 	bool cl_connected;
-	int filetransferrequestPart2(int nDirZipRet);
-	char m_szSrcFileName[MAX_PATH * 4]; // Path + timestring
-	HANDLE ThreadHandleCompressFolder;
-	std::atomic<bool> m_fCompressionRunning{false};
 	// sf@2002 
 	// Update routines
 	char infoMsg[255] = { 0 };
 	bool infoMsgIsUtf8 = false;
 protected:
-	DesktopUsersToken* desktopUsersToken;
 	BOOL SendUpdate(rfb::SimpleUpdateTracker &update);
 	//adzm 2010-09 - minimize packets. SendExact flushes the queue.
 	BOOL SendRFBMsgQueue(CARD8 type, BYTE *buffer, int buflen);
@@ -360,7 +316,6 @@ protected:
 	void TriggerUpdateThread();
 	std::atomic<bool> m_want_update_state{false};
 	int unlockcounter;
-	int filetransferrequestPart1(rfbClientToServerMsg msg, bool fUserOk);	
 	// Specialised client-side UpdateTracker
 	// This update tracker stores updates it receives and
 	// kicks the client update thread every time one is received
@@ -546,50 +501,12 @@ protected:
 	BOOL			m_use_PointerPos;
 	POINT			m_cursor_pos;
 
-	// Modif sf@2002 - File Transfer 
-	BOOL m_fFileTransferRunning;
-	CMiniZipNG		*m_pZipUnZip;
-
-	bool m_fClientSupportsUnicode; // Set if client responds to protocol version (UTF-8 capable)
-
-	char  m_szFullDestName[MAX_PATH * 4];
-	char  m_szFileTime[18];
-	char* m_pBuff;
-	char* m_pCompBuff;
-	HANDLE m_hDestFile;
-	DWORD m_dwFileSize; 
-	DWORD m_dwNbPackets;
-	DWORD m_dwNbReceivedPackets;
-	DWORD m_dwNbBytesWritten;
-	DWORD m_dwTotalNbBytesWritten;
-	bool m_fFileDownloadError;
-	bool m_fFileDownloadRunning;
-    bool m_fFileSessionOpen;
-
-    // 8 April 2008 jdp
-    bool m_fUserAbortedFileTransfer;
-	
-	HANDLE m_hSrcFile;
-	bool m_fEof;
-	DWORD m_dwNbBytesRead;
-	DWORD m_dwTotalNbBytesRead;
-	int m_nPacketCount;
-	bool m_fCompressionEnabled;
-	bool m_fFileUploadError;
-	bool m_fFileUploadRunning;
-
-	// sf@2004 - Delta Transfer
-	char*	m_lpCSBuffer;
-	int		m_nCSOffset;
-	int		m_nCSBufferSize;
-
 	// Modif sf@2002 - Scaling
 	rfb::Rect		m_ScaledScreen;
 	UINT			m_nScale;
 	UINT			m_nScale_viewer;
 	bool			fNewScale;
 	bool			m_fPalmVNCScaling;
-	bool			fFTRequest;
 
 	// sf@2002 
 	BYTE* m_pCacheZipBuf;
@@ -599,17 +516,11 @@ protected:
 
 
 
-	// sf@2005 - FTUserImpersonation
-	bool m_fFTUserImpersonatedOk;
-	char m_szTempDir[MAX_PATH];
-	DWORD m_lLastFTUserImpersonationTime;
-
 	//stats
 	int totalraw;
 
     helper::DynamicFn<pSendinput> Sendinput;
 
-    std::string m_OrigSourceDirectoryName;
     bool        m_wants_ServerStateUpdates;
     bool        m_bClientHasBlockedInput;
     bool        m_wants_KeepAlive;

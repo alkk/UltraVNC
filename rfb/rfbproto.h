@@ -1074,6 +1074,9 @@ typedef enum {
  * // Modif sf@2002
  * FileTransferMsg - The client sends File Transfer message.
  * Bidirectional message - Files can be sent from client to server & vice versa
+ *
+ * nxvnc does not support file transfer. It only refuses the viewer's permission
+ * request (FileTransferRefusal.h). The names below describe what a viewer can send.
  */
 
 typedef struct _rfbFileTransferMsg {
@@ -1332,12 +1335,9 @@ typedef struct {
 #define sz_rfbMonitorMsg 4
 #define sz_rfSetMonitorMsg 4
 #define KEEPALIVE_INTERVAL 5
-#define KEEPALIVE_HEADROOM 1
 // adzm 2010-08
 #define SOCKET_KEEPALIVE_TIMEOUT 10000
 #define SOCKET_KEEPALIVE_INTERVAL 1000
-
-#define FT_RECV_TIMEOUT    30
 
 
 /*-----------------------------------------------------------------------------

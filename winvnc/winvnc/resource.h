@@ -101,9 +101,7 @@
 #define IDC_EDITQUERYYEXT               1082
 #define IDC_EMAIL                       1084
 #define IDC_EURO                        1085
-#define IDC_FILETRANSFER                1087
 #define IDC_FRAME                       1089
-#define IDC_FTUSERIMPERSONATION_CHECK   1090
 #define IDC_GAMMAGRAY                   1091
 #define IDC_HOSTNAME_EDIT               1099
 #define IDC_HOSTNAME_STATIC             1100
@@ -218,8 +216,7 @@
 #define IDD_FORM_Network                1257
 #define IDD_FORM_Clients                1258
 #define IDD_FORM_Misc                   1261
-#define IDD_FORM_input                  1262
-#define IDD_FORM_input_FT               1263
+#define IDD_FORM_input                  1263
 #define IDD_FORM_Incoming               1264
 #define IDC_QNOLOGON                    1267
 #define IDD_FORM_Rules                  1269

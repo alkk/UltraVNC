@@ -47,9 +47,6 @@ JPEG_URL      := https://github.com/libjpeg-turbo/libjpeg-turbo/releases/downloa
 XZ_VER        := 5.8.1
 XZ_SHA        := 507825b599356c10dca1cd720c9d0d0c9d5400b9de300af00e4d1ea150795543
 XZ_URL        := https://github.com/tukaani-project/xz/releases/download/v$(XZ_VER)/xz-$(XZ_VER).tar.gz
-MINIZIP_VER   := 4.0.10
-MINIZIP_SHA   := c362e35ee973fa7be58cc5e38a4a6c23cc8f7e652555daf4f115a9eb2d3a6be7
-MINIZIP_URL   := https://github.com/zlib-ng/minizip-ng/archive/refs/tags/$(MINIZIP_VER).tar.gz
 
 CMAKE_COMMON := \
 	-DCMAKE_SYSTEM_NAME=Windows \
@@ -73,13 +70,11 @@ JPEG_OPTS    := -DENABLE_SHARED=OFF -DENABLE_STATIC=ON -DWITH_TURBOJPEG=OFF -DWI
                 -DWITH_TESTS=OFF -DCMAKE_ASM_NASM_COMPILER=nasm
 XZ_OPTS      := -DXZ_NLS=OFF -DXZ_DOC=OFF -DXZ_TOOL_XZ=OFF -DXZ_TOOL_XZDEC=OFF -DXZ_TOOL_LZMADEC=OFF \
                 -DXZ_TOOL_LZMAINFO=OFF -DXZ_TOOL_SCRIPTS=OFF -DXZ_TOOL_SYMLINKS=OFF -DXZ_TOOL_SYMLINKS_LZMA=OFF
-MINIZIP_OPTS := -DMZ_COMPAT=OFF -DMZ_FETCH_LIBS=OFF -DMZ_ZLIB=ON -DMZ_BZIP2=OFF -DMZ_LZMA=OFF \
-                -DMZ_ZSTD=OFF -DMZ_OPENSSL=OFF -DMZ_LIBBSD=OFF -DMZ_ICONV=OFF
 
 # The libraries go to a directory named after everything that affects them, so
 # changing a version, an option or the compiler builds a fresh set.
-DEPS_CONFIG := $(ZLIB_SHA) $(ZSTD_SHA) $(JPEG_SHA) $(XZ_SHA) $(MINIZIP_SHA) \
-               $(CMAKE_COMMON) $(ZSTD_OPTS) $(JPEG_OPTS) $(XZ_OPTS) $(MINIZIP_OPTS) \
+DEPS_CONFIG := $(ZLIB_SHA) $(ZSTD_SHA) $(JPEG_SHA) $(XZ_SHA) \
+               $(CMAKE_COMMON) $(ZSTD_OPTS) $(JPEG_OPTS) $(XZ_OPTS) \
                $(shell $(CC) -dumpfullversion 2>/dev/null)
 DEPS_ID := $(shell printf '%s' '$(DEPS_CONFIG)' | $(SHA256SUM) | cut -c1-12)
 DEPS    := $(abspath $(BUILD)/deps-$(DEPS_ID))
@@ -129,11 +124,7 @@ $(DEPS)/lib/liblzma.a:
 	$(call fetch,xz,$(XZ_URL),$(XZ_SHA))
 	$(call cmake_dep,xz,,$(XZ_OPTS))
 
-$(DEPS)/lib/libminizip-ng.a: $(DEPS)/lib/libz.a
-	$(call fetch,minizip,$(MINIZIP_URL),$(MINIZIP_SHA))
-	$(call cmake_dep,minizip,,$(MINIZIP_OPTS) -DZLIB_ROOT=$(NDEPS))
-
-DEP_LIBS := minizip-ng jpeg zstd lzma z
+DEP_LIBS := jpeg zstd lzma z
 
 $(STAMP): $(foreach l,$(DEP_LIBS),$(DEPS)/lib/lib$(l).a)
 	touch $@
@@ -147,7 +138,6 @@ SERVER_SRC := \
 	common/inifile.cpp \
 	common/UltraVncZ.cpp \
 	common/win32_helpers.cpp \
-	common/ZipUnzip/MiniZipNG.cpp \
 	lzo/minilzo.c \
 	omnithread/nt.cpp \
 	$(addprefix rdr/, xzOutStream.cxx ZlibOutStream.cxx ZstdOutStream.cxx) \
@@ -244,12 +234,14 @@ $(OBJDIR)/%.rc.o: %.rc
 
 # Host-compiled tests of platform-independent code.
 HOSTCXX ?= c++
-HOST_TESTS := $(BUILD)/host/capture_geometry_test $(BUILD)/host/host_rules_test
+HOST_TESTS := $(BUILD)/host/capture_geometry_test $(BUILD)/host/host_rules_test \
+	$(BUILD)/host/file_transfer_refusal_test
 test: $(HOST_TESTS)
 	@for test in $^; do "$$test" || exit $$?; done
 
 $(BUILD)/host/capture_geometry_test: winvnc/winvnc/CaptureGeometry.h
 $(BUILD)/host/host_rules_test: winvnc/winvnc/HostRules.h
+$(BUILD)/host/file_transfer_refusal_test: winvnc/winvnc/FileTransferRefusal.h rfb/rfbproto.h
 
 $(BUILD)/host/%: tests/%.cpp
 	@mkdir -p $(dir $@)

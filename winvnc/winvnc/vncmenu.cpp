@@ -852,14 +852,6 @@ LRESULT CALLBACK vncMenu::WndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lP
 			return 0;
 		}
 	}
-
-		// Process File Transfer asynchronous Send Packet Message
-		if (iMsg == postHelper::FileTransferSendPacketMessage)
-		{
-			vncClient* pClient = (vncClient*)wParam;
-			if (_this->m_server->IsClient(pClient)) pClient->SendFileChunk();
-		}
-
 	}
 
 	// Message not recognised

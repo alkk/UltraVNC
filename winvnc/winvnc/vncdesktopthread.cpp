@@ -89,10 +89,6 @@ void vncDesktopThread::update_app_lockout()
 
 bool vncDesktopThread::handle_display_change(rfb::Region2D& rgncache, rfb::SimpleUpdateTracker& clipped_updates, rfb::ClippedUpdateTracker& updates)
 {
-	// A restart during a file transfer would break it. Leave every request pending.
-	if (m_server->IsThereFileTransBusy(!settings->getFTUserImpersonation()))
-		return true;
-
 	// Taken before Checkmonitors, so a change during the restart stays pending.
 	const bool display_changed = m_desktop->m_displaychanged.exchange(false);
 	const MonitorSelection requested = m_desktop->RequestedSelection();
@@ -122,11 +118,6 @@ bool vncDesktopThread::handle_display_change(rfb::Region2D& rgncache, rfb::Simpl
 			if (XRichCursorEnabled) m_server->UpdateCursorShape();
 			/// We lock all buffers,,and also back the client thread update mechanism
 			omni_mutex_lock l(m_desktop->m_update_lock,273);
-			if (m_server->IsThereFileTransBusy(!settings->getFTUserImpersonation())) {
-				if (display_changed)
-					m_desktop->m_displaychanged = true;
-				return true;
-			}
 			// We remove all queue updates from the tracker
 			m_server->Clear_Update_Tracker();
 			// Also clear the current updates
